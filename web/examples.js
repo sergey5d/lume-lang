@@ -41,16 +41,28 @@ fn main() {
       'main.lum': `shape Quote {
     name Str
     price Decimal
+
+    fn describe() Str =
+        this.name + " costs " + this.price.toStr()
 }
 
 fn main() {
-    quotes = [Quote("North", 12.50d), Quote("South", 8.25d)]
+    # Shapes have generated named and positional field constructors.
+    north = Quote { name: "North", price: 12.50d }
+    south = Quote("South", 8.25d)
+    quotes = [north, south]
     for quote <- quotes {
-        println(quote.name, quote.price)
+        println(quote.describe())
     }
 
     total = quotes.fold(0d, (sum, quote) => sum + quote.price)
     println("Total:", total)
+
+    byName [Str: Quote] = ["North": north]
+    byName["South"] := south
+    selected = byName["South"] ?? Quote("Unknown", 0d)
+    println("Lookup:", selected.describe())
+    println("Entries:", byName.size)
 }
 `,
     },

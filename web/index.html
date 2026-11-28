@@ -8,24 +8,25 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main>
-    <header class="masthead">
-      <a class="wordmark" href="https://sergey5d.github.io/lume-lang/" aria-label="Lume documentation">lume<span class="wordmark-dot">.</span></a>
-      <span class="edition">THE BROWSER EDITION <span class="live-dot"></span></span>
-      <a class="reference" href="https://github.com/sergey5d/lume-lang" target="_blank" rel="noreferrer">Source & reference &#8599;</a>
-    </header>
-    <section class="intro">
-      <div><p class="eyebrow">A LITTLE LESS CEREMONY.</p><h1>Make yourself<br><em>understood.</em></h1></div>
-      <div class="intro-copy"><p>Write Lume. Run it right here.</p><p>The compiler and interpreter run in a local WebAssembly worker. Your code stays in this tab.</p><span class="local-badge">NO JVM. NO COMPILATION SERVER.</span></div>
-    </section>
+  <header class="site-header">
+    <div class="shell masthead">
+      <a class="wordmark" href="https://sergey5d.github.io/lume-lang/" aria-label="Lume documentation">lume<span class="handle">programming language</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a class="is-active" href="./" aria-current="page">Playground</a>
+        <a href="https://sergey5d.github.io/lume-lang/">Docs</a>
+        <a href="https://github.com/sergey5d/lume-lang" target="_blank" rel="noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
     <section id="startup-error" class="startup-error" role="alert" hidden>
       <h2>Open the playground through a local web server</h2>
       <p>Browsers block modules and WebAssembly workers on <code>file://</code> pages.</p>
       <p>From the repository root, run <code>npm --prefix web run serve</code>, then open <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a>.</p>
     </section>
-    <section class="workspace" aria-label="Lume playground">
+    <section class="workspace" aria-label="Lume playground" aria-describedby="runtime-note">
       <div class="toolbar">
-        <label class="example-picker">EXAMPLE <select id="examples" aria-label="Choose an example" disabled></select></label>
+        <label class="example-picker">Example <select id="examples" aria-label="Choose an example" disabled></select></label>
         <div class="actions">
           <button id="check" class="quiet" disabled>Check</button>
           <button id="format" class="quiet" disabled>Format</button>
@@ -37,17 +38,17 @@
         <section class="source-pane" aria-label="Project source">
           <div class="file-bar"><div id="files" class="files" role="tablist" aria-label="Project files"></div><button id="add-file" class="add-file" aria-label="Add a project file" disabled>+</button></div>
           <div id="editor"><textarea spellcheck="false" wrap="off" aria-label="Source editor" readonly></textarea></div>
-          <div class="source-footer"><span id="entry-label"></span><span>CTRL / &#8984; + ENTER TO RUN</span></div>
+          <div class="source-footer"><span id="entry-label"></span><span>Ctrl / &#8984; + Enter to run</span></div>
         </section>
         <section class="result-pane" aria-label="Execution results">
-          <div class="result-heading"><span>OUTPUT</span><span id="status" role="status" data-state="idle">Loading playground...</span></div>
+          <div class="result-heading"><span>Output</span><span id="status" role="status" data-state="idle">Loading playground...</span></div>
           <div class="output-wrap"><pre id="output" tabindex="0" aria-label="Program output">Your program's output will appear here.</pre><p id="return-value" hidden></p></div>
           <div id="diagnostics" aria-label="Diagnostics" aria-live="polite"></div>
-          <div class="result-footer"><span>LOCAL EXECUTION</span><span id="timing">WASM / RUST RUNTIME</span></div>
+          <div class="result-footer"><span>Local execution</span><span id="timing">Wasm / Rust runtime</span></div>
         </section>
       </div>
     </section>
-    <footer class="page-footer"><span>Small syntax. Room to think.</span><p>Native files and Java interop are unavailable here. Runs have resource limits; Stop discards the worker.</p></footer>
+    <p id="runtime-note" class="execution-note">Native files and Java interop are unavailable here. Runs have resource limits; Stop discards the worker.</p>
   </main>
   <noscript>The playground requires JavaScript to run the compiler and interpreter.</noscript>
   <script>

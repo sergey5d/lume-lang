@@ -38,6 +38,8 @@ bracket matching, and per-file undo history. The editor is bundled locally; it
 does not load scripts from a CDN. Its keyword list is generated from the Rust
 lexer during the build. `npm run build:editor` rebuilds only the editor without
 recompiling Wasm; `npm run serve` also builds it before starting the server.
+The charcoal and amber theme follows the personal site, with locally bundled
+IBM Plex Sans and JetBrains Mono fonts and their licenses in `pkg/`.
 
 For deployment, publish this directory's static `.html`, `.css`, `.js`, and
 `pkg/` assets. No application server, JVM, shared memory, or cross-origin isolation

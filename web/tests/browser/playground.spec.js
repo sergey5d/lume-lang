@@ -30,7 +30,7 @@ test('a startup module failure is visible instead of leaving inert controls', as
 for (const [example, expected] of [
   ['hello', 'Total: 10'],
   ['guards', '-1 negative\n0 zero\n1 positive\nCount: 3\nFinished'],
-  ['records', 'Total: 20.75'],
+  ['records', 'North costs 12.50\nSouth costs 8.25\nTotal: 20.75\nLookup: South costs 8.25\nEntries: 2'],
   ['modules', 'Price: 20.000'],
   ['json', 'Total: 12'],
   ['extraction', 'Option: 5\nMissing: true\nResult: 12\nInvalid JSON: true\nEither: 9\nLeft: true'],
@@ -335,4 +335,67 @@ test('the mobile layout fits the viewport', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
   await expect(page.getByLabel('Source editor')).toBeVisible();
+});
+
+test('the runtime note sits directly after the playground box without a divider', async ({ page }) => {
+  const workspace = page.getByRole('region', { name: 'Lume playground', exact: true });
+  const note = page.getByRole('main').locator(':scope > .workspace + .execution-note');
+  await expect(note).toHaveText('Native files and Java interop are unavailable here. Runs have resource limits; Stop discards the worker.');
+  await expect(note).toHaveCSS('border-top-width', '0px');
+  await expect(note).toHaveCSS('text-align', 'start');
+  await expect(page.getByRole('contentinfo')).toHaveCount(0);
+  for (const width of [390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const box = await workspace.boundingBox();
+    const bottomNote = await note.boundingBox();
+    expect(bottomNote.y).toBeCloseTo(box.y + box.height + 12);
+    expect(bottomNote.x).toBe(box.x);
+    expect(bottomNote.width).toBe(box.width);
+  }
+});
+
+test('the personal-site theme uses local fonts and its charcoal and amber palette', async ({ page }) => {
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family);
+  });
+  expect(fonts).toEqual(expect.arrayContaining(['IBM Plex Sans', 'JetBrains Mono']));
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(36, 37, 38)');
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toHaveCSS('background-color', 'rgb(214, 162, 75)');
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Playground' })).toHaveAttribute('aria-current', 'page');
+  const selectedFile = page.getByRole('tab', { selected: true });
+  await expect(selectedFile).toHaveAccessibleName(await selectedFile.textContent());
+  const origin = new URL(page.url()).origin;
+  expect(requests.every(url => new URL(url).origin === origin)).toBe(true);
+  expect(requests).toEqual(expect.arrayContaining([`${origin}/pkg/ibm-plex-sans.woff2`, `${origin}/pkg/jetbrains-mono.woff2`]));
+});
+
+test('the navigation and toolbar remain usable from narrow phones to desktops', async ({ page }) => {
+  await expect(page.locator('.wordmark')).toHaveText('lumeprogramming language');
+  for (const width of [320, 390, 480, 481, 560, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('main')).toHaveCSS('padding-top', '24px');
+    await expect(page.getByRole('main')).toHaveCSS('padding-bottom', '24px');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px page`).toBeLessThanOrEqual(width);
+    const masthead = await page.locator('.masthead').boundingBox();
+    expect(masthead.height).toBe(width <= 480 ? 44 : 48);
+    const wordmark = await page.locator('.wordmark').boundingBox();
+    const navigation = await page.getByRole('navigation').boundingBox();
+    expect(wordmark.x + wordmark.width, `${width}px wordmark`).toBeLessThanOrEqual(navigation.x);
+    const toolbar = await page.locator('.toolbar').boundingBox();
+    for (const name of ['Check', 'Format', 'Stop', 'Run']) {
+      const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+      expect(box.x, `${width}px ${name} left`).toBeGreaterThanOrEqual(toolbar.x);
+      expect(box.x + box.width, `${width}px ${name} right`).toBeLessThanOrEqual(toolbar.x + toolbar.width);
+    }
+    for (const link of await page.getByRole('navigation').getByRole('link').all()) {
+      const box = await link.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+  }
 });
