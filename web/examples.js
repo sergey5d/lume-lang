@@ -109,7 +109,7 @@ fn main() {
       'main.lum': `use lume/json/{Json}
 
 fn increment(value Int?) Int? {
-    number = try value
+    number = value ?? return None
     ^(number + 1)
 }
 
@@ -119,13 +119,13 @@ fn parseTotal(text Str) Result[Int, Str] {
 }
 
 fn increase(value Either[Str, Int]) Either[Str, Int] {
-    number = try value
+    let number <- value else return value
     Right(number + 1)
 }
 
 fn main() {
-    println("Option:", increment(^4)!)
-    println("Missing:", increment(None).isEmpty)
+    println("Option:", increment(^4) ?? 0)
+    println("Missing option:", increment(None) ?? 0)
     println("Result:", parseTotal("[2, 4, 6]")!)
     println("Invalid JSON:", parseTotal("invalid").isErr)
     println("Either:", increase(Right(8))!)

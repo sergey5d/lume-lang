@@ -47,7 +47,7 @@ for (const [example, expected] of [
   ['records', 'North costs 12.50\nSouth costs 8.25\nTotal: 20.75\nLookup: South costs 8.25\nEntries: 2'],
   ['modules', 'Price: 20.000'],
   ['json', 'Total: 12'],
-  ['extraction', 'Option: 5\nMissing: true\nResult: 12\nInvalid JSON: true\nEither: 9\nLeft: true'],
+  ['extraction', 'Option: 5\nMissing option: 0\nResult: 12\nInvalid JSON: true\nEither: 9\nLeft: true'],
   ['limits', 'Cleanup still runs'],
 ]) {
   test(`${example} checks, formats, and runs in a real Wasm worker`, async ({ page }) => {
