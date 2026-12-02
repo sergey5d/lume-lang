@@ -4,8 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const root = fileURLToPath(new URL('../../../docs/', import.meta.url));
-const types = { '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const root = fileURLToPath(new URL('../../build/site/', import.meta.url));
+const types = {
+  '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2', '.js': 'text/javascript', '.wasm': 'application/wasm',
+};
 let server;
 let origin;
 
@@ -13,7 +16,7 @@ test.beforeAll(async () => {
   server = createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
-      const file = path.resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
+      const file = path.resolve(root, `.${pathname.endsWith('/') ? pathname + 'index.html' : pathname}`);
       const relative = path.relative(root, file);
       if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('outside documentation');
       const contents = await readFile(file);
@@ -46,7 +49,7 @@ for (const [file, active] of [
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(36, 37, 38)');
     await expect(page.locator('body')).toHaveCSS('background-image', 'none');
-    await expect(page.locator('body')).toHaveCSS('font-family', '"IBM Plex Sans", sans-serif');
+    await expect(page.locator('body')).toHaveCSS('font-family', /^(?:"IBM Plex Sans"|IBM Plex Sans),\s*sans-serif$/);
     await expect(page.locator('.wordmark')).toHaveText('lumeprogramming language');
     await expect(page.locator('.site-nav a[aria-current="page"]')).toHaveText(active);
     await expect(page.locator('.site-nav a[aria-current="page"]')).toHaveCSS('color', 'rgb(232, 185, 106)');
@@ -80,4 +83,15 @@ test('documentation navigation and section anchors remain usable', async ({ page
   await expect.poll(async () => (await page.locator('#commands').boundingBox()).y).toBeGreaterThanOrEqual(48);
   await page.getByRole('navigation', { name: 'Documentation', exact: true }).getByRole('link', { name: 'Language tour' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Language tour');
+});
+
+test('the packaged playground runs from the documentation site', async ({ page }) => {
+  await page.goto(origin);
+  await page.getByRole('link', { name: 'Try the playground', exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/playground/`);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByLabel('Program output')).toContainText('Total: 10');
+  await expect(page.locator('#status')).toHaveText('Finished');
+  await page.getByRole('link', { name: 'Docs', exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/`);
 });

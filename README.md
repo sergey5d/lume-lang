@@ -8,7 +8,7 @@ The implementation is written in Rust and includes a compiler, interpreter,
 Java source backend, a small standard library, checked examples, and VS Code
 editing support.
 
-Start with the [Lume documentation](https://sergey5d.github.io/lume-lang/) for an
+Start with the [Lume documentation](https://lume-lang.dev/) for an
 overview and guided introduction. The complete language reference lives in
 [SYNTAX.md](SYNTAX.md). For implementation details, see
 [ARCHITECTURE.md](ARCHITECTURE.md) and [rust/README.md](rust/README.md).
@@ -104,6 +104,7 @@ cargo test --manifest-path rust/Cargo.toml -p lume
 The compiler and interpreter can also run locally in a browser through
 WebAssembly, with no JVM or compilation server. The playground supports virtual
 multi-file projects, checking, formatting, diagnostics, and bounded execution.
+[Open the browser playground](https://lume-lang.dev/playground/).
 See [browser setup and SDK usage](web/README.md) for build instructions.
 
 After building the browser package:

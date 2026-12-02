@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "build": "npm run build:editor && node scripts/build.mjs",
+    "build:site": "npm run build && npm run stage:site",
     "build:editor": "node scripts/build-editor.mjs",
+    "stage:site": "node scripts/stage-site.mjs",
     "serve": "npm run build:editor && node scripts/serve.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "npm run build:editor && playwright test"
+    "test:browser": "npm run build:editor && npm run stage:site && playwright test"
   },
   "devDependencies": {
     "@fontsource-variable/ibm-plex-sans": "^5.3.0",

@@ -48,6 +48,18 @@ host sets CSP, allow the same-origin worker and WebAssembly compilation (for
 example `worker-src 'self'` and the appropriate `wasm-unsafe-eval` script policy).
 Do not open the playground with a `file://` URL.
 
+## GitHub Pages
+
+`npm run build:site` builds the complete static site in `web/build/site/`.
+The documentation is at the root and the playground is at `/playground/`.
+`npm run stage:site` packages an existing browser build without recompiling it.
+
+The Pages workflow publishes changes to `main` and uses the configured Pages
+URL for canonical links and the sitemap. The custom domain is `lume-lang.dev`.
+It is managed in GitHub's Pages settings and Cloudflare DNS, not through a
+`CNAME` file in the repository. Keep the GitHub domain verification TXT record
+in DNS and use DNS-only records for GitHub Pages.
+
 ## JavaScript / TypeScript SDK
 
 ```js

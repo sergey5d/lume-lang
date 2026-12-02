@@ -2,9 +2,9 @@ name: Browser Wasm
 
 on:
   push:
-    paths: ["rust/**", "web/**", ".github/workflows/browser.yml"]
+    paths: ["rust/**", "stdlib/**", "docs/**", "web/**", ".github/workflows/browser.yml"]
   pull_request:
-    paths: ["rust/**", "web/**", ".github/workflows/browser.yml"]
+    paths: ["rust/**", "stdlib/**", "docs/**", "web/**", ".github/workflows/browser.yml"]
   workflow_dispatch:
 
 permissions:

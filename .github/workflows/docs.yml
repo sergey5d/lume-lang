@@ -1,37 +1,69 @@
-name: Deploy Lume documentation
+name: Deploy Lume site
 
 on:
   push:
     branches: [main]
     paths:
       - "docs/**"
+      - "web/**"
+      - "rust/**"
+      - "stdlib/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Configure Pages
+        id: pages
         uses: actions/configure-pages@v5
-      - name: Upload documentation
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install browser dependencies
+        working-directory: web
+        run: npm ci
+      - name: Install Rust target and bindings tool
+        run: |
+          rustup target add wasm32-unknown-unknown --toolchain stable
+          version=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3; exit }' rust/Cargo.lock)
+          test -n "$version"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+      - name: Build documentation and playground
+        working-directory: web
+        env:
+          LUME_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: npm run build:site
+      - name: Upload site
         uses: actions/upload-pages-artifact@v4
         with:
-          path: docs
+          path: web/build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4

@@ -1,5 +1,19 @@
-import { test, expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+
+const test = base.extend({
+  pageRequests: [async ({ page }, use) => {
+    const requests = [];
+    const recordRequest = request => requests.push(request.url());
+    // Start before the first navigation; a reload may reuse Firefox's font cache.
+    page.on('request', recordRequest);
+    try {
+      await use(requests);
+    } finally {
+      page.off('request', recordRequest);
+    }
+  }, { auto: true }],
+});
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -354,11 +368,7 @@ test('the runtime note sits directly after the playground box without a divider'
   }
 });
 
-test('the personal-site theme uses local fonts and its charcoal and amber palette', async ({ page }) => {
-  const requests = [];
-  page.on('request', request => requests.push(request.url()));
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+test('the personal-site theme uses local fonts and its charcoal and amber palette', async ({ page, pageRequests }) => {
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready;
     return [...document.fonts].filter(font => font.status === 'loaded').map(font => font.family);
@@ -370,8 +380,8 @@ test('the personal-site theme uses local fonts and its charcoal and amber palett
   const selectedFile = page.getByRole('tab', { selected: true });
   await expect(selectedFile).toHaveAccessibleName(await selectedFile.textContent());
   const origin = new URL(page.url()).origin;
-  expect(requests.every(url => new URL(url).origin === origin)).toBe(true);
-  expect(requests).toEqual(expect.arrayContaining([`${origin}/pkg/ibm-plex-sans.woff2`, `${origin}/pkg/jetbrains-mono.woff2`]));
+  expect(pageRequests.every(url => new URL(url).origin === origin)).toBe(true);
+  expect(pageRequests).toEqual(expect.arrayContaining([`${origin}/pkg/ibm-plex-sans.woff2`, `${origin}/pkg/jetbrains-mono.woff2`]));
 });
 
 test('the navigation and toolbar remain usable from narrow phones to desktops', async ({ page }) => {
