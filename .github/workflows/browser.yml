@@ -20,6 +20,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Install browser dependencies
+        working-directory: web
+        run: npm ci
       - name: Install Rust target and bindings tool
         run: |
           rustup target add wasm32-unknown-unknown --toolchain stable
@@ -34,7 +37,6 @@ jobs:
       - name: SDK and browser tests
         working-directory: web
         run: |
-          npm ci
           npm test
           npx playwright install --with-deps chromium firefox webkit
           npm run test:browser
