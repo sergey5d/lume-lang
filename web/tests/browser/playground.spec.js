@@ -351,6 +351,36 @@ test('the mobile layout fits the viewport', async ({ page }) => {
   await expect(page.getByLabel('Source editor')).toBeVisible();
 });
 
+test('the editor fills spare viewport height and keeps its minimum on short screens', async ({ page }) => {
+  const editor = page.locator('#editor');
+  for (const [width, minHeight] of [[1200, 355], [390, 310]]) {
+    await page.setViewportSize({ width, height: 440 });
+    const minimum = await editor.boundingBox();
+    expect(minimum.height).toBeCloseTo(minHeight);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(440);
+
+    await page.setViewportSize({ width, height: 1000 });
+    const medium = await editor.boundingBox();
+    expect(medium.height).toBeGreaterThan(minimum.height);
+
+    await page.setViewportSize({ width, height: 1200 });
+    const tall = await editor.boundingBox();
+    expect(tall.height).toBeCloseTo(medium.height + 200);
+    const note = await page.locator('.execution-note').boundingBox();
+    expect(note.y + note.height).toBeCloseTo(1200 - 24);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(1200);
+  }
+});
+
+test('long output scrolls within the viewport-filling workspace', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 1000 });
+  await page.getByLabel('Source editor').fill('fn main() {\n    for item <- Range(0, 200) do println(item)\n}');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.locator('#status')).toHaveText('Finished');
+  expect(await page.locator('.output-wrap').evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(1000);
+});
+
 test('the runtime note sits directly after the playground box without a divider', async ({ page }) => {
   const workspace = page.getByRole('region', { name: 'Lume playground', exact: true });
   const note = page.getByRole('main').locator(':scope > .workspace + .execution-note');
