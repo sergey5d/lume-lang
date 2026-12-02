@@ -5,7 +5,8 @@ const docs = new URL('../docs/', web);
 const site = new URL('build/site/', web);
 const playground = new URL('playground/', site);
 const production = 'https://lume-lang.dev/';
-const baseUrl = (process.env.LUME_SITE_URL || production).replace(/\/+$/, '') + '/';
+// GitHub Pages can report an HTTP URL while provisioning the certificate.
+const baseUrl = (process.env.LUME_SITE_URL || production).replace(/^http:/, 'https:').replace(/\/+$/, '') + '/';
 
 const assets = ['examples.js', 'playground.js', 'sdk.js', 'sdk.d.ts', 'style.css', 'worker.js'];
 const generated = [
