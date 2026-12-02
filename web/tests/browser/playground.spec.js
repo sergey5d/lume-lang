@@ -386,7 +386,7 @@ test('the personal-site theme uses local fonts and its charcoal and amber palett
 
 test('the navigation and toolbar remain usable from narrow phones to desktops', async ({ page }) => {
   await expect(page.locator('.wordmark')).toHaveText('lumeprogramming language');
-  for (const width of [320, 390, 480, 481, 560, 768, 1024, 1440]) {
+  for (const width of [320, 360, 361, 390, 480, 481, 560, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole('main')).toHaveCSS('padding-top', '24px');
     await expect(page.getByRole('main')).toHaveCSS('padding-bottom', '24px');

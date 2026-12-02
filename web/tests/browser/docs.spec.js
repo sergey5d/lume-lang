@@ -57,7 +57,7 @@ for (const [file, active] of [
     expect(fonts).toEqual(expect.arrayContaining(['IBM Plex Sans', 'JetBrains Mono']));
     expect(requests.every(url => new URL(url).origin === origin)).toBe(true);
     expect(failures).toEqual([]);
-    for (const width of [320, 390, 481, 768, 900, 1024, 1440]) {
+    for (const width of [320, 390, 481, 620, 621, 768, 900, 901, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px page`).toBeLessThanOrEqual(width);
       const wordmark = await page.locator('.wordmark').boundingBox();
