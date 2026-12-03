@@ -18,7 +18,7 @@ bindings, not types that user declarations can impersonate.
 ## Implementation Plan
 
 1. Introduce full Rust-authored library contracts and explicit operator metadata.
-   Preserve named parameters, bounds, reified parameters, defaults, varargs,
+   Preserve named parameters, bounds, runtime type descriptors, defaults, varargs,
    getters, constructors, companions, aliases, and union alternatives.
 2. Move native implementations from `runtime/builtins` to `stdlib/native`.
    Derive runtime signatures from the same contracts and assign dense method

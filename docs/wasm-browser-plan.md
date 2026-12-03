@@ -154,7 +154,7 @@ adequate only for bounded runs; long-lived browser applications require a
 cycle-safe collection strategy before being advertised as production-ready.
 
 Define strings, arrays/collections, shapes, class identity, union tags,
-closures/captures, interface dispatch, and reified metadata. Start with a boxed
+closures/captures, interface dispatch, and generic runtime metadata. Start with a boxed
 generic ABI and selectively specialize primitives, not an assumption that every
 generic can be monomorphized trivially. Share a stable runtime ABI between the
 generated module and its runtime; package both with a loader initially rather

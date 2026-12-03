@@ -1,0 +1,33 @@
+# EXPECT:
+# generic JSON forwarding ok
+
+module examples/generic_json_forwarding
+
+use lume/json/{Json}
+
+public shape Customer {
+    name Str
+}
+
+public shape Envelope[T] {
+    rows [T]
+}
+
+fn load[T](text Str) Result[T, Str] = Json.decode[T](text)
+
+fn loadRows[T](text Str) Result[[T], Str] = load[[T]](text)
+
+class Repository[T] {
+    fn read(text Str) Result[T, Str] = load[T](text)
+}
+
+fn main() {
+    customers = loadRows[Customer]("""[{"name":"Ada"}]""")!
+    assert(customers[0].name == "Ada")
+    repository = Repository[Customer]()
+    customer = repository.read("""{"name":"Lin"}""")!
+    assert(customer.name == "Lin")
+    envelope = load[Envelope[Customer]]("""{"rows":[{"name":"Sam"}]}""")!
+    assert(envelope.rows[0].name == "Sam")
+    println("generic JSON forwarding ok")
+}

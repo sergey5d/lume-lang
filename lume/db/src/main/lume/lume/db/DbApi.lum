@@ -7,7 +7,7 @@ public interface Row {
     fn has(column Str) Bool
     fn value(column Str) Result[Any, DbError]
     fn nullableValue(column Str) Result[Option[Any], DbError]
-    fn decode[reified T]() Result[T, DbError]
+    fn decode[T]() Result[T, DbError]
     fn str(column Str) Result[Str, DbError]
     fn strOpt(column Str) Result[Option[Str], DbError]
     fn int(column Str) Result[Int, DbError]
@@ -25,7 +25,7 @@ public interface Query {
     fn all() Result[[Row], DbError]
     fn map[T](mapper fn(Row) T) Result[[T], DbError]
     fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[[T], DbError]
-    fn decodeAll[reified T]() Result[[T], DbError]
+    fn decodeAll[T]() Result[[T], DbError]
 }
 
 public interface RowQuery {
@@ -33,7 +33,7 @@ public interface RowQuery {
     fn row() Result[Option[Row], DbError]
     fn map[T](mapper fn(Row) T) Result[Option[T], DbError]
     fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[Option[T], DbError]
-    fn decodeOne[reified T]() Result[Option[T], DbError]
+    fn decodeOne[T]() Result[Option[T], DbError]
 }
 
 public interface Exec {

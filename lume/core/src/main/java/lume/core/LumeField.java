@@ -41,6 +41,10 @@ public final class LumeField {
         return fieldType;
     }
 
+    LumeField substitute(java.util.List<LumeType> arguments) {
+        return new LumeField(name, fieldType.substitute(arguments), annotations, privateField);
+    }
+
     public Boolean isPrivate() {
         return privateField;
     }

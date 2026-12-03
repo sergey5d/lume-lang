@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*class 'Box' cannot declare reified type parameter 'A'; use reified on generic functions or methods.*
+# .*remove 'reified'; Lume type parameters carry runtime type metadata automatically.*
 
 class Box[reified A] {
     value A

@@ -1,7 +1,7 @@
 # FAIL_REGEX:
-# .*cannot infer reified type parameter 'A'; pass an explicit type argument.*
+# .*cannot infer type argument 'A'; pass an explicit type argument.*
 
-fn metadata[reified A]() Type[A] =
+fn metadata[A]() Type[A] =
     typeOf[A]
 
 fn main() Unit {

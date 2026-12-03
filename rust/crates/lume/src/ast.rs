@@ -215,6 +215,8 @@ pub struct FieldDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeParam {
     pub name: String,
+    /// Whether this callable parameter uses the hidden metadata ABI. Native
+    /// and imported Java signatures can be erased; source Lume is not.
     pub reified: bool,
     pub bounds: Vec<TypeRef>,
     pub span: Span,

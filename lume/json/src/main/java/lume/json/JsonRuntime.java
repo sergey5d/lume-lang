@@ -357,24 +357,29 @@ public final class JsonRuntime {
             LumeType targetType,
             String contextPackage) {
         var trimmed = descriptor.trim();
+        var typeArguments = targetType == null ? List.<LumeType>of() : targetType.typeArguments();
+        var elementType = typeArguments.size() == 1 ? typeArguments.get(0) : null;
         if (isOptionDescriptor(trimmed)) {
             if (value == null) {
                 return LumeRuntime.optionNone();
             }
-            return LumeRuntime.optionSome(decodeByDescriptor(
+            return LumeRuntime.optionSome(elementType != null
+                    ? decodeValue(value, elementType, packageName(elementType))
+                    : decodeByDescriptor(
                     value,
                     innerDescriptor(trimmed, "Option"),
                     null,
                     contextPackage));
         }
-        if (isArrayDescriptor(trimmed)) {
+        if (isArrayDescriptor(trimmed) || (trimmed.equals("Vector") && elementType != null)) {
             if (!(value instanceof List<?> list)) {
                 throw new DecodeFailure("expected JSON array for " + trimmed);
             }
-            var inner = arrayInnerDescriptor(trimmed);
             var out = new ArrayList<>();
             for (var item : list) {
-                out.add(decodeByDescriptor(item, inner, null, contextPackage));
+                out.add(elementType != null
+                        ? decodeValue(item, elementType, packageName(elementType))
+                        : decodeByDescriptor(item, arrayInnerDescriptor(trimmed), null, contextPackage));
             }
             return LumeVector.from(out);
         }
@@ -398,7 +403,12 @@ public final class JsonRuntime {
                 throw new DecodeFailure("expected JSON number for Decimal");
             }
             case "Bool" -> toBool(value, trimmed);
-            default -> decodeStructured(value, loadType(trimmed, contextPackage));
+            default -> {
+                var resolved = loadType(trimmed, contextPackage);
+                yield decodeStructured(value, typeArguments.isEmpty()
+                        ? resolved
+                        : LumeType.applied(resolved, typeArguments.toArray(LumeType[]::new)));
+            }
         };
     }
 
@@ -457,6 +467,15 @@ public final class JsonRuntime {
                     args[index] = decodeByDescriptor(raw, descriptor, field.fieldType(), packageName);
                 }
             }
+        }
+
+        if (!targetType.typeArguments().isEmpty()) {
+            var constructed = targetType.construct(args);
+            if (constructed instanceof Result.Ok<?, ?> ok) {
+                return ok.value();
+            }
+            var error = ((Result.Err<?, ?>) constructed).error();
+            throw new DecodeFailure(String.valueOf(error));
         }
 
         Constructor<?> lastConstructor = null;

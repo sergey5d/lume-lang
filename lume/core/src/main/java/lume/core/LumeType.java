@@ -11,6 +11,8 @@ public final class LumeType {
     private final List<LumeMethod> methods;
     private final List<LumeUnionAlternative> alternatives;
     private final List<LumeAnnotation> annotations;
+    private final List<LumeType> typeArguments;
+    private final int parameterIndex;
 
     private LumeType(
             String name,
@@ -20,6 +22,19 @@ public final class LumeType {
             List<LumeMethod> methods,
             List<LumeUnionAlternative> alternatives,
             List<LumeAnnotation> annotations) {
+        this(name, qualifiedName, kind, fields, methods, alternatives, annotations, List.of(), -1);
+    }
+
+    private LumeType(
+            String name,
+            String qualifiedName,
+            LumeTypeKind kind,
+            List<LumeField> fields,
+            List<LumeMethod> methods,
+            List<LumeUnionAlternative> alternatives,
+            List<LumeAnnotation> annotations,
+            List<LumeType> typeArguments,
+            int parameterIndex) {
         this.name = name;
         this.qualifiedName = qualifiedName;
         this.kind = kind;
@@ -27,10 +42,66 @@ public final class LumeType {
         this.methods = List.copyOf(methods);
         this.alternatives = List.copyOf(alternatives);
         this.annotations = List.copyOf(annotations);
+        this.typeArguments = List.copyOf(typeArguments);
+        this.parameterIndex = parameterIndex;
     }
 
     public static LumeType primitive(String name) {
         return new LumeType(name, name, LumeTypeKind.Primitive, List.of(), List.of(), List.of(), List.of());
+    }
+
+    public static LumeType parameter(String name, int index) {
+        return new LumeType(name, name, LumeTypeKind.Primitive, List.of(), List.of(), List.of(),
+                List.of(), List.of(), index);
+    }
+
+    public static LumeType applied(LumeType base, LumeType... arguments) {
+        return new LumeType(base.name, base.qualifiedName, base.kind, base.fields,
+                base.methods, base.alternatives, base.annotations, List.of(arguments), -1);
+    }
+
+    public static LumeType tuple(LumeType... items) {
+        return composite(LumeTypeKind.Tuple, List.of(), items);
+    }
+
+    public static LumeType function(LumeType... parametersAndReturn) {
+        return composite(LumeTypeKind.Function, List.of(), parametersAndReturn);
+    }
+
+    public static LumeType anonymousShape(LumeField... fields) {
+        return composite(LumeTypeKind.AnonymousShape, List.of(fields));
+    }
+
+    public static LumeType union(LumeType... alternatives) {
+        var name = String.join(" | ", java.util.Arrays.stream(alternatives).map(LumeType::toString).toList());
+        return applied(primitive(name), alternatives);
+    }
+
+    private static LumeType composite(LumeTypeKind kind, List<LumeField> fields, LumeType... arguments) {
+        return new LumeType(null, null, kind, fields, List.of(), List.of(),
+                List.of(), List.of(arguments), -1);
+    }
+
+    LumeType substitute(List<LumeType> arguments) {
+        if (parameterIndex >= 0 && parameterIndex < arguments.size()) {
+            return arguments.get(parameterIndex);
+        }
+        if (typeArguments.isEmpty()) {
+            return this;
+        }
+        return applied(this, typeArguments.stream().map(type -> type.substitute(arguments))
+                .toArray(LumeType[]::new));
+    }
+
+    public List<LumeType> typeArguments() {
+        return typeArguments;
+    }
+
+    public static LumeType requireArgument(LumeType[] arguments, int index) {
+        if (index >= arguments.length) {
+            throw new LumePanic("Generic type metadata was not supplied by the Java caller");
+        }
+        return arguments[index];
     }
 
     public static LumeType classType(
@@ -206,7 +277,7 @@ public final class LumeType {
     }
 
     public LumeVector<LumeField> fields() {
-        return LumeVector.from(fields);
+        return LumeVector.from(fields.stream().map(this::instantiateField).toList());
     }
 
     public LumeVector<LumeMethod> methods() {
@@ -217,8 +288,13 @@ public final class LumeType {
         return fields.stream()
                 .filter(field -> field.name().equals(name))
                 .findFirst()
+                .map(this::instantiateField)
                 .map(LumeRuntime::optionSome)
                 .orElseGet(LumeRuntime::optionNone);
+    }
+
+    private LumeField instantiateField(LumeField field) {
+        return typeArguments.isEmpty() ? field : field.substitute(typeArguments);
     }
 
     public Option<LumeMethod> method(String name) {
@@ -250,14 +326,27 @@ public final class LumeType {
                     + "' is not available");
         }
 
+        var constructors = targetClass.getConstructors();
+        boolean useEvidence = !typeArguments.isEmpty()
+                && java.util.Arrays.stream(constructors)
+                        .anyMatch(candidate -> takesTypeArguments(candidate.getParameterTypes(), args.length));
+        var supplied = args;
+        if (useEvidence) {
+            supplied = new Object[args.length + 1];
+            supplied[0] = typeArguments.toArray(LumeType[]::new);
+            System.arraycopy(args, 0, supplied, 1, args.length);
+        }
         ReflectionError lastError = null;
-        for (var constructor : targetClass.getConstructors()) {
-            if (constructor.getParameterCount() != args.length) {
+        for (var constructor : constructors) {
+            var parameters = constructor.getParameterTypes();
+            if (useEvidence
+                    ? !takesTypeArguments(parameters, args.length)
+                    : parameters.length != args.length) {
                 continue;
             }
             try {
                 @SuppressWarnings("unchecked")
-                var value = (T) constructor.newInstance(convertArgs(constructor.getParameterTypes(), args));
+                var value = (T) constructor.newInstance(convertArgs(parameters, supplied));
                 return new Result.Ok<>(value);
             } catch (ReflectiveOperationException | RuntimeException err) {
                 lastError = new ReflectionError("cannot construct " + typeLabel() + ": " + reflectionMessage(err));
@@ -269,6 +358,10 @@ public final class LumeType {
         }
         return reflectionErr("cannot construct " + typeLabel() + ": no public constructor accepts "
                 + args.length + " arguments");
+    }
+
+    private static boolean takesTypeArguments(Class<?>[] parameters, int arity) {
+        return parameters.length == arity + 1 && parameters[0] == LumeType[].class;
     }
 
     public LumeVector<LumeUnionAlternative> alternatives() {

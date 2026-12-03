@@ -788,6 +788,13 @@ impl<'a> Lowerer<'a> {
         function.reified_type_params = type_params
             .iter()
             .filter(|param| param.reified)
+            // These methods also back native Option/Result/Either operations,
+            // which use the erased Java runtime ABI.
+            .filter(|_| {
+                !(self.program.module.as_deref() == Some("lume/core")
+                    && matches!(function.kind, ir::FunctionKind::Method { owner }
+                        if matches!(self.program.types[owner.0].name.as_str(), "Option" | "Result" | "Either")))
+            })
             .map(|param| param.name.clone())
             .collect();
         function.generic_conditions = lower_generic_conditions(
@@ -1251,7 +1258,8 @@ impl<'a> FunctionLowerer<'a> {
     }
 
     fn lower_type_ref(&self, reference: &TypeRef) -> ir::Type {
-        let mut ty = lower_type_ref_with_aliases(reference, self.type_aliases);
+        let type_params = self.runtime_type_param_names();
+        let mut ty = lower_type_ref_with_type_params(reference, &type_params, self.type_aliases);
         if let Some(owner) = self.lexical_owner_name() {
             let names = self
                 .program
@@ -1981,6 +1989,12 @@ impl<'a> FunctionLowerer<'a> {
                     .unwrap_or(ir::Type::Unknown);
                 function.add_param(param.name.clone(), runtime_ty);
                 function.set_param_variadic(index, param.variadic);
+            }
+            for name in function.reified_type_params.clone() {
+                function.add_param(
+                    reified_type_param_local_name(&name),
+                    ir_exact_runtime_type(ir::Type::TypeParam(name)),
+                );
             }
             let id = self.program.add_function(function);
             method_ids.push(id);
@@ -4653,6 +4667,7 @@ impl<'a> FunctionLowerer<'a> {
                     ir::RValue::Call {
                         callee: ir::Callee::Named {
                             path: vec!["Map".to_string()],
+                            construction_types: Vec::new(),
                         },
                         args: Vec::new(),
                         structural: false,
@@ -5014,6 +5029,7 @@ impl<'a> FunctionLowerer<'a> {
                 value: ir::RValue::Call {
                     callee: ir::Callee::Named {
                         path: vec!["Map".to_string()],
+                        construction_types: Vec::new(),
                     },
                     args,
                     structural: false,
@@ -7415,7 +7431,7 @@ impl<'a> FunctionLowerer<'a> {
                 }
                 // Evaluate the callee (including a method receiver) before any explicit
                 // arguments. Argument binding order is handled separately below.
-                let lowered_callee = self.lower_callee(call_callee);
+                let mut lowered_callee = self.lower_callee(call_callee);
                 let mut argument_expansion = None;
                 if has_shape_spread {
                     self.push_scope();
@@ -7449,13 +7465,43 @@ impl<'a> FunctionLowerer<'a> {
                         let ordered = ordered.into_iter().cloned().collect::<Vec<_>>();
                         (ordered, lowered)
                     });
-                let reified_args = self.reified_call_evidence_args(
-                    call_callee,
-                    &ordered_args,
-                    &explicit_type_args,
-                );
+                let reified_args = if matches!(lowered_callee, ir::Callee::Intrinsic(_)) {
+                    Vec::new()
+                } else {
+                    self.reified_call_evidence_args(
+                        call_callee,
+                        &ordered_args,
+                        &explicit_type_args,
+                        expected,
+                    )
+                };
                 let builtin_reified_args =
                     self.builtin_reified_metadata_evidence_args(call_callee, &explicit_type_args);
+                if let ir::Callee::Named { path, construction_types } = &mut lowered_callee
+                    && let [owner] = path.as_slice()
+                    && let Some(decl) = self.program.types.iter().find(|ty| {
+                        ty.name == *owner
+                            && matches!(ty.kind, ast::TypeKind::Class | ast::TypeKind::Record)
+                            && !ty.type_params.is_empty()
+                    })
+                {
+                    let count = decl.type_params.len();
+                    let types = if explicit_type_args.len() == count {
+                        explicit_type_args.clone()
+                    } else if let Some(ir::Type::Named { name, args }) = expected
+                        && name == owner && args.len() == count
+                    {
+                        args.clone()
+                    } else {
+                        match self.infer_constructor_call_type(callee, &ordered_args, &[]) {
+                            Some(ir::Type::Named { args, .. }) => args,
+                            _ => vec![ir::Type::Unknown; count],
+                        }
+                    };
+                    *construction_types = types.into_iter()
+                        .map(|ty| self.runtime_type_operand(ty))
+                        .collect();
+                }
                 let reified_arg_count = reified_args.len() + builtin_reified_args.len();
                 lowered_args.extend(reified_args);
                 lowered_args.extend(builtin_reified_args);
@@ -7569,15 +7615,7 @@ impl<'a> FunctionLowerer<'a> {
                 operand: self.lower_expr(left),
                 ty: self.lower_type_test_target(target),
             }),
-            Expr::TypeOf { ty, .. } => {
-                if let Some(operand) = self.reified_type_param_operand(ty) {
-                    Some(ir::RValue::Use(operand))
-                } else {
-                    Some(ir::RValue::TypeOf {
-                        ty: self.lower_type_ref(ty),
-                    })
-                }
-            }
+            Expr::TypeOf { ty, .. } => Some(self.runtime_type_rvalue(self.lower_type_ref(ty))),
             Expr::Lambda { params, body, span } => {
                 let (expected_params, expected_return) = match expected {
                     Some(ir::Type::Function { params, ret }) => {
@@ -8543,6 +8581,7 @@ impl<'a> FunctionLowerer<'a> {
         Some(ir::RValue::Construct {
             ty: expected.clone(),
             fields: lowered_fields,
+            type_args: self.construction_type_operands(expected),
         })
     }
 
@@ -8812,6 +8851,7 @@ impl<'a> FunctionLowerer<'a> {
             ir::Type::Named { .. } => ir::RValue::Construct {
                 ty: target.clone(),
                 fields,
+                type_args: self.construction_type_operands(target),
             },
             ir::Type::Record(_) => ir::RValue::Record(fields),
             _ => return source,
@@ -8839,7 +8879,7 @@ impl<'a> FunctionLowerer<'a> {
         if let Some(path) = expr_path(callee) {
             let path = self.canonical_enum_case_path(&path);
             if let Some(name) = self.canonical_declared_type_path(&path) {
-                return ir::Callee::Named { path: vec![name] };
+                return ir::Callee::Named { path: vec![name], construction_types: Vec::new() };
             }
             if path.len() == 1 {
                 let name = &path[0];
@@ -8872,14 +8912,15 @@ impl<'a> FunctionLowerer<'a> {
                 if let Some(owner) = unique_bare_enum_case_owner(self.program, name) {
                     return ir::Callee::Named {
                         path: vec![owner.to_string(), name.clone()],
+                        construction_types: Vec::new(),
                     };
                 }
                 if is_named_runtime_callee_path(self.program, &path) {
-                    return ir::Callee::Named { path };
+                    return ir::Callee::Named { path, construction_types: Vec::new() };
                 }
             }
             if is_named_runtime_callee_path(self.program, &path) {
-                return ir::Callee::Named { path };
+                return ir::Callee::Named { path, construction_types: Vec::new() };
             }
         }
 
@@ -9269,20 +9310,43 @@ impl<'a> FunctionLowerer<'a> {
             .map(|place| ir::Operand::Copy(Box::new(place)))
     }
 
-    fn reified_type_param_operand(&mut self, ty: &TypeRef) -> Option<ir::Operand> {
-        let TypeRef::Named { name, args, .. } = ty else {
-            return None;
-        };
-        if !args.is_empty()
-            || !self
-                .function()
-                .reified_type_params
-                .iter()
-                .any(|param| param == name)
+    fn runtime_type_param_names(&self) -> Vec<String> {
+        let mut names = self.function().type_params.clone();
+        names.extend(self.capture_sources.keys().filter_map(|name| {
+            name.strip_prefix(ir::TYPE_METADATA_PREFIX).map(str::to_owned)
+        }));
+        if let Some(owner) = self.lexical_owner_name()
+            && let Some(def) = self.program.types.iter().find(|ty| ty.name == owner)
+        {
+            names.extend(def.type_params.iter().cloned());
+        }
+        names
+    }
+
+    fn runtime_type_parameter_operand(&mut self, name: &str) -> Option<ir::Operand> {
+        if let Some(operand) = self.lookup_scoped_or_captured_value(&reified_type_param_local_name(name)) {
+            return Some(operand);
+        }
+        let owner = self.lexical_owner_name()?;
+        let owner = self.program.types.iter().find(|ty| ty.name == owner)?;
+        if !matches!(owner.kind, ast::TypeKind::Class | ast::TypeKind::Record)
+            || !owner.type_params.iter().any(|param| param == name)
         {
             return None;
         }
-        self.lookup_value(&reified_type_param_local_name(name))
+        let receiver = self.lookup_scoped_or_captured_value("this")?;
+        Some(ir::Operand::Copy(Box::new(ir::Place::Field {
+            base: Box::new(receiver),
+            name: reified_type_param_local_name(name),
+        })))
+    }
+
+    fn construction_type_operands(&mut self, ty: &ir::Type) -> Vec<ir::Operand> {
+        match ty {
+            ir::Type::Named { args, .. } => args.iter().cloned()
+                .map(|arg| self.runtime_type_operand(arg)).collect(),
+            _ => Vec::new(),
+        }
     }
 
     fn split_generic_call_callee<'expr>(
@@ -9315,6 +9379,7 @@ impl<'a> FunctionLowerer<'a> {
         callee: &Expr,
         args: &[core::CallArg],
         explicit_type_args: &[ir::Type],
+        expected: Option<&ir::Type>,
     ) -> Vec<ir::Operand> {
         let Some((function_id, mut subst)) = self.reified_call_target(callee, args) else {
             return Vec::new();
@@ -9325,10 +9390,20 @@ impl<'a> FunctionLowerer<'a> {
         if function.reified_type_params.is_empty() {
             return Vec::new();
         }
-        if explicit_type_args.len() == function.type_params.len() {
-            for (name, ty) in function.type_params.iter().zip(explicit_type_args.iter()) {
-                subst.insert(name.clone(), ty.clone());
-            }
+        if !explicit_type_args.is_empty() && explicit_type_args.len() == function.type_params.len() {
+            // A caller's T in e.g. load[[T]] is not the callee's T. Once
+            // supplied explicitly, the type argument must not be inferred again.
+            return explicit_type_args.iter().zip(&function.type_params)
+                .filter(|(_, name)| function.reified_type_params.contains(name))
+                .map(|(ty, _)| self.runtime_type_operand(ty.clone()))
+                .collect();
+        }
+        if let Some(expected) = expected
+            && !matches!(expected, ir::Type::Unknown)
+            && !matches!(expected, ir::Type::Named { name, .. } if name == "Any")
+        {
+            let result = substitute_ir_type(&function.return_ty, &subst);
+            infer_ir_type_subst(&result, expected, &mut subst, self.program);
         }
         for (arg, param_index) in args.iter().zip(source_param_indices(&function)) {
             let Some(param) = function.params.get(param_index) else {
@@ -9437,11 +9512,33 @@ impl<'a> FunctionLowerer<'a> {
     }
 
     fn runtime_type_operand(&mut self, ty: ir::Type) -> ir::Operand {
+        let value = self.runtime_type_rvalue(ty.clone());
+        if let ir::RValue::Use(operand) = value {
+            return operand;
+        }
         self.emit_temp_from_rvalue(
-            ir::RValue::TypeOf { ty: ty.clone() },
+            value,
             ir_exact_runtime_type(ty),
             None,
         )
+    }
+
+    fn runtime_type_rvalue(&mut self, ty: ir::Type) -> ir::RValue {
+        if let ir::Type::TypeParam(name) = &ty
+            && let Some(operand) = self.runtime_type_parameter_operand(name)
+        {
+            return ir::RValue::Use(operand);
+        }
+        let mut names = Vec::new();
+        collect_ir_type_params(&ty, &mut names);
+        let evidence = names
+            .into_iter()
+            .filter_map(|name| {
+                self.runtime_type_parameter_operand(&name)
+                    .map(|value| ir::NamedOperand { name, value })
+            })
+            .collect();
+        ir::RValue::TypeOf { ty, evidence }
     }
 
     fn lookup_place(&mut self, name: &str) -> Option<ir::Place> {
@@ -10576,6 +10673,29 @@ fn contains_type_param(ty: &ir::Type) -> bool {
     }
 }
 
+fn collect_ir_type_params(ty: &ir::Type, names: &mut Vec<String>) {
+    match ty {
+        ir::Type::TypeParam(name) if !names.contains(name) => names.push(name.clone()),
+        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => {
+            for arg in args {
+                collect_ir_type_params(arg, names);
+            }
+        }
+        ir::Type::Record(fields) => {
+            for field in fields {
+                collect_ir_type_params(&field.ty, names);
+            }
+        }
+        ir::Type::Function { params, ret } => {
+            for param in params {
+                collect_ir_type_params(param, names);
+            }
+            collect_ir_type_params(ret, names);
+        }
+        _ => {}
+    }
+}
+
 fn universal_member_type(name: &str) -> Option<ir::Type> {
     let owner = if name == "hash" { "Hashed" } else { "Any" };
     let receiver = ir::Type::named(owner);
@@ -11104,7 +11224,7 @@ fn infer_ir_type_subst(
 ) {
     match expected {
         ir::Type::TypeParam(name) => {
-            if matches!(actual, ir::Type::Unknown | ir::Type::TypeParam(_)) {
+            if matches!(actual, ir::Type::Unknown) {
                 return;
             }
             subst
@@ -11752,11 +11872,11 @@ fn param_names_from_function(function: &ir::Function) -> Vec<String> {
 }
 
 fn reified_type_param_local_name(name: &str) -> String {
-    format!("__type_{name}")
+    format!("{}{name}", ir::TYPE_METADATA_PREFIX)
 }
 
 fn is_reified_type_param_local(name: &str) -> bool {
-    name.starts_with("__type_")
+    name.starts_with(ir::TYPE_METADATA_PREFIX)
 }
 
 fn source_param_indices(function: &ir::Function) -> Vec<usize> {

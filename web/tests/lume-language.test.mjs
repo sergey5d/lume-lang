@@ -21,7 +21,7 @@ test('every compiler keyword is highlighted, including public, get, mix, then, a
 });
 
 test('ordinary and removed keyword names stay identifiers', () => {
-  const words = ['def', 'default', 'override', 'hidden', 'new', 'getter', 'publicValue'];
+  const words = ['def', 'default', 'override', 'hidden', 'new', 'getter', 'publicValue', 'reified'];
   assert.deepEqual(tokens(words.join(' ')), words.map(word => [word, 'tok-variableName']));
 });
 

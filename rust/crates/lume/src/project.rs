@@ -219,7 +219,7 @@ fn host_owner<'a>(
 ) -> Option<&'a str> {
     let ty = match value {
         ir::RValue::Call {
-            callee: ir::Callee::Named { path },
+            callee: ir::Callee::Named { path, .. },
             ..
         }
         | ir::RValue::NamedValue { path } => return path.first().map(String::as_str),

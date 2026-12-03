@@ -17,7 +17,7 @@ class HandlerService {
     fn echo[T](value T) T = value
 }
 
-fn metadata[reified T]() Type[T] =
+fn metadata[T]() Type[T] =
     typeOf[T]
 
 fn main() Unit {

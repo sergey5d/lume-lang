@@ -511,5 +511,5 @@ impl RuntimeProgram {
 }
 
 fn is_reified_type_param_local(name: &str) -> bool {
-    name.starts_with("__type_")
+    name.starts_with(ir::TYPE_METADATA_PREFIX)
 }

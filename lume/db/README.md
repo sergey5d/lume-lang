@@ -53,7 +53,7 @@ Main execution forms:
 - `db.query(sql).bind(...).rows()` returns all rows.
 - `db.query(sql).bind(...).map(row => pureValue(row))` maps all rows with a pure mapper.
 - `db.query(sql).bind(...).flatMap(row => decode(row))` decodes all rows with a mapper that returns `Result`.
-- `db.query(sql).bind(...).decodeAll[User]()` decodes all rows into generated Lume class/shape values using reified type metadata.
+- `db.query(sql).bind(...).decodeAll[User]()` decodes all rows into generated Lume class/shape values using the supplied type argument's metadata.
 - `db.queryRow(sql).bind(...).row()` returns `Row?` and errors if more than one row is returned.
 - `db.queryRow(sql).bind(...).map(row => pureValue(row))` maps zero-or-one row with a pure mapper.
 - `db.queryRow(sql).bind(...).flatMap(row => decode(row))` decodes zero-or-one row with a mapper that returns `Result`.
@@ -61,9 +61,9 @@ Main execution forms:
 - `db.exec(sql, args...)` runs insert/update/delete/DDL immediately and returns affected row count.
 - `db.exec(sql).bind(...).run()` is the staged/builder form for the same operation.
 
-Reified row decoding:
+Typed row decoding:
 
-- `decodeAll[T]()` and `decodeOne[T]()` use the hidden `Type[T]` evidence from `[reified T]`.
+- `decodeAll[T]()` and `decodeOne[T]()` use the runtime metadata Lume supplies for `T`.
 - `T` must currently be a generated Lume class or named shape with a public positional constructor.
 - Row columns are matched to visible field names case-insensitively; SQL column order does not matter.
 - Primitive fields are converted for `Str`, `Int`, `Float`, `Bool`, and `Char`.

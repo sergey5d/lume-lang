@@ -53,5 +53,5 @@ public object Json {
 
     fn stringify(value Any) Str = JsonRuntime.stringify(value)
 
-    fn decode[reified T](text Str) Result[T, Str] = JsonRuntime.decode(text, typeOf[T])
+    fn decode[T](text Str) Result[T, Str] = JsonRuntime.decode(text, typeOf[T])
 }

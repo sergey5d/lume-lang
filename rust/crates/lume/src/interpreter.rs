@@ -1091,6 +1091,7 @@ pub(crate) enum RuntimeTypeValue {
         args: Vec<ir::Type>,
     },
     Primitive(String),
+    Union(Vec<ir::Type>),
     Tuple(Vec<ir::Type>),
     Function {
         params: Vec<ir::Type>,
@@ -1262,6 +1263,11 @@ impl RuntimeTypeValue {
                 }
             }
             RuntimeTypeValue::Primitive(name) => name.clone(),
+            RuntimeTypeValue::Union(members) => members
+                .iter()
+                .map(render_ir_type)
+                .collect::<Vec<_>>()
+                .join(" | "),
             RuntimeTypeValue::Tuple(items) => format!(
                 "({})",
                 items
@@ -1301,6 +1307,7 @@ impl fmt::Debug for Value {
 #[derive(Debug, Clone)]
 pub(crate) struct AggregateValue {
     runtime_type_id: Option<runtime::RuntimeTypeId>,
+    type_args: Vec<ir::Type>,
     type_name: String,
     kind: crate::ast::TypeKind,
     case_id: Option<runtime::RuntimeEnumCaseId>,
@@ -2051,7 +2058,9 @@ impl<'a> Interpreter<'a> {
                 }
                 Ok(Value::Record(Rc::new(RefCell::new(values))))
             }
-            ir::RValue::Construct { ty, fields } => self.construct_value(frame, ty, fields, span),
+            ir::RValue::Construct { ty, fields, type_args } => {
+                self.construct_value(frame, ty, fields, type_args, span)
+            }
             ir::RValue::Variant {
                 enum_name,
                 case_name,
@@ -2083,8 +2092,20 @@ impl<'a> Interpreter<'a> {
                 let operand = self.eval_operand_ref(frame, operand, span)?;
                 Ok(Value::Bool(self.value_matches_type(&operand, ty)))
             }
-            ir::RValue::TypeOf { ty } => {
-                Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(ty)))
+            ir::RValue::TypeOf { ty, evidence } => {
+                if evidence.is_empty() {
+                    return Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(ty)));
+                }
+                let mut substitutions = HashMap::new();
+                for operand in evidence {
+                    let value = self.eval_operand_ref(frame, &operand.value, span)?;
+                    let Value::RuntimeType(metadata) = value else {
+                        return Err(self.runtime_error(span, "invalid runtime type metadata"));
+                    };
+                    substitutions.insert(operand.name.clone(), self.ir_type_for_metadata(metadata));
+                }
+                let ty = substitute_runtime_type(ty, &substitutions);
+                Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
             }
             ir::RValue::Closure { function, captures } => {
                 Ok(Value::Closure(Rc::new(ClosureValue {
@@ -2223,6 +2244,7 @@ impl<'a> Interpreter<'a> {
             .map(|case| case.id);
         Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id,
+            type_args: Vec::new(),
             type_name: enum_name.to_string(),
             kind: crate::ast::TypeKind::Enum,
             case_id,
@@ -2256,6 +2278,29 @@ impl<'a> Interpreter<'a> {
         self.builtin_enum_variant("Either", "Right", &["value"], vec![value])
     }
 
+    fn ir_type_for_metadata(&self, metadata: RuntimeTypeValue) -> ir::Type {
+        match metadata {
+            RuntimeTypeValue::Runtime { id, args } => self.runtime.type_by_id(id).map_or(
+                ir::Type::Unknown,
+                |ty| ir::Type::Named { name: ty.name.clone(), args },
+            ),
+            RuntimeTypeValue::Primitive(name) => match name.as_str() {
+                "Unit" => ir::Type::Unit,
+                "Never" => ir::Type::Never,
+                "Bool" => ir::Type::Bool,
+                "Int" => ir::Type::Int,
+                "Float" => ir::Type::Float,
+                "Str" => ir::Type::Str,
+                _ => ir::Type::named(name),
+            },
+            RuntimeTypeValue::Tuple(items) => ir::Type::Tuple(items),
+            RuntimeTypeValue::Union(members) => ir::Type::Union(members),
+            RuntimeTypeValue::Function { params, ret } => ir::Type::Function { params, ret },
+            RuntimeTypeValue::AnonymousShape(fields) => ir::Type::Record(fields),
+            RuntimeTypeValue::Unknown => ir::Type::Unknown,
+        }
+    }
+
     fn runtime_type_value_for_ir_type(&self, ty: &ir::Type) -> RuntimeTypeValue {
         match ty {
             ir::Type::Unknown => RuntimeTypeValue::Unknown,
@@ -2283,13 +2328,7 @@ impl<'a> Interpreter<'a> {
                     args: args.clone(),
                 })
                 .unwrap_or_else(|| RuntimeTypeValue::Primitive(name.clone())),
-            ir::Type::Union(members) => RuntimeTypeValue::Primitive(
-                members
-                    .iter()
-                    .map(render_ir_type)
-                    .collect::<Vec<_>>()
-                    .join(" | "),
-            ),
+            ir::Type::Union(members) => RuntimeTypeValue::Union(members.clone()),
             ir::Type::Tuple(items) => RuntimeTypeValue::Tuple(items.clone()),
             ir::Type::Record(fields) => RuntimeTypeValue::AnonymousShape(fields.clone()),
             ir::Type::Function { params, ret } => RuntimeTypeValue::Function {
@@ -2343,6 +2382,12 @@ impl<'a> Interpreter<'a> {
             Value::RuntimeEnumCase { .. } => {
                 self.runtime_type_value_for_ir_type(&ir::Type::named("UnionAlternative"))
             }
+            Value::Aggregate(aggregate) => self.runtime_type_id_for_value(value)
+                .map(|id| RuntimeTypeValue::Runtime {
+                    id,
+                    args: aggregate.borrow().type_args.clone(),
+                })
+                .unwrap_or(RuntimeTypeValue::Unknown),
             _ => self
                 .runtime_type_id_for_value(value)
                 .map(|id| RuntimeTypeValue::Runtime {
@@ -2982,6 +3027,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 self.runtime.type_by_id(*id).map(|ty| ty.name.clone())
             }
             RuntimeTypeValue::Primitive(name) => Some(name.clone()),
+            RuntimeTypeValue::Union(_) => Some(runtime_type.render()),
             RuntimeTypeValue::Unknown => Some("Unknown".to_string()),
             RuntimeTypeValue::Tuple(_)
             | RuntimeTypeValue::Function { .. }
@@ -3010,7 +3056,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                     crate::ast::TypeKind::Enum => "Union",
                 })
                 .unwrap_or("Primitive"),
-            RuntimeTypeValue::Primitive(_) | RuntimeTypeValue::Unknown => "Primitive",
+            RuntimeTypeValue::Primitive(_) | RuntimeTypeValue::Union(_) | RuntimeTypeValue::Unknown => "Primitive",
             RuntimeTypeValue::Tuple(_) => "Tuple",
             RuntimeTypeValue::Function { .. } => "Function",
             RuntimeTypeValue::AnonymousShape(_) => "AnonymousShape",
@@ -3395,7 +3441,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 self.invoke_method(receiver, method, args, span)
             }
             ir::Callee::Intrinsic(intrinsic) => self.invoke_intrinsic(intrinsic, args, span),
-            ir::Callee::Named { path } => {
+            ir::Callee::Named { path, construction_types } => {
+                if let [name] = path.as_slice()
+                    && !construction_types.is_empty()
+                {
+                    let types = self.evaluate_construction_types(frame, construction_types, span)?;
+                    return self.construct_named_type_with_args(name, args, span, structural, types)?
+                        .ok_or_else(|| self.runtime_error(span, format!("cannot construct type '{name}'")));
+                }
                 self.invoke_named_path(frame, path, args, span, structural)
             }
         }
@@ -3805,6 +3858,32 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         span: Option<Span>,
         structural: bool,
     ) -> Result<Option<Value>, Diagnostic> {
+        self.construct_named_type_with_args(type_name, args, span, structural, Vec::new())
+    }
+
+    fn evaluate_construction_types(
+        &mut self,
+        frame: Option<&Frame>,
+        operands: &[ir::Operand],
+        span: Option<Span>,
+    ) -> Result<Vec<ir::Type>, Diagnostic> {
+        operands.iter().map(|operand| {
+            let value = self.eval_operand_ref(frame, operand, span)?;
+            let Value::RuntimeType(ty) = value else {
+                return Err(self.runtime_error(span, "invalid constructor type metadata"));
+            };
+            Ok(self.ir_type_for_metadata(ty))
+        }).collect()
+    }
+
+    fn construct_named_type_with_args(
+        &mut self,
+        type_name: &str,
+        args: Vec<Value>,
+        span: Option<Span>,
+        structural: bool,
+        type_args: Vec<ir::Type>,
+    ) -> Result<Option<Value>, Diagnostic> {
         let Some(ty) = self.runtime.type_id_by_name_any_kind(type_name)
             .and_then(|id| self.runtime.type_by_id(id))
             .filter(|ty| ty.kind != crate::ast::TypeKind::Enum && ty.kind != crate::ast::TypeKind::Object)
@@ -3815,6 +3894,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
 
         let instance = Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id: Some(ty.id),
+            type_args,
             type_name: type_name.to_string(),
             kind: ty.kind,
             case_id: None,
@@ -4029,6 +4109,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         frame: Option<&Frame>,
         ty: &ir::Type,
         fields: &[ir::NamedOperand],
+        type_args: &[ir::Operand],
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
         match ty {
@@ -4042,11 +4123,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                         ))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                self.construct_named_type(
+                let type_args = self.evaluate_construction_types(frame, type_args, span)?;
+                self.construct_named_type_with_args(
                     name,
                     vec![Value::Record(Rc::new(RefCell::new(values)))],
                     span,
                     true,
+                    type_args,
                 )?
                 .ok_or_else(|| self.runtime_error(span, format!("cannot construct type '{name}'")))
             }
@@ -4096,6 +4179,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let (field_names, fields): (Vec<_>, Vec<_>) = values.into_iter().unzip();
         Ok(Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id,
+            type_args: Vec::new(),
             type_name: enum_name.to_string(),
             kind: crate::ast::TypeKind::Enum,
             case_id,
@@ -4241,6 +4325,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         if args.is_empty() && case.fields.iter().all(|field| field.initializer.is_some()) {
             return Ok(Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
                 runtime_type_id: Some(ty.id),
+                type_args: Vec::new(),
                 type_name: ty.name.clone(),
                 kind: crate::ast::TypeKind::Enum,
                 case_id: Some(case.id),
@@ -4290,6 +4375,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         }
         Ok(Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id: Some(ty.id),
+            type_args: Vec::new(),
             type_name: ty.name.clone(),
             kind: crate::ast::TypeKind::Enum,
             case_id: Some(case.id),
@@ -5171,7 +5257,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 };
                 let Value::RuntimeType(target) = &args[1] else {
                     return Err(self
-                        .runtime_error(span, "Json.decode requires reified target type metadata"));
+                        .runtime_error(span, "Json.decode requires target type metadata"));
                 };
                 let parsed = match serde_json::from_str::<serde_json::Value>(text) {
                     Ok(value) => value,
@@ -5210,6 +5296,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
             .type_id_by_name_kind("JsonField", crate::ast::TypeKind::Record);
         Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id,
+            type_args: Vec::new(),
             type_name: "JsonField".to_string(),
             kind: crate::ast::TypeKind::Record,
             case_id: None,
@@ -5523,6 +5610,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, String> {
         match target {
             RuntimeTypeValue::Primitive(name) => self.decode_json_primitive(value, name, span),
+            RuntimeTypeValue::Union(_) => Err("cannot decode JSON as an anonymous union".to_string()),
             RuntimeTypeValue::Runtime { id, args } => {
                 self.decode_json_runtime(value, *id, args, span)
             }
@@ -5756,7 +5844,7 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
             };
             args.push(decoded);
         }
-        self.construct_named_type(&runtime_type.name, args, span, false)
+        self.construct_named_type_with_args(&runtime_type.name, args, span, false, type_args.to_vec())
             .map_err(|diagnostic| diagnostic.message)?
             .ok_or_else(|| format!("cannot construct {} from JSON", runtime_type.name))
     }
@@ -7078,6 +7166,7 @@ match receiver {
         let field_values = self.allocate_runtime_fields(&ty.fields);
         let value = Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id: Some(ty.id),
+            type_args: Vec::new(),
             type_name: ty.name.clone(),
             kind: ty.kind,
             case_id: None,
@@ -7275,6 +7364,17 @@ match receiver {
         if let Some(value) = self.try_invoke_native_getter(base.clone(), name, span)? { return Ok(value); }
         match base {
             Value::Aggregate(aggregate) => {
+                if let Some(parameter) = name.strip_prefix(ir::TYPE_METADATA_PREFIX) {
+                    let aggregate = aggregate.borrow();
+                    let ty = aggregate.runtime_type_id
+                        .and_then(|id| self.runtime.type_by_id(id))
+                        .and_then(|ty| ty.ir_type_id)
+                        .and_then(|id| self.program.types.get(id.0))
+                        .and_then(|ty| ty.type_params.iter().position(|name| name == parameter))
+                        .and_then(|index| aggregate.type_args.get(index));
+                    return ty.map(|ty| Value::RuntimeType(self.runtime_type_value_for_ir_type(ty)))
+                        .ok_or_else(|| self.runtime_error(span, format!("receiver has no runtime type argument for '{parameter}'")));
+                }
                 let field = self.aggregate_field_value(&aggregate.borrow(), name);
                 if let Some(field) = field { return Ok(field); }
                 self.invoke_method(Value::Aggregate(aggregate), name, Vec::new(), span)
@@ -7758,7 +7858,12 @@ match receiver {
         aggregate.fields.get(field.slot.0).cloned()
     }
 
-    fn aggregate_from_shape_values(&self, ty: &runtime::RuntimeType, values: Vec<Value>) -> Value {
+    fn aggregate_from_shape_values(
+        &self,
+        ty: &runtime::RuntimeType,
+        values: Vec<Value>,
+        type_args: &[ir::Type],
+    ) -> Value {
         let visible_fields = ty
             .fields
             .iter()
@@ -7770,6 +7875,7 @@ match receiver {
         }
         Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
             runtime_type_id: Some(ty.id),
+            type_args: type_args.to_vec(),
             type_name: ty.name.clone(),
             kind: ty.kind,
             case_id: None,
@@ -7783,6 +7889,7 @@ match receiver {
         &self,
         value: Value,
         ty: &runtime::RuntimeType,
+        type_args: &[ir::Type],
     ) -> Option<Value> {
         let visible_fields = ty
             .fields
@@ -7803,7 +7910,7 @@ match receiver {
                         self.aggregate_visible_named_field_value(&aggregate_ref, &field.name)
                     })
                     .collect::<Option<Vec<_>>>()?;
-                Some(self.aggregate_from_shape_values(ty, values))
+                Some(self.aggregate_from_shape_values(ty, values, type_args))
             }
             Value::Record(record) => {
                 let record_ref = record.borrow();
@@ -7811,10 +7918,10 @@ match receiver {
                     .iter()
                     .map(|field| lookup_named_field(&record_ref, &field.name))
                     .collect::<Option<Vec<_>>>()?;
-                Some(self.aggregate_from_shape_values(ty, values))
+                Some(self.aggregate_from_shape_values(ty, values, type_args))
             }
             Value::Tuple(items) if items.len() == visible_fields.len() => {
-                Some(self.aggregate_from_shape_values(ty, items))
+                Some(self.aggregate_from_shape_values(ty, items, type_args))
             }
             other => Some(other).filter(|value| self.value_matches_runtime_shape(value, ty)),
         }
@@ -7823,10 +7930,10 @@ match receiver {
     fn coerce_value_to_type(&self, value: Value, ty: &ir::Type) -> Value {
         match ty {
             ir::Type::Union(members) => self.coerce_value_to_union(value, members),
-            ir::Type::Named { name, .. } => self
+            ir::Type::Named { name, args } => self
                 .runtime
                 .type_by_name_kind(name, crate::ast::TypeKind::Record)
-                .and_then(|ty| self.coerce_value_to_named_shape(value.clone(), ty))
+                .and_then(|ty| self.coerce_value_to_named_shape(value.clone(), ty, args))
                 .unwrap_or(value),
             ir::Type::Record(fields) => match value {
                 Value::Tuple(items) if items.len() == fields.len() => {

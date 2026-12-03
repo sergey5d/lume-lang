@@ -8,15 +8,15 @@ class User {
     name Str
 }
 
-fn typeName[reified A](value A) Str =
+fn typeName[A](value A) Str =
     typeOf[A].name !
 
 class Inspector {
 
-    fn valueTypeName[reified A](value A) Str =
+    fn valueTypeName[A](value A) Str =
         typeOf[A].name !
 
-    fn namedTypeName[reified A]() Str =
+    fn namedTypeName[A]() Str =
         typeOf[A].name !
 }
 

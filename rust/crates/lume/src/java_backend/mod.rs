@@ -164,6 +164,8 @@ pub(crate) struct JavaExternalClass {
     pub(crate) qualified_name: String,
     pub(crate) kind: TypeKind,
     pub(crate) type_params: Vec<String>,
+    pub(crate) lume_generated: bool,
+    pub(crate) retains_type_arguments: bool,
     with_bounds: Vec<TypeRef>,
     inherit_qualified_names: Vec<String>,
     fields: Vec<JavaExternalField>,
@@ -1348,6 +1350,9 @@ fn parse_javap_class(
 ) -> JavaExternalClass {
     let type_params = parse_javap_type_params(output, qualified_name);
     let lume_generated = javap_lume_generated(output);
+    let retains_type_arguments =
+        lume_generated && parse_javap_lume_string_constant(output, "LUME_GENERIC_METADATA")
+            .is_some();
     let header = output
         .lines()
         .find(|line| line.contains(" class ") || line.contains(" interface "))
@@ -1386,6 +1391,9 @@ fn parse_javap_class(
     let default_values = parse_javap_lume_default_field_values(output, span);
     let fields = if lume_generated && kind == TypeKind::Record {
         parse_javap_record_fields(output, &ctx, &default_fields, &default_values, span)
+            .into_iter()
+            .filter(|field| !retains_type_arguments || field.name != "__lume$type_args")
+            .collect()
     } else {
         Vec::new()
     };
@@ -1393,6 +1401,11 @@ fn parse_javap_class(
     let mut methods = Vec::new();
 
     for line in output.lines() {
+        if retains_type_arguments
+            && line.contains(&format!(" {qualified_name}(lume.core.LumeType[]"))
+        {
+            continue;
+        }
         let ctx = JavaTypeContext {
             local_type_names,
             type_params: type_params.iter().cloned().collect(),
@@ -1410,7 +1423,10 @@ fn parse_javap_class(
         constructors.clear();
     }
     if lume_generated {
-        methods.retain(|method| method.name != "runtimeType");
+        methods.retain(|method| {
+            method.name != "runtimeType"
+                && (!retains_type_arguments || method.name != "__lume$type_args")
+        });
     }
     if kind == TypeKind::Record && !fields.is_empty() {
         let field_names = fields
@@ -1426,6 +1442,8 @@ fn parse_javap_class(
         qualified_name: qualified_name.to_string(),
         kind,
         type_params,
+        lume_generated,
+        retains_type_arguments,
         with_bounds,
         inherit_qualified_names: parse_javap_bound_qualified_names(header, kind),
         fields,
@@ -1970,6 +1988,13 @@ fn java_non_array_type_to_lume_type_ref(src: &str, ctx: &JavaTypeContext<'_>) ->
         .into_iter()
         .map(|arg| java_type_to_lume_type_ref(arg, ctx))
         .collect::<Option<Vec<_>>>()?;
+    if args.is_empty() && java_type_erases_to_lume_type(base) {
+        return Some(TypeRef::Named {
+            name: "Type".to_string(),
+            args: vec![TypeRef::Wildcard { span: ctx.span }],
+            span: ctx.span,
+        });
+    }
 
     if let Some(function) = java_function_type_to_lume_type_ref(base, &args, ctx) {
         return Some(function);
@@ -4232,6 +4257,99 @@ fn main() Unit {
     }
 
     #[test]
+    fn generic_type_metadata_matches_interpreter() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let source = root.join("examples/features/generic_type_metadata.lum");
+        let interpreted = run_path(&source, None).unwrap();
+        assert!(interpreted.diagnostics.is_empty(), "{:#?}", interpreted.diagnostics);
+        assert_eq!(interpreted.output, "generic type metadata ok\n");
+        if !command_available("javac") || !command_available("java") {
+            return;
+        }
+        let temp = temp_path("lume-java-generic-type-metadata");
+        let out = temp.join("out");
+        let classes = temp.join("classes");
+        let generated = generate_java_path(&source, JavaBackendOptions::new(&out)).unwrap();
+        assert!(generated.diagnostics.is_empty(), "{:#?}", generated.diagnostics);
+        let mut sources = core_runtime_sources();
+        collect_java_sources(&out, &mut sources).unwrap();
+        fs::create_dir_all(&classes).unwrap();
+        run_checked(
+            Command::new("javac").arg("-d").arg(&classes).args(&sources),
+            "javac generic type metadata",
+        );
+        let output = run_checked(
+            Command::new("java")
+                .arg("-cp")
+                .arg(&classes)
+                .arg("examples.generic_type_metadata.Generic_type_metadataMain"),
+            "java generic type metadata",
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout), interpreted.output);
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
+    fn generic_metadata_survives_separate_java_compilation() {
+        if !command_available("javac") || !command_available("javap") || !command_available("java") {
+            return;
+        }
+        let temp = temp_path("lume-java-metadata-library");
+        let library = temp.join("library.lum");
+        let app = temp.join("app.lum");
+        let classes = temp.join("classes");
+        let library_java = temp.join("library-java");
+        let app_java = temp.join("app-java");
+        fs::create_dir_all(&classes).unwrap();
+        fs::write(&library, r#"
+module demo/library
+
+public interface Reader {
+    fn typeName[T]() Str
+}
+
+public class Box[A] with Reader {
+    fn ownerName() Str = typeOf[A].name!
+    fn typeName[T]() Str = typeOf[T].name!
+}
+"#).unwrap();
+        let generated = generate_java_path(&library, JavaBackendOptions::new(&library_java)).unwrap();
+        assert!(generated.diagnostics.is_empty(), "{:#?}", generated.diagnostics);
+        let mut sources = core_runtime_sources();
+        collect_java_sources(&library_java, &mut sources).unwrap();
+        run_checked(Command::new("javac").arg("-d").arg(&classes).args(&sources), "javac metadata library");
+
+        fs::write(&app, r#"
+module demo/app
+
+use demo/library/{Box, Reader}
+
+fn nameThroughInterface[T](reader Reader) Str = reader.typeName[T]()
+
+fn main() {
+    box = Box[Int]()
+    println(box.ownerName(), nameThroughInterface[Str](box))
+}
+"#).unwrap();
+        let generated = generate_java_path(
+            &app, JavaBackendOptions::new(&app_java).with_classpath_entry(&classes),
+        ).unwrap();
+        assert!(generated.diagnostics.is_empty(), "{:#?}", generated.diagnostics);
+        let mut sources = Vec::new();
+        collect_java_sources(&app_java, &mut sources).unwrap();
+        run_checked(
+            Command::new("javac").arg("-cp").arg(&classes).arg("-d").arg(&classes).args(&sources),
+            "javac metadata library consumer",
+        );
+        let output = run_checked(
+            Command::new("java").arg("-cp").arg(&classes).arg("demo.app.AppMain"),
+            "java metadata library consumer",
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "Int Str\n");
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
     fn generic_constructor_callbacks_match_interpreter() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let source = root.join("examples/issues/generic_constructor_callbacks.lum");
@@ -4634,7 +4752,7 @@ fn forwarded(values [Int]) Int = collect(...values).size
 
 fn direct() Int = collect(1, 2, 3).size
 
-fn typeName[reified T]() Str = typeOf[T].name ?? "?"
+fn typeName[T]() Str = typeOf[T].name ?? "?"
 
 fn concreteTypeName() Str = typeName[Int]()
 
@@ -6127,6 +6245,10 @@ fn main() {
             (
                 "readme_order_report.lum",
                 "examples.readme_order_report.Readme_order_reportMain",
+            ),
+            (
+                "features/generic_json_forwarding.lum",
+                "examples.generic_json_forwarding.Generic_json_forwardingMain",
             ),
         ]
         .into_iter()
@@ -8307,14 +8429,14 @@ object Cache {
     fn label(targetType Type[_]) Str =
         targetType.name ?? "?"
 
-    fn reifiedLabel[reified T]() Str =
+    fn reifiedLabel[T]() Str =
         typeOf[T].name ?? "?"
 }
 
 
 class Reader {
 
-    fn read[reified T]() Str {
+    fn read[T]() Str {
         Cache.label(typeOf[T])
     }
 }
@@ -8763,8 +8885,8 @@ fn main() Unit {
                 .expect("read module");
         assert!(module.contains("LumeSet<String> set = LumeSet.empty()"));
         assert!(module.contains("LumeMap<String, Long> map = LumeMap.empty()"));
-        assert!(module.contains("Box<String> inferred = new Box<>(\"hello\")"));
-        assert!(module.contains("Box<String> contextual = new Box<>(\"world\")"));
+        assert!(module.contains("Box<String> inferred = new Box<>(new LumeType[] { LumeType.primitive(\"Str\") }, \"hello\")"), "{module}");
+        assert!(module.contains("Box<String> contextual = new Box<>(new LumeType[] { LumeType.primitive(\"Str\") }, \"world\")"), "{module}");
 
         let mut sources = core_runtime_sources();
         collect_java_sources(&out, &mut sources).expect("collect generated java");
@@ -9253,7 +9375,7 @@ class HandlerService {
     fn echo[T](value T) T = value
 }
 
-fn metadata[reified T]() Type[T] = typeOf[T]
+fn metadata[T]() Type[T] = typeOf[T]
 
 fn main() Unit {
     handlers [fn() Int] = [() => 26]

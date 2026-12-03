@@ -11,9 +11,9 @@ annotation  as        break     case       class      continue
 defer       do        else      ext        false      fn
 for         get       if        interface  internal   is
 let         match     mix       mixin      module     object
-private     public    reified   return     shape      then
-true        try       type      use        var        vararg
-when        while     with      yield
+private     public    return    shape      then       true
+try         type      use       var        vararg     when
+while       with      yield
 ```
 
 They are not ordinary identifiers. A grammar rule may explicitly reuse a
@@ -142,8 +142,7 @@ target, including function, collection, optional, tuple, and union types.
 For example, `AppResult[Customer]` is exactly `Result[Customer, AppError]`.
 Alias bounds are checked at each use, and cycles remain invalid after
 substitution. Aliases do not introduce runtime metadata, constructors,
-conversions, or a separate equality contract. Alias parameters cannot be
-`reified`.
+conversions, or a separate equality contract.
 
 Aliases may be nested in declaration scopes and imported or qualified like
 other named type declarations. Their existing visibility rules apply.
@@ -604,7 +603,7 @@ Rules:
 - field, method, parameter, and declared-union alternative metadata are runtime
   values; their read-only metadata uses getters such as `name`, `fieldType`,
   `isPrivate`, `params`, and `returnType`
-- annotation lookup is typed and reified: use `metadata.hasAnnotation[Route]()` and `metadata.annotation[Route]()`
+- annotation lookup is typed: use `metadata.hasAnnotation[Route]()` and `metadata.annotation[Route]()`
 - reflective construction is supported for class and named shape metadata through `construct(args...)`
 - reflective declared-union alternative construction is supported through `UnionAlternative.construct(args...)`
 - annotations are metadata only; they cannot be constructed as runtime values in source code or through reflection
@@ -2504,31 +2503,37 @@ value Str = left.merge()
 
 `merge` is unavailable when the left and right types differ.
 
-Reified generic functions and methods:
+### Generic Runtime Metadata
+
+Runtime type metadata is available for ordinary generic parameters:
 
 ```txt
-fn typeName[reified A](value A) Str =
-    typeOf[A].name !
+fn metadata[T]() Type[T] = typeOf[T]
 
-fn metadata[reified A]() Type[A] =
-    typeOf[A]
+fn decode[T](text Str) Result[T, Str] = Json.decode[T](text)
 
-name = typeName(User { name: "Ada" }) # A inferred from value
-userType = metadata[User]()           # explicit because no value carries A
+fn loadRows[T](text Str) Result[[T], Str] = decode[[T]](text)
+
+class Repository[T] {
+    fn load(text Str) Result[T, Str] = decode[T](text)
+}
+
+userType = metadata[User]()
+userTypeFromContext Type[User] = metadata()
+repository = Repository[User]()
 ```
 
-`reified A` means the callable receives hidden runtime type evidence for `A`.
-Inside that callable, `typeOf[A]` is valid and returns the caller's concrete
-`Type[A]`.
+Lume passes the metadata through generic calls and keeps it on generic class
+and shape instances. A type argument can be supplied explicitly or inferred;
+if the compiler cannot determine it, write it explicitly.
 
-Rules:
+`typeOf[T]` describes the selected type argument, not the concrete runtime
+type of a value. If `T` is an interface, `typeOf[T]` describes the interface.
+Use `value.runtimeType` to inspect the value's concrete type.
 
-- `reified` is allowed only on function and method type parameters.
-- Generic type parameters are not reified by default.
-- `typeOf[A]` is rejected inside `f[A]` unless `A` is marked `reified` or the function accepts an explicit `Type[A]` value.
-- If `A` appears in ordinary arguments, the call may infer it: `typeName(user)`.
-- If no argument determines `A`, pass it explicitly: `metadata[User]()`.
-- Type declarations cannot use `reified`: `class Box[reified A]` is invalid.
+At a Java boundary, an erased Java type argument cannot provide this
+metadata automatically. Java callers that need Lume generic metadata must
+supply descriptors or call a Lume adapter with a known type argument.
 
 Bracket application is resolved from the expression before the brackets, not
 from the presence of a following call. A generic function, method, or type uses

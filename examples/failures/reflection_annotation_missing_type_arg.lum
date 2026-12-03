@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*cannot infer reified type parameter 'Ann'.*
+# .*cannot infer type argument 'Ann'.*
 
 annotation Route {
     path Str

@@ -32,7 +32,6 @@ pub enum Keyword {
     Module,
     Object,
     Return,
-    Reified,
     Shape,
     Then,
     True,
@@ -398,7 +397,6 @@ impl<'a> Lexer<'a> {
             "mixin" => TokenKind::Keyword(Keyword::Mixin),
             "module" => TokenKind::Keyword(Keyword::Module),
             "return" => TokenKind::Keyword(Keyword::Return),
-            "reified" => TokenKind::Keyword(Keyword::Reified),
             "shape" => TokenKind::Keyword(Keyword::Shape),
             "then" => TokenKind::Keyword(Keyword::Then),
             "object" => TokenKind::Keyword(Keyword::Object),
@@ -770,7 +768,8 @@ mod tests {
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Internal)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Private)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Public)));
-        assert!(kinds.contains(&TokenKind::Keyword(Keyword::Reified)));
+        assert!(result.tokens.iter().any(|token| token.lexeme == "reified"
+            && token.kind == TokenKind::Identifier));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Type)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Yield)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Vararg)));

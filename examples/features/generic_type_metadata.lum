@@ -1,0 +1,67 @@
+# EXPECT:
+# generic type metadata ok
+
+module examples/generic_type_metadata
+
+interface Named {
+    get name Str
+}
+
+class User with Named {
+    name Str
+}
+
+class Repository[T] {
+    initialType Type[T] = typeOf[T]
+
+    fn storedType() Type[T] = metadata[T]()
+}
+
+shape Box[T] {
+    value T
+
+    fn metadata() Type[T] = typeOf[T]
+}
+
+interface TypeReader {
+    fn nameOf[T]() Str
+}
+
+class Reader with TypeReader {
+    fn nameOf[T]() Str = metadata[T]().name!
+}
+
+fn metadata[T]() Type[T] = typeOf[T]
+
+fn forwarded[T](value T) Type[T] = inferred(value)
+
+fn inferred[T](value T) Type[T] = typeOf[T]
+
+fn delayed[T]() fn() Type[T] = { => metadata[T]() }
+
+fn usesOrdinaryIdentifiers[T](reified Str, __type_T Str) Str =
+    reified + __type_T + typeOf[T].name!
+
+fn main() {
+    assert(metadata[Int]().name! == "Int")
+    meta Type[Int] = metadata()
+    assert(meta.name! == "Int")
+    assert(forwarded("Ada").name! == "Str")
+    callback = delayed[Str]()
+    assert(callback().name! == "Str")
+    assert(usesOrdinaryIdentifiers[Int]("A", "B") == "ABInt")
+
+    repository Repository[User] = {}
+    assert(repository.initialType.name! == "User")
+    assert(repository.storedType().name! == "User")
+    positional = Repository[Int]()
+    assert(positional.storedType().name! == "Int")
+    assert(Box("Ada").metadata().name! == "Str")
+
+    reader TypeReader = Reader()
+    assert(reader.nameOf[Named]() == "Named")
+    user Named = User("Ada")
+    assert(forwarded[Named](user).name! == "Named")
+    assert(user.runtimeType.name! == "User")
+    println("generic type metadata ok")
+}

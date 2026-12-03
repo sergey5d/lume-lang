@@ -10,6 +10,9 @@ use crate::{
     source::Span,
 };
 
+// The prefix cannot occur in a source identifier.
+pub(crate) const TYPE_METADATA_PREFIX: &str = "\0type:";
+
 /// Stable id for a lowered type definition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TypeId(pub usize);
@@ -582,7 +585,7 @@ pub enum Callee {
     Indirect(Operand),
     Method { receiver: Operand, method: String },
     Intrinsic(Intrinsic),
-    Named { path: Vec<String> },
+    Named { path: Vec<String>, construction_types: Vec<Operand> },
 }
 
 /// Built-in runtime operations that lowering models without user code.
@@ -646,6 +649,7 @@ pub enum RValue {
     Construct {
         ty: Type,
         fields: Vec<NamedOperand>,
+        type_args: Vec<Operand>,
     },
     Variant {
         enum_name: String,
@@ -670,6 +674,7 @@ pub enum RValue {
     },
     TypeOf {
         ty: Type,
+        evidence: Vec<NamedOperand>,
     },
     Closure {
         function: FunctionId,

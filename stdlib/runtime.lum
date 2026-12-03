@@ -2,8 +2,8 @@
 # INTERPRETER
 
 public interface Annotated {
-    fn annotation[reified Ann]() Option[AnnotationValue]
-    fn hasAnnotation[reified Ann]() Bool
+    fn annotation[Ann]() Option[AnnotationValue]
+    fn hasAnnotation[Ann]() Bool
 }
 
 public interface AnnotationValue {

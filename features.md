@@ -192,71 +192,10 @@ later flow-analysis work is limited to broader deductions:
 - detecting unreachable type-test branches and match cases
 - deciding whether stable field paths deserve narrowing, rather than only immutable identifiers
 
-### 11. Reified Generic Follow-Ups
+### 11. Generic Runtime Metadata
 
-Open reified-generic follow-ups:
-- whether expected return types should help infer a reified parameter when no ordinary argument carries it
-- whether explicit multi-type-argument call syntax needs a dedicated parser form beyond `call[Type](...)`
-- which additional library APIs should use `[reified A]` instead of explicit `Type[A]` values
-
-Possible target-typed inference rule:
-
-```txt
-fn load[reified A]() Option[A] {
-    ...
-}
-
-user Option[User] = load()
-```
-
-This could infer `A = User` from the expected type and lower as if the call had
-been written:
-
-```txt
-user Option[User] = load[User]()
-```
-
-The rule should stay conservative:
-- infer reified type arguments from an expected assignment type, return type, or parameter type only when every reified parameter is pinned to a concrete runtime-denotable type
-- do not infer from `Any`, `_`, wildcard captures, unresolved type parameters, or ambiguous overloads
-- keep `value = load()` rejected when no expected type is available
-- keep explicit `load[User]()` available when the expected type is not obvious enough
-
-Parameter-based inference should also be considered:
-
-```txt
-fn describe[reified A](value A) Str {
-    typeOf[A].qualifiedName !
-}
-
-name = describe(User { name: "Ada" })
-```
-
-In this shape, ordinary argument types can infer `A` and provide the hidden
-`Type[A]` evidence. The same concrete-type restriction should apply: inference
-from `Any`, `_`, captured unknowns, or an interface-typed local should reify the
-static type only if that is exactly what the source type says. It should not
-recover the hidden concrete implementation type behind an interface value.
-
-Reifiable type arguments should probably include every closed type that has a
-runtime descriptor:
-- primitive types such as `Int`, `Float`, `Bool`, `Str`, `Char`, and `Unit`
-- classes, declared unions and their alternatives, named objects, annotations, and named shapes
-- interfaces, as interface metadata only
-- tuples and function types, if their component types are also reifiable
-- anonymous shapes only when the full static field shape is known
-- generic instantiations such as `Vector[User]` only when every type argument is reifiable
-
-The critical distinction:
-- `Type[User]` means metadata for the concrete class `User`
-- `Type[NamedShape]` means metadata for the shape descriptor
-- `Type[SomeInterface]` means metadata for the interface itself, not the runtime implementer
-- `Type[_]` should not be produced by reified inference, because `_` is an existential capture, not a runtime type name
-
-Constraints to preserve:
-- do not automatically reify every generic parameter
-- keep `reified` limited to function and method type parameters; type
-  declarations continue to use ordinary erased generic parameters
+Implemented. See [Generic Runtime Metadata](SYNTAX.md#generic-runtime-metadata)
+for inference, forwarding, and the Java interop boundary.
 
 ### 12. Explicit Tuple Projection
 

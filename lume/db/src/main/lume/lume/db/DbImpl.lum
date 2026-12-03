@@ -39,7 +39,7 @@ private class JdbcRowImpl with Row {
 
     fn nullableValue(column Str) Result[Option[Any], DbError] = this.backend.nullableValue(column)
 
-    fn decode[reified T]() Result[T, DbError] {
+    fn decode[T]() Result[T, DbError] {
         decoder JdbcRowDecoder = try JdbcRowDecoderCache.decoder(typeOf[T])
         decoder.decode(this.backend)
     }
@@ -120,7 +120,7 @@ private class JdbcQuery with Query {
         Ok(out)
     }
 
-    fn decodeAll[reified T]() Result[[T], DbError] {
+    fn decodeAll[T]() Result[[T], DbError] {
         jdbcRows [JdbcRow] = try this.runner.query(this.sql, this.values)
         decoder JdbcRowDecoder = try JdbcRowDecoderCache.decoder(typeOf[T])
         out [T] = []
@@ -192,7 +192,7 @@ private class JdbcRowQuery with RowQuery {
         }
     }
 
-    fn decodeOne[reified T]() Result[Option[T], DbError] {
+    fn decodeOne[T]() Result[Option[T], DbError] {
         jdbcRows [JdbcRow] = try this.runner.query(this.sql, this.values)
         count Int = jdbcRows.size
 

@@ -437,7 +437,6 @@ struct ConstructorCycleNode {
 #[derive(Debug, Clone, Default)]
 struct TypeParamScope {
     names: HashSet<String>,
-    reified: HashSet<String>,
     conditions: Vec<GenericConditionSig>,
 }
 
@@ -2123,11 +2122,6 @@ impl<'a> Checker<'a> {
             self.current_type_paths.push(owner.to_string());
         }
         self.push_ast_type_params(&alias.type_params, &alias.type_conditions);
-        for param in &alias.type_params {
-            if param.reified {
-                self.add_error("reified_alias_parameter", "transparent aliases cannot declare reified parameters; reification belongs to the expanded type or callable", param.span);
-            }
-        }
         self.validate_generic_clause(&alias.type_params, &alias.type_conditions);
         let mut visiting = vec![(self.module.path.clone(), alias.name.clone())];
         let params = alias
@@ -2301,20 +2295,6 @@ impl<'a> Checker<'a> {
             }
         }
         self.current_type_paths.push(decl.name.clone());
-        for param in &decl.type_params {
-            if param.reified {
-                self.add_error(
-                    "invalid_reified_type_parameter",
-                    format!(
-                        "{} '{}' cannot declare reified type parameter '{}'; use reified on generic functions or methods",
-                        type_kind_label(decl.kind),
-                        decl.name,
-                        param.name
-                    ),
-                    param.span,
-                );
-            }
-        }
         self.push_ast_type_params(&decl.type_params, &decl.type_conditions);
         self.validate_generic_clause(&decl.type_params, &decl.type_conditions);
         self.check_mixin_composition(decl, &type_sig);
@@ -7740,7 +7720,8 @@ impl<'a> Checker<'a> {
                 .iter()
                 .filter(|name| {
                     let ty = subst.get(*name).cloned().unwrap_or(Ty::Unknown);
-                    matches!(ty, Ty::Unknown | Ty::TypeParam(_))
+                    matches!(ty, Ty::Unknown)
+                        || matches!(&ty, Ty::TypeParam(name) if !self.is_type_param(name))
                 })
                 .cloned()
                 .collect::<Vec<_>>()
@@ -7750,9 +7731,9 @@ impl<'a> Checker<'a> {
         for name in missing {
             let callee_name = callable_name_for_diagnostic(callee);
             self.add_error(
-                "cannot_infer_reified_type",
+                "cannot_infer_generic_type_argument",
                 format!(
-                    "cannot infer reified type parameter '{}'; pass an explicit type argument, for example {}[{}](...)",
+                    "cannot infer type argument '{}'; pass an explicit type argument, for example {}[{}](...)",
                     name, callee_name, name
                 ),
                 span,
@@ -7766,7 +7747,7 @@ impl<'a> Checker<'a> {
             Ty::Wildcard => {}
             Ty::Capture(_) => {}
             Ty::TypeParam(name) => {
-                let actual = materialize_type(actual);
+                let actual = materialize_type_with_scope(actual, &|name| self.is_type_param(name));
                 if matches!(actual, Ty::Unknown) {
                     return;
                 }
@@ -8121,7 +8102,8 @@ impl<'a> Checker<'a> {
                 // contextual types. In particular, a lambda returning `Ok(())`
                 // must be able to infer `T = Unit` for a `(…) => Result[T, E]`
                 // parameter.
-                let check_expected = materialize_type(&expected);
+                let check_expected =
+                    materialize_type_with_scope(&expected, &|name| self.is_type_param(name));
                 let actual = if arg.from_shape_spread {
                     match &arg.value {
                         Expr::Member { receiver, name, .. } => spread_types
@@ -8141,7 +8123,10 @@ impl<'a> Checker<'a> {
 
         self.infer_type_subst_from_generic_conditions(conditions, &mut subst);
         for (arg_span, actual, raw_expected) in checked_args {
-            let expected = materialize_type(&substitute_type(&raw_expected, &subst));
+            let expected = materialize_type_with_scope(
+                &substitute_type(&raw_expected, &subst),
+                &|name| self.is_type_param(name),
+            );
             self.require_assignable(
                 &actual,
                 &expected,
@@ -8164,7 +8149,10 @@ impl<'a> Checker<'a> {
             );
         }
 
-        let ret = materialize_type(&substitute_type(ret, &subst));
+        let ret = materialize_type_with_scope(
+            &substitute_type(ret, &subst),
+            &|name| self.is_type_param(name),
+        );
         (self.capture_wildcards(ret), subst, argument_shape_valid)
     }
 
@@ -12031,27 +12019,6 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        match represented {
-            Ty::TypeParam(name) if self.is_reified_type_param(name) => {}
-            Ty::TypeParam(name) => {
-                self.add_error(
-                    "generic_type_not_reified",
-                    format!(
-                        "generic type '{}' is not available at runtime; pass a Type[{}] parameter or mark '{}' as reified",
-                        name, name, name
-                    ),
-                    ty_ref.span(),
-                );
-            }
-            other if type_contains_type_param(other) => {
-                self.add_error(
-                    "generic_type_not_reified",
-                    "typeOf currently supports reified type parameters only as direct type arguments, for example typeOf[A]",
-                    ty_ref.span(),
-                );
-            }
-            _ => {}
-        }
     }
 
     fn choose_overload_with_locals<'b>(
@@ -13563,7 +13530,6 @@ impl<'a> Checker<'a> {
     ) {
         self.type_params.push(TypeParamScope {
             names: params.map(|name| name.to_string()).collect::<HashSet<_>>(),
-            reified: HashSet::new(),
             conditions,
         });
     }
@@ -13578,11 +13544,6 @@ impl<'a> Checker<'a> {
         self.type_params.push(TypeParamScope {
             names: params
                 .iter()
-                .map(|param| param.name.clone())
-                .collect::<HashSet<_>>(),
-            reified: params
-                .iter()
-                .filter(|param| param.reified)
                 .map(|param| param.name.clone())
                 .collect::<HashSet<_>>(),
             conditions: generic_condition_sigs(params, conditions, &known),
@@ -13769,13 +13730,6 @@ impl<'a> Checker<'a> {
             .iter()
             .rev()
             .any(|scope| scope.names.contains(name))
-    }
-
-    fn is_reified_type_param(&self, name: &str) -> bool {
-        self.type_params
-            .iter()
-            .rev()
-            .any(|scope| scope.reified.contains(name))
     }
 
     fn type_param_bounds(&self, name: &str) -> Vec<Ty> {
@@ -16059,25 +16013,31 @@ fn type_contains_unresolved_constructor_type(ty: &Ty) -> bool {
 }
 
 fn materialize_type(ty: &Ty) -> Ty {
+    materialize_type_with_scope(ty, &|_| false)
+}
+
+fn materialize_type_with_scope(ty: &Ty, in_scope: &impl Fn(&str) -> bool) -> Ty {
+    let materialize = |ty: &Ty| materialize_type_with_scope(ty, in_scope);
     match ty {
         Ty::Wildcard => Ty::Wildcard,
         Ty::Capture(id) => Ty::Capture(*id),
+        Ty::TypeParam(name) if in_scope(name) => ty.clone(),
         Ty::TypeParam(_) => Ty::Unknown,
         Ty::Never => Ty::Never,
         Ty::Named(name, args) => {
-            Ty::Named(name.clone(), args.iter().map(materialize_type).collect())
+            Ty::Named(name.clone(), args.iter().map(materialize).collect())
         }
-        Ty::Union(members) => Ty::union(members.iter().map(materialize_type)),
-        Ty::Tuple(items) => Ty::Tuple(items.iter().map(materialize_type).collect()),
+        Ty::Union(members) => Ty::union(members.iter().map(materialize)),
+        Ty::Tuple(items) => Ty::Tuple(items.iter().map(materialize).collect()),
         Ty::Record(fields) => Ty::Record(
             fields
                 .iter()
-                .map(|(name, ty)| (name.clone(), materialize_type(ty)))
+                .map(|(name, ty)| (name.clone(), materialize(ty)))
                 .collect(),
         ),
         Ty::Function(params, ret) => Ty::Function(
-            params.iter().map(materialize_type).collect(),
-            Box::new(materialize_type(ret)),
+            params.iter().map(materialize).collect(),
+            Box::new(materialize(ret)),
         ),
         Ty::Unknown => Ty::Unknown,
     }
@@ -24052,7 +24012,6 @@ fn main() Unit {
                 "cyclic_type_alias",
             ),
             ("type Id[T] = T\ntype Loop = Id[Loop]", "cyclic_type_alias"),
-            ("type Alias[reified T] = [T]", "reified_alias_parameter"),
             (
                 "class Token {}\ninterface Marker[T] {}\ntype Checked[T with Hashed[T]] = Marker[T]\nclass Invalid with Checked[Token] {}",
                 "generic_bound_not_satisfied",

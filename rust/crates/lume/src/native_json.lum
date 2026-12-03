@@ -63,6 +63,6 @@ public object Json {
     fn textContent(value JsonValue) Str =
         panic("Json is provided by the Rust runtime")
 
-    fn decode[reified T](text Str) Result[T, Str] =
+    fn decode[T](text Str) Result[T, Str] =
         panic("Json is provided by the Rust runtime")
 }

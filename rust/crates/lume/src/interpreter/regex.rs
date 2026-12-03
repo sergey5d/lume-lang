@@ -72,6 +72,7 @@ impl Interpreter<'_> {
                                 .runtime
                                 .type_id_by_name_kind("RegexError", ast::TypeKind::Record),
                             type_name: "RegexError".to_string(),
+                            type_args: Vec::new(),
                             kind: ast::TypeKind::Record,
                             case_id: None,
                             case_name: None,

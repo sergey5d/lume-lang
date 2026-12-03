@@ -62,8 +62,16 @@ impl<'a> Parser<'a> {
                 }
                 break;
             } else {
-                let reified = self.match_keyword(Keyword::Reified);
-                let reified_span = reified.then(|| self.previous_span());
+                if self.at(TokenKind::Identifier)
+                    && self.current().lexeme == "reified"
+                    && self.at_next(TokenKind::Identifier)
+                {
+                    self.error_at_current(
+                        "removed_reified_modifier",
+                        "remove 'reified'; Lume type parameters carry runtime type metadata automatically",
+                    );
+                    return None;
+                }
                 let (name, start) = self.expect_identifier("expected type parameter name")?;
                 let mut bounds = Vec::new();
                 while self.match_keyword(Keyword::With) {
@@ -72,9 +80,9 @@ impl<'a> Parser<'a> {
                 let end = bounds.last().map(TypeRef::span).unwrap_or(start);
                 params.push(TypeParam {
                     name,
-                    reified,
+                    reified: true,
                     bounds,
-                    span: reified_span.unwrap_or(start).cover(end),
+                    span: start.cover(end),
                 });
                 self.skip_newlines();
                 if self.at_keyword(Keyword::When) {
