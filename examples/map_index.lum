@@ -11,7 +11,7 @@ fn plusOne(entries [Str: Int], key Str) Int? {
     Some(value + 1)
 }
 
-fn main() Unit {
+fn main() {
     entries [Str: Int] = ["a": 1, "b": 2]
     present = entries["a"]
     missing = entries["z"]

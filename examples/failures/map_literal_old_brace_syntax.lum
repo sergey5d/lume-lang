@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*map brace construction has been removed; construct a map with '\[key: value\]'.*
 
-fn main() Unit {
+fn main() {
     values = Map {
         "one": 1
     }

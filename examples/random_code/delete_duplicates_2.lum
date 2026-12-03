@@ -75,7 +75,7 @@ fn render(head ListNode?) Str {
     if text == "" { "empty" } else { text }
 }
 
-fn main() Unit {
+fn main() {
     println(render(deleteDuplicates2(linked([1, 2, 3, 3, 4, 4, 5]))))
     println(render(deleteDuplicates2(linked([1, 1, 1, 2, 3]))))
     println(render(deleteDuplicates2(linked([1, 1]))))

@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*anonymous shape target has no construction field 'y'.*
 
-fn main() Unit {
+fn main() {
     x = 1
     y = 2
     point { x Int, z Int } = { x: x, y: y }

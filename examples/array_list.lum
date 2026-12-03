@@ -33,7 +33,7 @@ class ArrayList[T] with Iterable[T] {
         this.items = []
     }
 
-    fn append(value T) Unit {
+    fn append(value T) {
         this.items.add(value)
         this.count := this.count + 1
     }

@@ -1,6 +1,6 @@
 # EXPECT-ERROR: .*expected 'do' or 'yield' after grouped for header.*
 
-fn run(values [Int]) Unit {
+fn run(values [Int]) {
     for {
         value <- values
     } {

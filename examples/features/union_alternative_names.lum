@@ -13,10 +13,10 @@ annotation DefaultOption {
 }
 
 @DefaultOption { value: NoneX }
-fn annotatedBare() Unit {}
+fn annotatedBare() {}
 
 @DefaultOption { value: OptionX.NoneX }
-fn annotatedQualified() Unit {}
+fn annotatedQualified() {}
 
 fn readBare(value OptionX[Int]) Int = match value {
     case SomeX { value as item } => item
@@ -28,7 +28,7 @@ fn readQualified(value OptionX[Int]) Int = match value {
     case OptionX.NoneX => 0
 }
 
-fn main() Unit {
+fn main() {
     bare OptionX[Int] = SomeX(5)
     qualified OptionX[Int] = OptionX.SomeX(5)
     empty OptionX[Int] = NoneX

@@ -1,6 +1,6 @@
 # FAIL:
 # anonymous shape literals use '{ ... }'; 'class(...)' is not supported
 
-fn main() Unit {
+fn main() {
     _ = class(1, "x")
 }

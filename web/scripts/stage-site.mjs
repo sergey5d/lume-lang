@@ -24,8 +24,12 @@ for (const file of [...assets, ...generated]) {
   await copyFile(new URL(file, web), new URL(file, playground));
 }
 
-const html = await readFile(new URL('index.html', web), 'utf8');
-await writeFile(new URL('index.html', playground), html.replaceAll(`href="${production}"`, 'href="../"'));
+let html = await readFile(new URL('index.html', web), 'utf8');
+html = html.replace('href="../docs/site-header.css?', 'href="../site-header.css?');
+for (const page of ['', 'getting-started.html', 'language-tour.html']) {
+  html = html.replaceAll(`href="${production}${page}"`, `href="../${page}"`);
+}
+await writeFile(new URL('index.html', playground), html);
 
 // Pages may still be serving from its default project URL before the DNS cutover.
 for (const file of ['index.html', 'getting-started.html', 'language-tour.html', 'robots.txt', 'sitemap.xml', 'playground/index.html']) {

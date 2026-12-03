@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*map entry requires a value after ':'.*
 
-fn main() Unit {
+fn main() {
     values [Str: Int] = ["one":]
 }

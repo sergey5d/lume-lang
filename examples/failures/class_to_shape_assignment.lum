@@ -11,7 +11,7 @@ shape Point {
     y Int
 }
 
-fn main() Unit {
+fn main() {
     pixel = Pixel(1, 2)
     point Point = pixel
 }

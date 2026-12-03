@@ -23,7 +23,7 @@ fn makeCounter(base Int) { count Int, next Int } {
 fn makeUser(name Str, age Int) { name Str, age Int } =
     { name: name, age: age }
 
-fn main() Unit {
+fn main() {
     full = {
         name: "Ana"
         age: 10

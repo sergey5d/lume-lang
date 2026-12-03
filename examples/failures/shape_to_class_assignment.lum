@@ -11,7 +11,7 @@ shape UserData {
     age Int
 }
 
-fn main() Unit {
+fn main() {
     data = UserData {
         name: "Ada"
         age: 42

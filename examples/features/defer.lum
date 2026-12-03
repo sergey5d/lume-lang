@@ -3,13 +3,13 @@
 # body inner outer
 # 0
 
-fn basic() Unit {
+fn basic() {
     OS.print("start ")
     defer println("done")
     OS.print("middle ")
 }
 
-fn lifo() Unit {
+fn lifo() {
     defer println("outer")
     defer OS.print("inner ")
     OS.print("body ")

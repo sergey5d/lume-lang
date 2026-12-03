@@ -24,7 +24,7 @@ fn describePair(value PairBox) Int =
         case PairBox.NoneX => 0
     }
 
-fn main() Unit {
+fn main() {
     println(describeFlag(BoolBox.Wrap(true)))
     println(describeFlag(BoolBox.Wrap(false)))
     println(describePair(PairBox.Full((4, 5))))

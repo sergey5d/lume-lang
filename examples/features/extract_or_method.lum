@@ -16,7 +16,7 @@ class Extractor {
 }
 
 
-fn main() Unit {
+fn main() {
     extractor = Extractor {}
 
     println("method default value " + extractor.withDefault(Some(5), 10))

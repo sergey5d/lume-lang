@@ -3,7 +3,7 @@
 
 fn intStrMap() [Int: Str] = []
 
-fn main() Unit {
+fn main() {
     keyErased [_: Str] = intStrMap()
     keyErased.put(1, "one")
 }

@@ -44,7 +44,7 @@ object Greeter with Labeled {
 }
 
 
-fn main() Unit {
+fn main() {
     named NamedShape = NamedShape { name: "shape-value" }
     namedLabel Labeled = named
     println("shape", namedLabel.label())

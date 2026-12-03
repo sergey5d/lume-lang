@@ -3,7 +3,7 @@
 
 fn ignore(value Any) Str = "ignored"
 
-fn main() Unit {
+fn main() {
     acceptsAny fn(Any) Str = ignore
     acceptsStr fn(Str) Any = acceptsAny
     println(acceptsStr("value"))

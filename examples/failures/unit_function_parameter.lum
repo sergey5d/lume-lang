@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*parameter 'marker' cannot have type Unit; omit the parameter.*
 
-fn bad(marker Unit) Unit = ()
+fn bad(marker Unit) = ()
 
-fn main() Unit = ()
+fn main() = ()

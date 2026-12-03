@@ -1,6 +1,6 @@
 fn keepValue[T](value T) T = value
 
-fn main() Unit {
+fn main() {
     optional Int? = keepValue[Int?](^5)
     namedOptional Option[Int] = keepValue[Option[Int]](^6)
     callback fn(Int) Int = keepValue[fn(Int) Int]((value Int) => value + 1)

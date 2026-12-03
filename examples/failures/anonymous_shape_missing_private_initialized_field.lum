@@ -7,7 +7,7 @@ class MixedProfile {
     private score Int = 5
 }
 
-fn main() Unit {
+fn main() {
     _ MixedProfile = MixedProfile {
         name: "Liam"
         age: 8

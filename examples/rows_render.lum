@@ -32,7 +32,7 @@ fn compareRows(left (Int, Int, Str), right (Int, Int, Str)) Int {
 }
 
 
-fn syntax1(rows [(Int, Int, Str)]) Unit {
+fn syntax1(rows [(Int, Int, Str)]) {
     var lastX = 0
     if let Some { value as firstRow } = rows.at(0) {
         let (_, initialY Int, _) = firstRow
@@ -55,7 +55,7 @@ fn syntax1(rows [(Int, Int, Str)]) Unit {
     }
 }
 
-fn syntax2(rows [(Int, Int, Str)]) Unit {
+fn syntax2(rows [(Int, Int, Str)]) {
     var lastX = 0
     if let Some { value as firstRow } = rows.at(0) {
         let (_, initialY Int, _) = firstRow
@@ -78,7 +78,7 @@ fn syntax2(rows [(Int, Int, Str)]) Unit {
     }
 }
 
-fn syntax3(rows [(Int, Int, Str)]) Unit {
+fn syntax3(rows [(Int, Int, Str)]) {
     var lastX = 0
 
     if let Some { value as first } = rows.at(0) {
@@ -102,7 +102,7 @@ fn syntax3(rows [(Int, Int, Str)]) Unit {
     }
 }
 
-fn syntax4(rows [(Int, Int, Str)]) Unit {
+fn syntax4(rows [(Int, Int, Str)]) {
     var lastX = 0
     if let Some { value as first } = rows.at(0) {
         let (_, initialY Int, _) = first
@@ -127,7 +127,7 @@ fn syntax4(rows [(Int, Int, Str)]) Unit {
     }
 }
 
-fn main() Unit {
+fn main() {
     rows [(Int, Int, Str)] = [
         (0, 0, "1"),
         (0, 1, "2"),

@@ -5,7 +5,7 @@ class Cat {}
 class Dog {}
 class Bird {}
 
-fn main() Unit {
+fn main() {
     source Cat | Dog = Cat {}
     invalid Bird | Dog = source
 }

@@ -14,7 +14,7 @@ class User with Eq[User] {
     fn equals(other User) Bool = this.id == other.id
 }
 
-fn main() Unit {
+fn main() {
     first = User(7)
     second = User(7)
     alias = first

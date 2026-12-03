@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*lambda parameters must be either all typed or all untyped.*
 
-fn main() Unit {
+fn main() {
     mapper = (left Int, _) => left
 }

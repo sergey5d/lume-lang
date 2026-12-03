@@ -11,7 +11,7 @@ type MaybeInt =
     class SomeX { value Int }
     | object NoneX {}
 
-fn main() Unit {
+fn main() {
     a1 = {
         1 + 7
     }

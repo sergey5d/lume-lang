@@ -6,7 +6,7 @@
 # match 5 5
 # nested 7
 
-fn main() Unit {
+fn main() {
     left Int? = ^5
 
     let {

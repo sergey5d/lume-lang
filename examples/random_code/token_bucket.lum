@@ -21,7 +21,7 @@ class TokenBucket {
         this.tokens = capacity
     }
 
-    fn refill(now Int) Unit {
+    fn refill(now Int) {
         # First bring the bucket forward to "now" by adding earned tokens.
         elapsed = now - this.lastTick
         if elapsed <= 0 {
@@ -56,7 +56,7 @@ class TokenBucket {
 }
 
 
-fn main() Unit {
+fn main() {
     # Capacity 5, refilling 1 token per tick.
     bucket = TokenBucket(5, 1)
 

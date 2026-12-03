@@ -2,7 +2,7 @@
 # 1
 # 1.5
 
-fn main() Unit {
+fn main() {
     intValue Int = 1
     floatValue Float = 1.5
 

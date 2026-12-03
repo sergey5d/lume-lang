@@ -23,7 +23,7 @@ fn describe(value Pet) Str = match value {
 
 fn widen(value Pet) Bird | Dog | Cat = value
 
-fn main() Unit {
+fn main() {
     pet Pet = Cat("Milo")
 
     # Union order is irrelevant, and a union widens into a superset.

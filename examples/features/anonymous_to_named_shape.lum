@@ -9,7 +9,7 @@ shape Profile {
     fn label() Str = this.name + " " + this.age.toStr()
 }
 
-fn main() Unit {
+fn main() {
     anonymous = {
         name: "Ada"
         age: 37

@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*duplicate shape field 'age'.*
 
-fn main() Unit {
+fn main() {
     value = { age: 10, age: 42 }
 }

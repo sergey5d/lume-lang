@@ -18,7 +18,7 @@ class Pixel {
     y Int
 }
 
-fn main() Unit {
+fn main() {
     pixel Pixel = Pixel(9, 10)
     named Named = pixel
 }

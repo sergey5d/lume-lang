@@ -6,7 +6,7 @@
 # args 0
 # done
 
-fn main() Unit {
+fn main() {
     OS.print("hello")
     println(" world")
     OS.printf("fmt %d\n", 7)

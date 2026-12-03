@@ -3,7 +3,7 @@
 # hi
 # 6
 
-fn main() Unit {
+fn main() {
     value Int = identity(5)
     text Str = identity("hi")
 

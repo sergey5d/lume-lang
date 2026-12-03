@@ -12,4 +12,4 @@ object Routes {
 
 
 @Route { path: Routes.health() }
-fn main() Unit {}
+fn main() {}

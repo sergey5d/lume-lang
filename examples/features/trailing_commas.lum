@@ -11,7 +11,7 @@ fn describe(
 ) Str =
     user.name + " " + user.scores.size
 
-fn main() Unit {
+fn main() {
     user = User {
         name: "Ada",
         scores: [

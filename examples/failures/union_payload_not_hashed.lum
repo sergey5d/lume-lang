@@ -9,7 +9,7 @@ type UnsafeKey =
     class Wrapped { value MutableReference }
     | object Missing {}
 
-fn main() Unit {
+fn main() {
     key UnsafeKey = UnsafeKey.Wrapped(MutableReference(1))
     _ = [key: "value"]
 }

@@ -36,7 +36,7 @@ shape Profile {
 
 fn horizontal(point HorizontalPoint) Int = point.x
 
-fn main() Unit {
+fn main() {
     origin = Point(3, 4)
     named = Point { x: 5, y: 6 }
     positional Point = Point(8, 9)

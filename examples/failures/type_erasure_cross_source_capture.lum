@@ -1,9 +1,9 @@
 # FAIL_REGEX:
 # .*argument has captured element type of Vector\[_\], but parameter expects a different captured element type of Vector\[_\].*
 
-fn same[T](left T, right T) Unit {}
+fn same[T](left T, right T) {}
 
-fn main() Unit {
+fn main() {
     left [_] = [1]
     right [_] = [2]
 

@@ -8,7 +8,7 @@ class Account with Eq[Account] {
     fn equals(other Account) Bool = this.id == other.id
 }
 
-fn main() Unit {
+fn main() {
     println(Account(1) == Account(1))
     println(Account(1) != Account(2))
 }

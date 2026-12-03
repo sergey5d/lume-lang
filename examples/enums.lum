@@ -41,7 +41,7 @@ noneInt = OptionX.NoneX
 
 someDefined = someInt.isDefined
 
-fn main() Unit {
+fn main() {
     println("reddish:", reddish)
     println("some defined:", someDefined)
     println("none:", noneInt == OptionX.NoneX)

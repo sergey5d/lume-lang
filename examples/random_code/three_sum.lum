@@ -31,7 +31,7 @@ object Solution {
         res
     }
 
-    fn twoSum2(nums [Int], idx Int, res [[Int]]) Unit {
+    fn twoSum2(nums [Int], idx Int, res [[Int]]) {
         seen Set[Int] = Set()
         var j Int = idx + 1
 
@@ -50,7 +50,7 @@ object Solution {
         }
     }
 
-    fn twoSum(nums [Int], idx Int, res [[Int]]) Unit {
+    fn twoSum(nums [Int], idx Int, res [[Int]]) {
         var low Int = idx + 1
         var high Int = nums.size - 1
 
@@ -91,7 +91,7 @@ object Solution {
 }
 
 
-fn printTriplets(label Str, triplets [[Int]]) Unit {
+fn printTriplets(label Str, triplets [[Int]]) {
     println(label + " size " + triplets.size)
     for triplet <- triplets {
         println(label + " " + triplet[0] + " " + triplet[1] + " " + triplet[2])

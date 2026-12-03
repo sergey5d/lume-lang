@@ -3,17 +3,17 @@
 # 0
 # 0
 
-fn acceptUnknownArray(values [_]) Unit {
+fn acceptUnknownArray(values [_]) {
     println(values.size)
 }
 
-fn same[T](left T, right T) Unit {}
+fn same[T](left T, right T) {}
 
 fn intStrMap() [Int: Str] = []
 
 fn strIntMap() [Str: Int] = []
 
-fn main() Unit {
+fn main() {
     values [_] = [1, 2, 3]
     keyErased [_: Str] = intStrMap()
     fullyErased [_: _] = strIntMap()

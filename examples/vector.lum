@@ -25,7 +25,7 @@
 # fill 7 7 9
 # generate 0 2 4
 
-fn main() Unit {
+fn main() {
     items = [1, 2, 3]
     items.add(4)
 

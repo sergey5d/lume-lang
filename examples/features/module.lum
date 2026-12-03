@@ -3,6 +3,6 @@
 
 module examples/features/module_keyword
 
-fn main() Unit {
+fn main() {
     println("module ok")
 }

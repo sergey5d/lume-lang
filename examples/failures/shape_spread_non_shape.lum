@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*shape spread requires a shape value.*
 
-fn main() Unit {
+fn main() {
     value = { ...10, age: 42 }
 }

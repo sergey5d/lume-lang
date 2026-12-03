@@ -34,7 +34,7 @@ object E with C {
 class Marked {
 }
 
-fn main() Unit {
+fn main() {
     a A = A { value: "Ada" }
     b B = B { value: 4 }
     marked Marked = Marked {}

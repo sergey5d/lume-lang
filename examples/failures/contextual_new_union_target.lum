@@ -9,6 +9,6 @@ class Failure {
     message Str
 }
 
-fn main() Unit {
+fn main() {
     value Success | Failure = { message: "unknown" }
 }

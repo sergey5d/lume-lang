@@ -10,7 +10,7 @@ shape Full {
     y Int = 42
 }
 
-fn main() Unit {
+fn main() {
     source = Small(1)
     target Full = source
 }

@@ -5,7 +5,7 @@ shape Batch {
     items [Int]
 }
 
-fn main() Unit {
+fn main() {
     batch Batch = Batch([1])
     batch.items := [2]
 }

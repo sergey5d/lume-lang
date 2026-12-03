@@ -434,7 +434,7 @@ if true {
     assert!(
         result.diagnostics.iter().any(|diag| {
             diag.code == "unexpected_top_level_statement"
-                && diag.message.contains("fn main() Unit { ... }")
+                && diag.message.contains("fn main() { ... }")
         }),
         "{:#?}",
         result.diagnostics

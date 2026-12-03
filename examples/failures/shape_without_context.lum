@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*positional 'shape\(\.\.\.\)' construction has been removed.*
 
-fn main() Unit {
+fn main() {
     point = shape(4, 5)
 }

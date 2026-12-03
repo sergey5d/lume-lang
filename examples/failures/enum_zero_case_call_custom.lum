@@ -5,6 +5,6 @@ type MaybeInt =
     object Missing {}
     | class Present { value Int }
 
-fn main() Unit {
+fn main() {
     value MaybeInt = Missing()
 }

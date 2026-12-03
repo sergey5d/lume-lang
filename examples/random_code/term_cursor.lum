@@ -38,13 +38,13 @@ class Cursor {
 
     fn get() Location = this.current
 
-    fn advance() Unit {
+    fn advance() {
         if this.valid {
             this.seek(Location(this.current.docId, this.current.position + 1))
         }
     }
 
-    fn seek(location Location) Unit {
+    fn seek(location Location) {
         var docId Int = 0
         var found Bool = false
 
@@ -84,7 +84,7 @@ class Cursor {
 }
 
 
-fn toBeOrNotToBe() Unit {
+fn toBeOrNotToBe() {
 
     documents [Str] = [
         "to be",

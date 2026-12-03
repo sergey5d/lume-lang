@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*construction field 'name' cannot declare a type; use 'name: value'.*
 
-fn main() Unit {
+fn main() {
     user = {
         name Str: "Ada"
     }

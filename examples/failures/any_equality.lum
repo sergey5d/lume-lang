@@ -1,7 +1,7 @@
 # EXPECT_ERROR:
 # narrow the value before comparing it
 
-fn main() Unit {
+fn main() {
     unknown Any = 5
     equal = unknown == 5
 }

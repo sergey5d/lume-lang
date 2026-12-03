@@ -11,6 +11,6 @@ class Article {
     }
 }
 
-fn main() Unit {
+fn main() {
     _ Article = Article("Intro")
 }

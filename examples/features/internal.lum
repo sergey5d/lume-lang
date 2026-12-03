@@ -7,12 +7,12 @@ internal fn moduleGreeting() Str = "hello"
 class Counter {
     internal var value Int = 0
 
-    internal fn increment() Unit = this.value += 1
+    internal fn increment() = this.value += 1
 
     fn current() Int = this.value
 }
 
-fn main() Unit {
+fn main() {
     counter = Counter {}
     counter.increment()
     println(moduleGreeting(), counter.current())

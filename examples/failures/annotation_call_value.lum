@@ -8,4 +8,4 @@ annotation Route {
 fn makePath() Str = "/runtime"
 
 @Route { path: makePath() }
-fn main() Unit {}
+fn main() {}

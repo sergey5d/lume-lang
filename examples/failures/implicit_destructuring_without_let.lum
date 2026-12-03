@@ -1,7 +1,7 @@
 # FAIL:
 # destructuring bindings require 'let (...) = value' or 'let { ... } = value'
 
-fn main() Unit {
+fn main() {
     pair = (1, "x")
     left, right = pair
 }

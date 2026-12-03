@@ -421,11 +421,13 @@ test('the navigation and toolbar remain usable from narrow phones to desktops', 
     await expect(page.getByRole('main')).toHaveCSS('padding-top', '24px');
     await expect(page.getByRole('main')).toHaveCSS('padding-bottom', '24px');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}px page`).toBeLessThanOrEqual(width);
-    const masthead = await page.locator('.masthead').boundingBox();
-    expect(masthead.height).toBe(width <= 480 ? 44 : 48);
     const wordmark = await page.locator('.wordmark').boundingBox();
     const navigation = await page.getByRole('navigation').boundingBox();
-    expect(wordmark.x + wordmark.width, `${width}px wordmark`).toBeLessThanOrEqual(navigation.x);
+    if (width <= 620) {
+      expect(wordmark.y + wordmark.height, `${width}px wordmark`).toBeLessThanOrEqual(navigation.y);
+    } else {
+      expect(wordmark.x + wordmark.width, `${width}px wordmark`).toBeLessThanOrEqual(navigation.x);
+    }
     const toolbar = await page.locator('.toolbar').boundingBox();
     for (const name of ['Check', 'Format', 'Stop', 'Run']) {
       const box = await page.getByRole('button', { name, exact: true }).boundingBox();

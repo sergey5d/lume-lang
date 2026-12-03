@@ -12,6 +12,6 @@ class Bad {
 }
 
 
-fn main() Unit {
+fn main() {
     _ Bad = Bad(1, 2, 3)
 }

@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*assert statement syntax was removed; use assert\(condition\) or assert\(condition, message\).*
 
-fn main() Unit {
+fn main() {
     assert 1 + 2 == 3
 }

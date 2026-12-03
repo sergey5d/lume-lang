@@ -13,7 +13,7 @@ fn displayAlias(user models.ModelUser) Str = user.label()
 
 fn first(users Vector[models.User]) models.User = users[0]
 
-fn main() Unit {
+fn main() {
     user models.User = models.User {}
     users Vector[models.User] = [user]
     choice models.User | models.Guest = first(users)

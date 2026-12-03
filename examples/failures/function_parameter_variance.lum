@@ -3,7 +3,7 @@
 
 fn textLength(value Str) Int = value.size
 
-fn main() Unit {
+fn main() {
     onlyText fn(Str) Int = textLength
     anyValue fn(Any) Int = onlyText
     println(anyValue(123))

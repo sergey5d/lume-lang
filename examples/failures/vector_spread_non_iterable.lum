@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*vector spread requires an iterable value, got 'Int'.*
 
-fn main() Unit {
+fn main() {
     values = [1, ...2]
     println(values.size)
 }

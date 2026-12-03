@@ -17,7 +17,7 @@
 # \nraw
 # done
 
-fn main() Unit {
+fn main() {
     name Str = "world"
     count Int = 2
     user_name Str = "Ada"

@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*undefined type 'Float32'.*
 
-fn main() Unit {
+fn main() {
     value Float32 = 1.5
 }

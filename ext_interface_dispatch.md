@@ -86,7 +86,7 @@ class Square with Shape {
     fn describe() Int = 42                # different return type
 }
 
-fn main() Unit {
+fn main() {
     s Shape = Square { side: 1.0 }
     text Str = s.describe()                # typechecks as Str
     println(text.toUpper())

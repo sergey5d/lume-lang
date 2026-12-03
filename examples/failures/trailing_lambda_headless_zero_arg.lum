@@ -7,7 +7,7 @@ class Runner {
 }
 
 
-fn main() Unit {
+fn main() {
     runner = Runner {}
     println(runner.zero {
         26

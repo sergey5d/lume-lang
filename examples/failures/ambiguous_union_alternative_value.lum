@@ -9,7 +9,7 @@ type JobState =
     object Ready {}
     | object Running {}
 
-fn main() Unit {
+fn main() {
     state = Ready
     println(state)
 }

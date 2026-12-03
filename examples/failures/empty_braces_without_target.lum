@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*empty construction '\{\}' requires an expected concrete type.*
 
-fn main() Unit {
+fn main() {
     value = {}
 }

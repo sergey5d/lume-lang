@@ -39,7 +39,7 @@ class PreferFirst with FirstChoice, SecondChoice {
     fn choose() Str = "first"
 }
 
-fn main() Unit {
+fn main() {
     greeter Greeter = OverrideBox {}
     prefer = PreferFirst {}
 

@@ -25,7 +25,7 @@ fn expandPage(page [MaybeInt]) [Int] {
     extracted
 }
 
-fn main() Unit {
+fn main() {
     pages [[MaybeInt]] = [
         [ MaybeInt.SomeX(1), MaybeInt.NoneX, MaybeInt.SomeX(3) ],
         [ MaybeInt.NoneX, MaybeInt.SomeX(5) ]

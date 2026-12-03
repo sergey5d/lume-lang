@@ -4,6 +4,6 @@
 fn describe(user { name Str, age Int }) Str =
     user.name + " " + user.age
 
-fn main() Unit {
+fn main() {
     println(describe(("Cara", 14)))
 }

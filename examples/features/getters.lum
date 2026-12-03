@@ -27,7 +27,7 @@ class Factory {
     get creator fn() Int = () => 42
 }
 
-fn main() Unit {
+fn main() {
     item Item = Item("Ada")
     point Point = Point(2, 3)
     factory Factory = Factory()

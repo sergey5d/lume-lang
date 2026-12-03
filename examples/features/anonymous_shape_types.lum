@@ -19,7 +19,7 @@ shape NamedResult {
     fn doubled() Int = this.x * 2
 }
 
-fn main() Unit {
+fn main() {
     value Result = toResult(result())
     copy { x Str } = toAnonymous(value)
     println("aliases", value.x, copy.x)

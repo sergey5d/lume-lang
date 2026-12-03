@@ -10,11 +10,11 @@ shape Admin {
 }
 
 class Saver {
-    fn save(user User) Unit = ()
-    fn save(admin Admin) Unit = ()
+    fn save(user User) = ()
+    fn save(admin Admin) = ()
 }
 
-fn check(ready Bool) Unit {
+fn check(ready Bool) {
     saver = Saver()
 
     saver.save(if ready {
@@ -28,4 +28,4 @@ fn check(ready Bool) Unit {
     })
 }
 
-fn main() Unit = check(true)
+fn main() = check(true)

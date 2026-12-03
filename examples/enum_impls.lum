@@ -27,7 +27,7 @@ ext Outcome {
 }
 
 
-fn main() Unit {
+fn main() {
     left Outcome = Outcome.Left("bad")
     right Outcome = Outcome.Right(7)
 

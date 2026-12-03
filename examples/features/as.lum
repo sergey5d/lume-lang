@@ -1,7 +1,7 @@
 # EXPECT:
 # as Tampa
 
-fn main() Unit {
+fn main() {
     user = {
         name: "Ada"
         location: "Tampa"

@@ -12,7 +12,7 @@ class Guard {
     }
 }
 
-fn main() Unit {
+fn main() {
     tracker = Guard {}
     result = match (0, 0) {
         case (0, _) | (_, 0) if tracker.allowed() => "accepted"

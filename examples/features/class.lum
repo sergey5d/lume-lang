@@ -7,7 +7,7 @@ class KeywordBox {
     value Str
 }
 
-fn main() Unit {
+fn main() {
     box KeywordBox = KeywordBox { value: "box" }
     println("kind", box.value)
     anotherBox KeywordBox = KeywordBox("another box")

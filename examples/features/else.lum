@@ -1,7 +1,7 @@
 # EXPECT:
 # else branch
 
-fn main() Unit {
+fn main() {
     value = if 2 > 3 {
         "if"
     } else {

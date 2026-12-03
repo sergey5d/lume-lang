@@ -44,7 +44,7 @@ class MixedProfile {
 }
 
 
-fn main() Unit {
+fn main() {
     userShape = {
         name: "Ada"
         age: 10

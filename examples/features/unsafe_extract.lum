@@ -10,7 +10,7 @@ shape User {
     name Str
 }
 
-fn main() Unit {
+fn main() {
     maybeUser User? = Some(User { name: "Ada" })
     println(maybeUser!.name)
 

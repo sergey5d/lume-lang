@@ -2,11 +2,11 @@
 # .*type 'Plain' does not satisfy generic bound 'Callable'.*
 
 interface Callable {
-    fn call() Unit
+    fn call()
 }
 
 class Plain {}
 
-fn invoke[T with Callable](value T) Unit = value.call()
+fn invoke[T with Callable](value T) = value.call()
 
-fn main() Unit = invoke(Plain {})
+fn main() = invoke(Plain {})

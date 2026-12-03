@@ -5,6 +5,6 @@ class MutableKey {
     id Int
 }
 
-fn main() Unit {
+fn main() {
     values = [MutableKey(1): "one"]
 }

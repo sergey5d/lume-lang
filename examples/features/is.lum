@@ -17,7 +17,7 @@ fn workerLabel(value Any) Str {
     value.label()
 }
 
-fn main() Unit {
+fn main() {
     value Any = Worker("Ada")
 
     if value is not Worker {

@@ -38,7 +38,7 @@ class Profile {
         this.active = true
     }
 
-    fn bump() Unit {
+    fn bump() {
         this.visits := this.visits + 1
     }
 
@@ -104,7 +104,7 @@ class Path {
 }
 
 
-fn main() Unit {
+fn main() {
     profile = Profile("Ada", 2)
     println("profile", profile.name, profile.visitCount(), profile.isActive())
 

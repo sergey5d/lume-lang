@@ -44,7 +44,7 @@ fn describe(values [Int]) Str {
     }
 }
 
-fn main() Unit {
+fn main() {
     println(pairSum([3, 4]))
     println(pairSum([3, 4, 5]))
     println(typedSummary(["Ada", 42]))

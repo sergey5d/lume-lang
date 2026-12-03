@@ -24,7 +24,7 @@ class Rabbit with Acrobat {
 }
 
 
-fn main() Unit {
+fn main() {
     rabbit = Rabbit {}
     println(rabbit.hop())
     println(rabbit.jump(3))

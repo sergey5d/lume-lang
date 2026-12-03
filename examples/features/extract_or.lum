@@ -51,7 +51,7 @@ fn blockFallback(value Int?) Int =
         42
     }
 
-fn main() Unit {
+fn main() {
     some Int? = Some(5)
     none Int? = None
     ok Result[Int, Str] = Ok(7)

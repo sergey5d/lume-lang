@@ -16,7 +16,7 @@ class User {
     private token Str = "secret"
 }
 
-fn main() Unit {
+fn main() {
     user User = User { name: "Ada", age: 42 }
 
     encoded Str = Json.stringify(user)

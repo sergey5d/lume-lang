@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*expected newline.*after statement.*
 
-fn main() Unit {
+fn main() {
     value = left | right
 }

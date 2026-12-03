@@ -12,7 +12,7 @@ fn sum(values [Int] vararg) Int {
     total
 }
 
-fn main() Unit {
+fn main() {
     println("vararg", sum(1, 2, 3))
     values = [1, 2, 3]
     println("spread", sum(...values))

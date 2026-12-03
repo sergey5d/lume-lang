@@ -19,7 +19,7 @@ object Color {
 }
 
 
-fn main() Unit {
+fn main() {
     color Color = Color.Red
     println(color.label())
     println(Color.palette())

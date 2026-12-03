@@ -6,6 +6,6 @@ class User {
     age Int
 }
 
-fn main() Unit {
+fn main() {
     mapper = let { name, age } => name
 }

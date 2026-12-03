@@ -2,7 +2,7 @@
 # 4
 # 4
 
-fn main() Unit {
+fn main() {
     new = [4]
 
     for item <- new {

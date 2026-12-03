@@ -1,11 +1,11 @@
 # FAIL_REGEX:
 # .*continue used outside of a loop.*
 
-fn run(work fn() Unit) Unit {
+fn run(work fn() Unit) {
     work()
 }
 
-fn main() Unit {
+fn main() {
     for maybe <- [Some(1)] {
         run { () =>
             value = maybe ?? continue

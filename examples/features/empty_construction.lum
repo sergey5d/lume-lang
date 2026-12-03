@@ -16,7 +16,7 @@ fn createCache() Cache = Cache {}
 
 fn accept(cache Cache) Int = cache.value
 
-fn main() Unit {
+fn main() {
     cache Cache = {}
     marker Marker = {}
     structural {} = {}

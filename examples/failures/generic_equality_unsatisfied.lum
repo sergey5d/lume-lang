@@ -3,6 +3,6 @@
 
 fn same[L, R when L = R](left L, right R) L = right
 
-fn main() Unit {
+fn main() {
     _ = same(1, "two")
 }

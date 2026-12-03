@@ -21,7 +21,7 @@ shape Profile {
 
 fn apply(labeler Labeler, id Identifier) Str = labeler(id)
 
-fn main() Unit {
+fn main() {
     id UserId = 7
     labeler Labeler = (value Int) => "user " + value
     users Users = [User("Ada")]

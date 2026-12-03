@@ -12,7 +12,7 @@ class SecretBadge {
 }
 
 
-fn main() Unit {
+fn main() {
     _ SecretBadge = SecretBadge({
         name: "Mia"
     })

@@ -92,6 +92,35 @@ test('the packaged playground runs from the documentation site', async ({ page }
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(page.getByLabel('Program output')).toContainText('Total: 10');
   await expect(page.locator('#status')).toHaveText('Finished');
-  await page.getByRole('link', { name: 'Docs', exact: true }).click();
+  await page.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page).toHaveURL(`${origin}/`);
+});
+
+test('the playground header matches the documentation header at every breakpoint', async ({ page, context }) => {
+  const overview = await context.newPage();
+  await overview.goto(origin);
+  await page.goto(`${origin}/playground/`);
+  const links = ['Overview', 'Get started', 'Language tour', 'Playground', 'GitHub'];
+  const nav = page.getByRole('navigation', { name: 'Documentation', exact: true });
+  await expect(nav.getByRole('link')).toHaveText(links);
+  await expect(nav.locator('[aria-current="page"]')).toHaveText('Playground');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCSS('color', 'rgb(232, 185, 106)');
+  await expect(nav.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '../getting-started.html');
+  await expect(nav.getByRole('link', { name: 'Language tour' })).toHaveAttribute('href', '../language-tour.html');
+
+  const selectors = '.site-header, .wordmark, .site-nav a';
+  const boxes = view => view.locator(selectors).evaluateAll(elements =>
+    elements.map(element => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return [x, y, width, height];
+    })
+  );
+  for (const width of [320, 390, 480, 481, 620, 621, 780, 781, 900, 901, 1440]) {
+    const viewport = { width, height: 900 };
+    await overview.setViewportSize(viewport);
+    await page.setViewportSize(viewport);
+    await overview.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await boxes(page), `${width}px header layout`).toEqual(await boxes(overview));
+  }
 });

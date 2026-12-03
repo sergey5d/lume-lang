@@ -8,10 +8,10 @@ class Counter {
         this.count = count
     }
 
-    fn bad(count Int) Unit {
+    fn bad(count Int) {
         count := count + 1
     }
 }
 
 
-fn main() Unit {}
+fn main() {}

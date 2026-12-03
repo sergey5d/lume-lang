@@ -6,10 +6,10 @@ type LookupKey =
     class Number { value Int }
     | object Default {}
 
-fn requireEq[T with Eq[T]](value T) Unit = ()
-fn requireHash[T with Hashed[T]](value T) Unit = ()
+fn requireEq[T with Eq[T]](value T) = ()
+fn requireHash[T with Hashed[T]](value T) = ()
 
-fn main() Unit {
+fn main() {
     position = (10, 20)
     requireEq(position)
     requireHash(position)

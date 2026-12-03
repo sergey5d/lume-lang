@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*for generator must bind a plain identifier or '_' before '<-'.*
 
-fn main() Unit {
+fn main() {
     pairs [(Int, Int)] = [(1, 2)]
 
     for (left, right) <- pairs {

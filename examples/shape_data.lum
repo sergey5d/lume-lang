@@ -53,7 +53,7 @@ a3 Amount = { ...a2, amount: 101, description: a2.description + " updated" }
 
 a4 Amount = { ...a3, amount: 102, count: 7 }
 
-fn main() Unit {
+fn main() {
     println(amountAmount)
     println(amountDescr)
     println(a1.count)

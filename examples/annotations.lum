@@ -70,7 +70,7 @@ class Service {
 }
 
 
-fn main() Unit {
+fn main() {
     serviceType Type[Service] = typeOf[Service]
     hasMetadata Bool = serviceType.hasAnnotation[Metadata]()
     metadata AnnotationValue? = serviceType.annotation[Metadata]()

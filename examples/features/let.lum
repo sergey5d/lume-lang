@@ -53,7 +53,7 @@ fn sumPrefix(values [Int?]) Int {
     total
 }
 
-fn main() Unit {
+fn main() {
     some = plusOne(Some(5))
     none = plusOne(None)
     optSome = plusThree(Some(5))

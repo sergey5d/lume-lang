@@ -60,7 +60,7 @@ class WorkerTimeTracker {
     }
 }
 
-fn main() Unit {
+fn main() {
     tracker = WorkerTimeTracker()
     println("add", tracker.addWorker("Ada", "engineer", 100), tracker.addWorker("Ada", "engineer", 100))
     tracker.addWorker("Bob", "engineer", 120)

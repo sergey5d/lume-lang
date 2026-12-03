@@ -17,14 +17,14 @@ fn sumBoth(left Int?, right Int?) Result[Int, Str] {
     Ok(a + b)
 }
 
-fn printResult(label Str, value Result[Int, Str]) Unit {
+fn printResult(label Str, value Result[Int, Str]) {
     match value {
         case Ok { value as item } => println(label + " " + item)
         case Err { error } => println(label + " " + error)
     }
 }
 
-fn main() Unit {
+fn main() {
     printResult("let else option", plusOne(Some(5)))
     printResult("let else option", plusOne(None))
     printResult("let else group", sumBoth(Some(4), Some(5)))

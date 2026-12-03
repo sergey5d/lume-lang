@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*cannot mix vector items and map entries in the same bracket literal.*
 
-fn main() Unit {
+fn main() {
     values = [1, "two": 2]
 }

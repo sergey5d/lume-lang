@@ -6,6 +6,6 @@ class Page {
     title Str
 }
 
-fn main() Unit {
+fn main() {
     _ Page = Page("Intro")
 }

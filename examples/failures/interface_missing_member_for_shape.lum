@@ -9,6 +9,6 @@ shape NamedShape with Labeled {
     name Str
 }
 
-fn main() Unit {
+fn main() {
     named Labeled = NamedShape { name: "bad" }
 }

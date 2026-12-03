@@ -14,7 +14,7 @@ class GreetingController {
     fn echo(body Str) Str = """{ "echo": "$body" }"""
 }
 
-fn main() Unit {
+fn main() {
     server HttpServer = HttpServer(7070).virtualThreads()
     server.addController(GreetingController())
     server.run()

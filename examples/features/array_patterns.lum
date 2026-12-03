@@ -30,7 +30,7 @@ fn describe(values Array[Int]) Str = match values {
     case [first, second, ...rest] => "many " + (first + second) + " rest " + rest.size
 }
 
-fn main() Unit {
+fn main() {
     println(pairSum(Array(3, 4)))
     println(pairSum(Array(3, 4, 5)))
     println(headTail(Array(1, 2, 3)))

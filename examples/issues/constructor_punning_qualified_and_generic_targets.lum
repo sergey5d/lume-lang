@@ -28,7 +28,7 @@ class Box[T] {
     value T
 }
 
-fn main() Unit {
+fn main() {
     x = 10
     y = 20
     value = 30

@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*field 'name' is provided by both 'left' and 'right'.*select a value explicitly.*
 
-fn main() Unit {
+fn main() {
     left = { name: "Ada", age: 42 }
     right = { name: "Bob" }
     value = {

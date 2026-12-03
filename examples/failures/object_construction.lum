@@ -5,7 +5,7 @@ object Config {
     value Int = 5
 }
 
-fn main() Unit {
+fn main() {
     created = Config()
     alsoCreated = Config {}
 }

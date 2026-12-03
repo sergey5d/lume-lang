@@ -5,6 +5,6 @@ annotation Route {
     path Str
 }
 
-fn main() Unit {
+fn main() {
     route = Route("/health")
 }

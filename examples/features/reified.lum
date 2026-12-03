@@ -10,7 +10,7 @@ fn typeLabel[A](value A) Str {
     name
 }
 
-fn main() Unit {
+fn main() {
     user User = User { name: "Ada" }
     println("reified", typeLabel(user))
 }

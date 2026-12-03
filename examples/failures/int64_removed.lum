@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*undefined type 'Int64'.*
 
-fn main() Unit {
+fn main() {
     value Int64 = 1
 }

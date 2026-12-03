@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*function types use 'fn\(\.\.\.\) T'; replace the parenthesized parameter-type form.*
 
-fn main() Unit {
+fn main() {
     mapper (Int) => Int = value => value + 1
 }

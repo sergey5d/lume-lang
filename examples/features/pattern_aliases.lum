@@ -18,7 +18,7 @@ fn nestedTuple(pair (Int?, Str)) Int {
     value + label.size
 }
 
-fn main() Unit {
+fn main() {
     unknown Any = User("Ada")
 
     let User { name as letName } as letUser = unknown else return

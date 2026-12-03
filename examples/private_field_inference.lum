@@ -8,7 +8,7 @@ class CounterBox {
     private count = 1
     private var hits = 0
 
-    fn bump() Unit {
+    fn bump() {
         this.hits += this.count
     }
 

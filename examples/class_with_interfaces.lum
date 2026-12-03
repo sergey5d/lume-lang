@@ -19,7 +19,7 @@ class Rabbit with Hopper, Jumper {
     fn jump(steps Int) Str = "jump " + steps
 }
 
-fn main() Unit {
+fn main() {
     rabbit = Rabbit {}
     println(rabbit.hop())
     println(rabbit.jump(3))

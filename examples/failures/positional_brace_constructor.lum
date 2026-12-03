@@ -5,6 +5,6 @@ class Box {
     value Int
 }
 
-fn main() Unit {
+fn main() {
     _ Box = Box { 1 }
 }

@@ -6,6 +6,6 @@ class User {
     age Int
 }
 
-fn main() Unit {
+fn main() {
     user User = ("Ada", 42)
 }

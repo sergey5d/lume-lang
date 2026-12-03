@@ -9,7 +9,7 @@
 # grouped 22
 # shorthand 4
 
-fn main() Unit {
+fn main() {
     for item <- [1, 2] do println("single", item)
 
     for item <- [-1, 2] do

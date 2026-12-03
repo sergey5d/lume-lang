@@ -4,7 +4,7 @@ use java/lang/StringBuilder
 use java/time/Instant
 use java/util/ArrayDeque
 
-fn main() Unit {
+fn main() {
     now Instant = Instant.now()
 
     builder StringBuilder = StringBuilder()

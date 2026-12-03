@@ -38,7 +38,7 @@ shape Items {
 
 fn project(point Point) Point = point
 
-fn main() Unit {
+fn main() {
     first3d = Point3D(1, 2, 3)
     second3d = Point3D(1, 2, 99)
     first Point = project(Point { ...first3d })

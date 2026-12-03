@@ -68,7 +68,7 @@ fn find(
 fn lowestCommonAncestor(root TreeNode, valP Int, valQ Int) TreeNode? =
     find(Some(root), valP, valQ, None, None).ancestor
 
-fn main() Unit {
+fn main() {
     root = TreeNode(
         3,
         Some(TreeNode(

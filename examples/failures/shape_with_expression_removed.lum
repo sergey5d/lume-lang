@@ -2,12 +2,12 @@
 # .*expression-level 'shape with' has been removed.*
 
 interface Printable {
-    fn print() Unit
+    fn print()
 }
 
-fn main() Unit {
+fn main() {
     value = shape with Printable {
-        fn print() Unit = ()
+        fn print() = ()
     }
     value.print()
 }

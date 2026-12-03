@@ -1,9 +1,9 @@
 # FAIL_REGEX:
 # .*spread arguments are only valid as positional arguments for a vararg parameter.*
 
-fn fixed(value Int) Unit = ()
+fn fixed(value Int) = ()
 
-fn main() Unit {
+fn main() {
     values = [1, 2]
     fixed(...values)
 }

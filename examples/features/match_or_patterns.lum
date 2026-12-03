@@ -15,7 +15,7 @@ fn describe(token Token) Str = {
     }
 }
 
-fn main() Unit = {
+fn main() = {
     println("token", describe(Token.Start))
     println(describe(Token.Number("42")))
 }

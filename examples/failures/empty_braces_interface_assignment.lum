@@ -5,7 +5,7 @@ interface Named {
     get name Str
 }
 
-fn main(existing Named) Unit {
+fn main(existing Named) {
     var value Named = existing
     value := {}
 }

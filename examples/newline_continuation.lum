@@ -29,7 +29,7 @@ fn helper() Int =
 fn splitValue() Int =
     5
 
-fn main() Unit {
+fn main() {
     split =
         5
 

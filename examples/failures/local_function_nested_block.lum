@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*local function 'twice' must be declared directly in a callable body, not inside a nested block.*
 
-fn main() Unit {
+fn main() {
     values = [1, 2]
 
     for value <- values {

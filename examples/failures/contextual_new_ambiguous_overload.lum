@@ -10,11 +10,11 @@ shape Admin {
 }
 
 class Saver {
-    fn save(user User) Unit = ()
-    fn save(admin Admin) Unit = ()
+    fn save(user User) = ()
+    fn save(admin Admin) = ()
 }
 
-fn main() Unit {
+fn main() {
     saver = Saver()
     saver.save(new("Ada"))
 }

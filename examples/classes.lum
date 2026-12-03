@@ -72,7 +72,7 @@ class B {
 }
 
 
-fn main() Unit {
+fn main() {
     named Profile = Profile {
         name: "Sammy"
         age: 15

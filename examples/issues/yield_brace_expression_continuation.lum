@@ -2,7 +2,7 @@
 # 3 3
 # 3 3
 
-fn main() Unit {
+fn main() {
     blockLengths = for item <- [1, 2] yield { "abc" }.size
     shapeLengths = for item <- [1, 2] yield { text: "abc" }.text.size
 

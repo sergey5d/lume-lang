@@ -19,7 +19,7 @@ class LeakyBucket {
         this.leakPerTick = leakPerTick
     }
 
-    fn drain(now Int) Unit {
+    fn drain(now Int) {
         # First advance the bucket state to "now" by leaking water out.
         elapsed = now - this.lastTick
         if elapsed <= 0 {
@@ -54,7 +54,7 @@ class LeakyBucket {
 }
 
 
-fn main() Unit {
+fn main() {
     # Capacity 5, leaking 1 unit per tick.
     bucket = LeakyBucket(5, 1)
 

@@ -1,6 +1,6 @@
 # EXPECT_ERROR:
 # .*constructor 'ReferenceId' is not accessible.*
 
-fn main() Unit {
+fn main() {
     id = ReferenceId()
 }

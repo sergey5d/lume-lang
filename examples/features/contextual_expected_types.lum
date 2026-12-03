@@ -14,7 +14,7 @@ shape Point {
     y Int
 }
 
-fn main() Unit {
+fn main() {
     grouped [Str] = ([])
     configuration ([Str], Bool) = ([], false)
     groupedPoint Point = (new(1, 2))

@@ -38,7 +38,7 @@ fn breakOnMissing(values [Int?]) Int {
     total
 }
 
-fn main() Unit {
+fn main() {
     values [Int?] = [Some(1), None, Some(3)]
 
     println("for default " + defaultValues(values))

@@ -12,7 +12,7 @@
 
 fn applyTwice(f fn(Int) Int, value Int) Int = f(f(value))
 
-fn main() Unit {
+fn main() {
     inc fn(Int) Int = value => value + 1
     items = [1, 2, 3]
     mapped = items.map(item => item + 1)

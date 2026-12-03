@@ -5,6 +5,6 @@ class Account {
     id Int
 }
 
-fn main() Unit {
+fn main() {
     equal = Account(1) == Account(1)
 }

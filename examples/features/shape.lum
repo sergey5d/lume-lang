@@ -24,7 +24,7 @@ fn makeClassPoint(x Int, y Int) ClassPoint =
 fn makeAnonymousPoint(x Int, y Int) { x Int, y Int } =
     { x: x, y: y }
 
-fn main() Unit {
+fn main() {
     x = 1
     y = 2
     point Point = Point { x, y }

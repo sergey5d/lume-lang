@@ -5,6 +5,6 @@ interface Named {
     get name Str
 }
 
-fn main() Unit {
+fn main() {
     value Named = { name: "Ada" }
 }

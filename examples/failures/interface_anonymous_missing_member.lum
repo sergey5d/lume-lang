@@ -3,10 +3,10 @@
 
 interface Reader {
     fn read() Str
-    fn close() Unit
+    fn close()
 }
 
-fn main() Unit {
+fn main() {
     handler Reader = object with Reader {
         fn read() Str = "open"
     }

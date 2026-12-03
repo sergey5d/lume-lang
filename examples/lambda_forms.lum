@@ -56,7 +56,7 @@ class User {
     age Int
 }
 
-fn main() Unit {
+fn main() {
     zero = () => 10
     bare = x => x + 1
     paren = (x) => x + 2

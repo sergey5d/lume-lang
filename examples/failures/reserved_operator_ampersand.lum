@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*operator '&' is reserved and not currently supported.*
 
-fn main() Unit {
+fn main() {
     value = left & right
 }

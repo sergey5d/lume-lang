@@ -24,7 +24,7 @@ fn origin() Point = {
 fn describe(worker Worker) Str =
     "${worker.name} ${worker.age}"
 
-fn main() Unit {
+fn main() {
     x = 1
     y = 2
     point Point = { x: x, y: y }

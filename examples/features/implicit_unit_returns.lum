@@ -12,7 +12,7 @@ private fn printLines(lines [Str]) = {
     lines.forEach(line => println(line))
 }
 
-fn main() Unit {
+fn main() {
     lines [Str] = []
     addLine(lines, ^"first")
     addLine(lines, None)

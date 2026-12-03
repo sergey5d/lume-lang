@@ -5,4 +5,4 @@ fn increment(items [Int]) [Int] = for (item <- items) yield {
     item + 1
 }
 
-fn main() Unit {}
+fn main() {}

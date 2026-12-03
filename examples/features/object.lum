@@ -18,7 +18,7 @@ interface Described {
     fn name() Str
 }
 
-fn main() Unit = {
+fn main() = {
     println(Settings.label())
 
     prefix = "hello"

@@ -36,7 +36,7 @@ objIfaceValue = object with Doubled {
     value Int = 4
 }
 
-fn main() Unit {
+fn main() {
     println(User("Ada").label())
     println(Counter(2).doubled())
     println(objectValue.doubled())

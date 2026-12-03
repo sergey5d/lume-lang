@@ -15,7 +15,7 @@ fn decodeUsers(text Str) Result[[User], Str] {
     Ok(users)
 }
 
-fn main() Unit {
+fn main() {
     text = """[{"name":"Ada"},{"name":"Grace"}]"""
     users = decodeUsers(text)!
 

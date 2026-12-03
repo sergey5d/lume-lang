@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*expected expression.*
 
-fn main() Unit {
+fn main() {
     value Int = 1
         + 2
 }

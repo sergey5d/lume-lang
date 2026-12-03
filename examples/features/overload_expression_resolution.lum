@@ -23,7 +23,7 @@ class Saver {
     fn save(tag Str, value Admin) Str = "admin ${value.name}"
 }
 
-fn main() Unit {
+fn main() {
     renderer = Renderer()
     numbers = [1]
 

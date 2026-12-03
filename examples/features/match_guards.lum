@@ -28,7 +28,7 @@ fn whenInt(value Any) Int =
         case _ => 0
     }
 
-fn main() Unit {
+fn main() {
     large MaybeInt = MaybeInt.SomeX(12)
     small MaybeInt = MaybeInt.SomeX(3)
     empty MaybeInt = MaybeInt.NoneX

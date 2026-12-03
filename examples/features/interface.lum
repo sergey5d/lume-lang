@@ -16,7 +16,7 @@ class Person with Named {
 fn describe(value Named) Str =
     value.name()
 
-fn main() Unit {
+fn main() {
     person Person = Person { storedName: "Ada" }
     println("interface", describe(person))
 }

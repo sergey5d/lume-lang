@@ -27,7 +27,7 @@ interface Reader {
     fn read() Str
 }
 
-fn main() Unit {
+fn main() {
     point Point = {
         x: 10
         y: 20

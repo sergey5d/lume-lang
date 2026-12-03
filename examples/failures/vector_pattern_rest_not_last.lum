@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*expected '\]' after sequence pattern.*
 
-fn main() Unit {
+fn main() {
     values [Int] = [1, 2, 3]
     let [first, ...rest, last] = values else return ()
 

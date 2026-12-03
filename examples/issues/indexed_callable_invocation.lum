@@ -20,7 +20,7 @@ class HandlerService {
 fn metadata[T]() Type[T] =
     typeOf[T]
 
-fn main() Unit {
+fn main() {
     handlers [fn() Int] = [() => 26]
     index = 0
     service = HandlerService(handlers)

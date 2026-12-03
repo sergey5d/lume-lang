@@ -28,7 +28,7 @@ shape Batch {
     position Point
 }
 
-fn main() Unit {
+fn main() {
     value = Amount(10, "x")
     updated Amount = {
         ...value

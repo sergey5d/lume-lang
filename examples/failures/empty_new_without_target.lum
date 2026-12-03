@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*'new \{ \.\.\. \}' was removed.*
 
-fn main() Unit {
+fn main() {
     value = new {}
 }

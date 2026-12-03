@@ -12,7 +12,7 @@ class SecretName {
     private secret Str = "hidden"
 }
 
-fn main() Unit {
+fn main() {
     named = { name: "Ada" }
     located = { age: 42, location: "Tampa" }
     user = {

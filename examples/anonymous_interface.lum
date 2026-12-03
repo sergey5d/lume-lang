@@ -8,15 +8,15 @@ interface Reader {
 }
 
 interface Closer {
-    fn close() Unit
+    fn close()
 }
 
-fn main() Unit {
+fn main() {
     handler = object with Reader, Closer {
         source Str = "x"
 
         fn read() Str = source
-        fn close() Unit = println("closed")
+        fn close() = println("closed")
     }
 
     soloReader Reader = object with Reader {

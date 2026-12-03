@@ -28,7 +28,7 @@ class Pixel {
     y Int
 }
 
-fn main() Unit {
+fn main() {
     point PointView = PointView(3, 4)
     moved = point.move(10, 20)
     named Named = point

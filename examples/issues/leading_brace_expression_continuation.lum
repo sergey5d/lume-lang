@@ -34,7 +34,7 @@ fn lambdaRead() Int {
 fn yieldRead() [Int] =
     for value <- [7, 8] yield { x: value }.x
 
-fn main() Unit {
+fn main() {
     projected = yieldRead()
 
     println("read", readX())

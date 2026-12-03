@@ -23,7 +23,7 @@ ext Outcome {
     }
 }
 
-fn main() Unit {
+fn main() {
     omitted = Outcome.Left("bad")
     explicit = Outcome.Left("bad", "custom")
     namedOmitted = Outcome.Left { value: "named" }

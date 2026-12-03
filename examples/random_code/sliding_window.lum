@@ -25,7 +25,7 @@ class SlidingWindowLimiter {
         this.accepted = LinkedList {}
     }
 
-    fn prune(now Int) Unit {
+    fn prune(now Int) {
         # Keep only requests whose timestamp still belongs to the active window.
         windowStart = now - this.windowSize
 
@@ -63,7 +63,7 @@ class SlidingWindowLimiter {
 }
 
 
-fn main() Unit {
+fn main() {
     # Capacity 5 over a 5-tick sliding window.
     bucket = SlidingWindowLimiter(5, 5)
 

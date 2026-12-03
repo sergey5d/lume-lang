@@ -5,7 +5,7 @@ interface Reader {
     fn read() Str
 }
 
-fn main() Unit {
+fn main() {
     reader = Reader()
     alsoReader = Reader {}
 }

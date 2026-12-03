@@ -9,7 +9,7 @@ fn blockWithEquals() Str = {
     "block"
 }
 
-fn main() Unit {
+fn main() {
     println("fn", keywordFunction())
     println("fn", blockWithEquals())
 }

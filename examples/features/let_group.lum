@@ -24,7 +24,7 @@ fn groupedIf(value Int?) Int {
     return 0
 }
 
-fn main() Unit {
+fn main() {
     println("grouped let else ${groupedLetElse(Some(2))}")
     println("grouped let else fail ${groupedLetElse(None)}")
     println("grouped if ${groupedIf(Some(4))}")

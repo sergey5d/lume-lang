@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*top-level statements are not allowed.*fn main\(\) Unit.*
+# .*top-level statements are not allowed.*fn main\(\).*
 
 if true {
     println("nope")

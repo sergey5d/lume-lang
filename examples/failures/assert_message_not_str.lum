@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*argument has type 'Int' but parameter expects 'Str'.*
 
-fn main() Unit {
+fn main() {
     assert(false, 5)
 }

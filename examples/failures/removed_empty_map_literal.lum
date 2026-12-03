@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*empty map literal.*was removed.*use.*with an expected map type.*
 
-fn main() Unit {
+fn main() {
     values [Str: Int] = [: 5]
 }

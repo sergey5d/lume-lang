@@ -74,7 +74,7 @@ fn visibleExtractWithFallback(value Int) Int {
     item + 1
 }
 
-fn main() Unit {
+fn main() {
     println("letElseOptionSome " + letElseOption(Some(5)))
     println("letElseOptionNone " + letElseOption(None))
     println("letElseResultOk " + letElseResult(Ok(1)))

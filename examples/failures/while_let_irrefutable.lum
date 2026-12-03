@@ -1,7 +1,7 @@
 # EXPECT_ERROR:
 # while let pattern is irrefutable
 
-fn main() Unit {
+fn main() {
     while let value = 1 {
         println(value)
     }

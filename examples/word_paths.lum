@@ -53,7 +53,7 @@ fn renderPath(path [Str]) Str {
     rest.fold(first, (acc, word) => acc + " -> " + word)
 }
 
-fn main() Unit {
+fn main() {
     words [Str] = [
         "apple",
         "egg",

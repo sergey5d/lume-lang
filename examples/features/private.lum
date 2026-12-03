@@ -8,7 +8,7 @@ class SecretBox {
         this.value
 }
 
-fn main() Unit {
+fn main() {
     box SecretBox = SecretBox {}
     println("private", box.reveal())
 }

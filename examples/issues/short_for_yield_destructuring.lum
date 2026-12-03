@@ -16,7 +16,7 @@ fn namesFromBlock(users [User]) [Str] {
     for let { name } <- users yield name
 }
 
-fn main() Unit {
+fn main() {
     pairs = [(1, 2), (3, 4)]
     users = [User("Ada", 36), User("Lin", 28)]
 

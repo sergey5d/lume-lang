@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*undefined type 'Int32'.*
 
-fn main() Unit {
+fn main() {
     value Int32 = 1
 }

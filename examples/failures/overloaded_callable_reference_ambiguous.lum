@@ -6,7 +6,7 @@ class Formatter {
     fn render(value Str) Str = value
 }
 
-fn main() Unit {
+fn main() {
     formatter = Formatter()
     ambiguous = formatter.render
 }

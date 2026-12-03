@@ -5,6 +5,6 @@ module app
 
 use model/pubdemo/{secret}
 
-fn main() Unit {
+fn main() {
     println(secret)
 }

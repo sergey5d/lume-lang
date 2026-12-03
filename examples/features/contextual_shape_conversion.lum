@@ -29,7 +29,7 @@ fn bareFieldMembers() Rollup? = source().map(r => { total: r.total, label: r.lab
 
 fn contextualNewMembers() Rollup? = source().map(r => { total: r.total, label: r.label })
 
-fn main() Unit {
+fn main() {
     println(named()!.total)
     println(bareFields()!.total)
     println(inferredShape()!.total)

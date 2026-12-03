@@ -2,7 +2,7 @@
 # for 6
 # yield 5,7,7
 
-fn main() Unit {
+fn main() {
     var total Int = 0
 
     for value <- [1, 2, 3] {

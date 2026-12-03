@@ -16,9 +16,9 @@ shape Snapshot with Identified[Int] {
     id Int
 }
 
-fn printId(value Identified[Int]) Unit = println(value.id)
+fn printId(value Identified[Int]) = println(value.id)
 
-fn main() Unit {
+fn main() {
     user = User(7, "Ada")
     println(user.id, user.name)
 

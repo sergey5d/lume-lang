@@ -5,6 +5,6 @@ class User {
     name Str
 }
 
-fn main() Unit {
+fn main() {
     _ User = User(name = "Ada")
 }

@@ -3,6 +3,6 @@
 
 fn connect(protocol Str = "https", host Str, port Int = 443) Str = host
 
-fn main() Unit {
+fn main() {
     _ Str = connect("example.com")
 }

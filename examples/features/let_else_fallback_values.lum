@@ -59,7 +59,7 @@ fn groupedTuple(left Str?, right Str?) Str {
     a + " " + c
 }
 
-fn main() Unit {
+fn main() {
     println("scalar", scalar(Some("present")))
     println("scalar", scalar(None))
     println("arrow", arrow(Some("present")))

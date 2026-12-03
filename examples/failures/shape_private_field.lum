@@ -6,6 +6,6 @@ shape SecretPoint {
     y Int
 }
 
-fn main() Unit {
+fn main() {
     _ = SecretPoint(1) == SecretPoint(1)
 }

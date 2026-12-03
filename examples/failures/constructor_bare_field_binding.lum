@@ -10,4 +10,4 @@ class Counter {
 }
 
 
-fn main() Unit {}
+fn main() {}

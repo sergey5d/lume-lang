@@ -5,6 +5,6 @@ type Signal =
     class Start { code Int }
     | object Stop {}
 
-fn main() Unit {
+fn main() {
     value Signal = Signal.Stop()
 }

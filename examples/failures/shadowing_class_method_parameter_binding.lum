@@ -11,4 +11,4 @@ class Box {
 }
 
 
-fn main() Unit {}
+fn main() {}

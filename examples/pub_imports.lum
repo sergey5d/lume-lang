@@ -7,7 +7,7 @@ module app
 use model/pubdemo
 use model/pubdemo/{prefix}
 
-fn main() Unit {
+fn main() {
     println(pubdemo.greet("Ada"))
     println(prefix + "!")
 }

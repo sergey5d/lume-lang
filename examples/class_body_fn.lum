@@ -42,16 +42,16 @@ private class Person with Named, Aged {
 
     fn isAdult() Bool = this.age >= 18
 
-    fn moveTo(newCity Str) Unit {
+    fn moveTo(newCity Str) {
         this.city := newCity
     }
 
-    fn celebrateBirthday() Unit {
+    fn celebrateBirthday() {
         this.age += 1
         this.internalScore += 10
     }
 
-    fn archive() Unit {
+    fn archive() {
         this.archived := true
     }
 
@@ -63,7 +63,7 @@ private class Person with Named, Aged {
 fn makePerson(firstName Str, lastName Str) Person =
     Person(firstName, lastName)
 
-fn main() Unit {
+fn main() {
     person Person = makePerson("Ada", "Lovelace")
     println(person.fullName())
     println(person.isAdult())

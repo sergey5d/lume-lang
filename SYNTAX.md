@@ -364,7 +364,7 @@ Any { value: 1 }      # error: Any is not constructed with fields
 Implicit widening remains the normal convenient form:
 
 ```txt
-fn printAnything(value Any) Unit = ...
+fn printAnything(value Any) = ...
 
 value Any = "hello"
 printAnything("hello")
@@ -447,7 +447,7 @@ The captured type is only equal to itself when it comes from the same unknown
 source:
 
 ```txt
-fn same[T](left T, right T) Unit {}
+fn same[T](left T, right T) {}
 
 same(a[0], a[1])      # allowed; both values come from a
 same(a[0], b[0])      # rejected if b is a different Vector[_] source
@@ -826,7 +826,7 @@ assert(ready, "not ready")
 `assert` has one ordinary callable signature:
 
 ```txt
-fn assert(condition Bool, message Str = "assert condition was false") Unit
+fn assert(condition Bool, message Str = "assert condition was false")
 ```
 
 The message is optional but not variadic. Normal positional and named-argument
@@ -892,7 +892,7 @@ not part of the prelude; specs are executed by the test runner:
 use spec/*
 
 class PrimitiveSpec with Spec {
-    fn it() Unit {
+    fn it() {
         5.shouldBe(5)
         "ok".shouldBe("ok")
     }
@@ -1130,7 +1130,7 @@ allowed in functions, methods, constructors, getters, lambdas, or nested
 executable blocks:
 
 ```txt
-fn process() Unit {
+fn process() {
     shape Entry { value Int } # invalid
 }
 ```
@@ -1142,7 +1142,7 @@ function, method, constructor, getter, or lambda body. A `fn` inside an `if`,
 `while`, `for`, `match` arm, or another nested block is invalid; move it to the
 direct callable body.
 
-Arbitrary statements such as `if`, `for`, `match`, `defer`, or expression statements are not valid at top level. Put executable code inside a function such as `fn main() Unit { ... }`.
+Arbitrary statements such as `if`, `for`, `match`, `defer`, or expression statements are not valid at top level. Put executable code inside a function such as `fn main() { ... }`.
 
 ## Variable Declarations
 
@@ -1428,9 +1428,9 @@ delimiters:
 
 ```txt
 class Marker {}
-fn noop() Unit {}
+fn noop() {}
 fn noop2() = ()
-fn invalid() Unit = {}       # error: construction, not Unit
+fn invalid() = {}            # error: construction, not Unit
 fn make() EmptyUser = EmptyUser {} # explicit class construction
 ```
 
@@ -1631,8 +1631,8 @@ remaining tie between concrete targets:
 
 ```txt
 class Saver {
-    fn save(user User) Unit = ()
-    fn save(admin Admin) Unit = ()
+    fn save(user User) = ()
+    fn save(admin Admin) = ()
 }
 
 saver.save({ name: "Ada" }) # invalid: class target must be named
@@ -1644,8 +1644,8 @@ available:
 
 ```txt
 class Saver {
-    fn save(tag Int, user User) Unit = ()
-    fn save(tag Str, admin Admin) Unit = ()
+    fn save(tag Int, user User) = ()
+    fn save(tag Str, admin Admin) = ()
 }
 
 saver.save(1, User { name: "Ada" }) # valid: explicit class construction
@@ -1880,7 +1880,7 @@ Anonymous behavior uses `object with`:
 value = object with Printable {
     x Int = 10
 
-    fn print() Unit = println(x)
+    fn print() = println(x)
 }
 ```
 
@@ -2160,7 +2160,7 @@ shape CacheKey {
     version Int
 }
 
-fn cache[T with Hashed[T]](key T) Unit = ()
+fn cache[T with Hashed[T]](key T) = ()
 
 cache(CacheKey(StableId(1), 2))
 
@@ -2311,6 +2311,11 @@ different value must declare that return type. This keeps signatures stable
 when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
 
+Prefer omitting `Unit` in named declarations, although writing it explicitly
+is valid. Function types spell out the return type, as in `fn() Unit` for a
+callback that returns no useful value. See the
+[runnable example](examples/interface_unit_returns.lum) for both forms.
+
 ### Getters
 
 Methods use `fn` and getters use `get`. A method always has a parameter list,
@@ -2446,7 +2451,7 @@ Generic clauses:
 ```txt
 fn identity[T](value T) T = value
 
-fn invoke[T with Callable](value T) Unit =
+fn invoke[T with Callable](value T) =
     value.call()
 
 class Merger[L, R] {
@@ -2647,8 +2652,8 @@ Function and method parameters may end with one variadic vector parameter. `vara
 is written after the parameter type:
 
 ```txt
-println(value [Str] vararg) Unit
-printf(format Str, value [Str] vararg) Unit
+println(value [Str] vararg)
+printf(format Str, value [Str] vararg)
 ```
 
 The parameter is available as `[T]` inside the body, and call sites pass the
@@ -2714,7 +2719,7 @@ cannot supply fixed-arity inputs.
 A statically known shape can instead expand into named arguments:
 
 ```txt
-fn report(value Str, error Int, amount Decimal) Unit
+fn report(value Str, error Int, amount Decimal)
 
 options = { error: 6, amount: 11d }
 report(...{ value: "ready", error: 5, amount: 10d })
@@ -3565,7 +3570,7 @@ class Service with Readable, Writable {
 
 value = object with Readable, Writable {
     fn read() Str = "value"
-    fn write(value Str) Unit = ()
+    fn write(value Str) = ()
 }
 ```
 
@@ -3598,7 +3603,7 @@ Anonymous interface implementation expressions:
 ```txt
 handler = object with Reader, Closer {
     fn read() Str = "x"
-    fn close() Unit = ()
+    fn close() = ()
 }
 ```
 
@@ -3903,7 +3908,7 @@ point = {
 fn process(
     name Str,
     amount Int,
-) Unit {}
+) {}
 
 fn(Int,) Int
 Box[Int,]
@@ -6118,7 +6123,7 @@ contains it.
 public class Client {
     private endpoint Str = "local"
 
-    fn send(message Str) Unit = ...       # public
+    fn send(message Str) = ...            # public
     private fn normalize(value Str) Str = ...
 }
 ```

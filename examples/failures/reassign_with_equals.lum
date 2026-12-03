@@ -4,12 +4,12 @@
 class Counter {
     private var count Int = 0
 
-    fn bump() Unit {
+    fn bump() {
         this.count = 1
     }
 }
 
 
-fn main() Unit {
+fn main() {
     Counter {}.bump()
 }

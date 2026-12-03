@@ -4,6 +4,6 @@
 fn metadata[A]() Type[A] =
     typeOf[A]
 
-fn main() Unit {
+fn main() {
     value = metadata()
 }

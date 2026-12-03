@@ -10,7 +10,7 @@ public class Person {
 }
 
 
-fn main() Unit {
+fn main() {
     person = Person { name: "Ada", age: 36 }
     println(person.name)
     println(person.age)

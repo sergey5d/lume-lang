@@ -58,7 +58,7 @@ keeper AuthCache {
     fn lookup(token Str) CachedAuth? =
         entries[token]
 
-    fn store(token Str, auth CachedAuth) Unit {
+    fn store(token Str, auth CachedAuth) {
         this.entries := this.entries.put(token, auth)
     }
 }
