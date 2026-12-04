@@ -4067,6 +4067,11 @@ Short branch expressions use the same brace classification and continuation
 rules in expression bodies and block tails. Labeled braces construct a value;
 postfix and infix operations after a brace expression remain inside that branch.
 
+`lume fmt` omits `then` before ordinary brace-delimited blocks when this
+preserves both branches. It also omits `do` before braced `while` and
+single-generator `for` bodies. Unbraced bodies keep their introducer, and
+grouped imperative `for` headers still require `do`.
+
 A body is one complete statement or expression, not an indentation-based
 scope. Multiple statements require braces. Newlines after `then`, `do`, and
 `else` are layout; a newline before `else` is also allowed. An `else` belongs

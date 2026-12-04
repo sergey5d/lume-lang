@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use crate::{
     Diagnostic, Keyword, SourceFile, Token, TokenKind,
     ast::{
-        Annotation, CallableBody, DeferAction, ElseBranch, ElseExprBranch, Expr, ForBinding,
+        Annotation, Block, CallableBody, DeferAction, ElseBranch, ElseExprBranch, Expr, ForBinding,
         FunctionDecl, GenericCondition, IfConditionClause, Item, LambdaBody, MatchCase,
         MatchCaseBody, MethodDecl, Pattern, Program, Stmt, TypeMember, TypeParam, TypeRef,
     },
@@ -656,11 +656,82 @@ fn collect_callable_body_rewrites(
 }
 
 fn token_immediately_before(tokens: &[Token], offset: usize) -> Option<&Token> {
-    tokens
+    let end = tokens.partition_point(|token| token.span.end <= offset);
+    tokens[..end]
         .iter()
-        .take_while(|token| token.span.end <= offset)
-        .filter(|token| !matches!(token.kind, TokenKind::Newline | TokenKind::Eof))
-        .last()
+        .rev()
+        .find(|token| !matches!(token.kind, TokenKind::Newline | TokenKind::Eof))
+}
+
+fn starts_with_brace(block: &Block, tokens: &[Token]) -> bool {
+    let first = tokens.partition_point(|token| token.span.start < block.span.start);
+    tokens
+        .get(first)
+        .is_some_and(|token| token.kind == TokenKind::LBrace)
+}
+
+fn is_braced_block(block: &Block, tokens: &[Token]) -> bool {
+    // The parser also wraps short branch expressions in a Block. In that
+    // case the statement spans the body rather than sitting inside braces.
+    starts_with_brace(block, tokens)
+        && block.statements.iter().all(|statement| {
+            let span = statement.span();
+            block.span.start < span.start && span.end < block.span.end
+        })
+}
+
+fn collect_redundant_body_marker(
+    block: &Block,
+    keyword: Keyword,
+    tokens: &[Token],
+    rewrites: &mut SourceRewrites<'_>,
+) {
+    if !is_braced_block(block, tokens) {
+        return;
+    }
+    let Some(marker) = token_immediately_before(tokens, block.span.start)
+        .filter(|token| token.kind == TokenKind::Keyword(keyword))
+    else {
+        return;
+    };
+    let Some(header_end) = token_immediately_before(tokens, marker.span.start) else {
+        return;
+    };
+    let before_marker = &rewrites.source[header_end.span.end..marker.span.start];
+    if before_marker.chars().all(char::is_whitespace)
+        && rewrites.source[marker.span.end..block.span.start]
+            .chars()
+            .all(char::is_whitespace)
+    {
+        rewrites.replace(header_end.span.end, block.span.start, " ");
+    } else if before_marker.chars().all(|ch| matches!(ch, ' ' | '\t')) {
+        rewrites.replace(header_end.span.end, marker.span.end, "");
+    } else {
+        rewrites.push(marker.span);
+    }
+}
+
+fn collect_redundant_then(
+    then_block: &Block,
+    else_block: Option<&Block>,
+    tokens: &[Token],
+    rewrites: &mut SourceRewrites<'_>,
+) {
+    // Removing 'then' also selects the long-form parser for a final 'else'.
+    if else_block
+        .is_some_and(|block| starts_with_brace(block, tokens) && !is_braced_block(block, tokens))
+    {
+        return;
+    }
+    collect_redundant_body_marker(then_block, Keyword::Then, tokens, rewrites);
+}
+
+fn has_grouped_for_header(span: Span, tokens: &[Token]) -> bool {
+    let after_for = tokens.partition_point(|token| token.span.start <= span.start);
+    tokens[after_for..]
+        .iter()
+        .find(|token| token.kind != TokenKind::Newline)
+        .is_some_and(|token| token.kind == TokenKind::LBrace)
 }
 
 fn collect_block_rewrites(
@@ -871,6 +942,11 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
             DeferAction::Block(block) => collect_block_rewrites(block, tokens, rewrites),
         },
         Stmt::If(stmt) => {
+            let else_block = match &stmt.else_branch {
+                Some(ElseBranch::Block(block)) => Some(block),
+                _ => None,
+            };
+            collect_redundant_then(&stmt.then_block, else_block, tokens, rewrites);
             rewrites
                 .body_layout
                 .body(tokens, stmt.span, stmt.then_block.span);
@@ -925,6 +1001,7 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
             }
         }
         Stmt::While(stmt) => {
+            collect_redundant_body_marker(&stmt.body, Keyword::Do, tokens, rewrites);
             rewrites.body_layout.body(tokens, stmt.span, stmt.body.span);
             for clause in &stmt.condition_clauses {
                 collect_condition_clause_rewrites(clause, tokens, rewrites);
@@ -932,6 +1009,9 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
             collect_block_rewrites(&stmt.body, tokens, rewrites);
         }
         Stmt::For(stmt) => {
+            if !has_grouped_for_header(stmt.span, tokens) {
+                collect_redundant_body_marker(&stmt.body, Keyword::Do, tokens, rewrites);
+            }
             rewrites.body_layout.body(tokens, stmt.span, stmt.body.span);
             for binding in &stmt.bindings {
                 collect_for_binding_rewrites(binding, tokens, rewrites);
@@ -1081,6 +1161,11 @@ fn collect_expr_rewrites(expr: &Expr, tokens: &[Token], rewrites: &mut SourceRew
             else_branch,
             span,
         } => {
+            let else_block = match else_branch.as_ref() {
+                ElseExprBranch::Block(block) => Some(block),
+                _ => None,
+            };
+            collect_redundant_then(then_block, else_block, tokens, rewrites);
             rewrites.body_layout.body(tokens, *span, then_block.span);
             match else_branch.as_ref() {
                 ElseExprBranch::If(next) => {
@@ -2189,8 +2274,8 @@ fn main() {
     #[test]
     fn formats_complete_short_if_branches_in_block_tails() {
         assert_formatted(
-            "fn choose(flag Bool) {x Int} {\nif flag then {x:1} else {x:2}\n}\nfn answer(flag Bool) Int {\nif flag then {40} + 2 else {0}\n}\n",
-            "fn choose(flag Bool) { x Int } {\n    if flag then { x: 1 } else { x: 2 }\n}\nfn answer(flag Bool) Int {\n    if flag then { 40 } + 2 else { 0 }\n}\n",
+            "fn choose(flag Bool) {x Int} {\nif flag then {x:1} else {x:2}\n}\nfn answer(flag Bool) Int {\nif flag then {40} + 2 else {0}\n}\nfn fallback(flag Bool) Int = if flag then {1} else {2} + 3\n",
+            "fn choose(flag Bool) { x Int } {\n    if flag then { x: 1 } else { x: 2 }\n}\nfn answer(flag Bool) Int {\n    if flag then { 40 } + 2 else { 0 }\n}\nfn fallback(flag Bool) Int = if flag then { 1 } else { 2 } + 3\n",
         );
     }
 
@@ -2252,10 +2337,10 @@ fn main() {
     }
 
     #[test]
-    fn indents_braced_short_bodies_on_the_next_line() {
+    fn joins_braced_bodies_to_their_control_headers() {
         assert_formatted(
             "fn run(a Bool, b Bool) {\nif a then\n{\nif b then\nprintln(1)\nelse\nprintln(2)\n}\nprintln(3)\n}\n",
-            "fn run(a Bool, b Bool) {\n    if a then\n        {\n            if b then\n                println(1)\n            else\n                println(2)\n        }\n    println(3)\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a {\n        if b then\n            println(1)\n        else\n            println(2)\n    }\n    println(3)\n}\n",
         );
     }
 
@@ -2267,7 +2352,45 @@ fn main() {
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn visit(values [Int]) {\n    for value <- values do\n        println(value)\n    for value <- values do {\n        println(value)\n    }\n}\n"
+            "fn visit(values [Int]) {\n    for value <- values do\n        println(value)\n    for value <- values {\n        println(value)\n    }\n}\n"
+        );
+    }
+
+    #[test]
+    fn canonicalizes_optional_brace_body_markers_without_changing_execution() {
+        let source = r#"fn describe(value Int) Str =
+if value == 0 then { "zero" } else if value > 0 then { "positive" } else "negative"
+
+fn main() {
+for value <- [-1, 0, 1] do { println(describe(value)) }
+var count = 0
+while count < 2 do
+{ count += 1 }
+if count == 0 then { println("zero") } else if count == 2 then { println("done") }
+for { value <- [3] } do { println(value) }
+}
+"#;
+        let expected = r#"fn describe(value Int) Str =
+    if value == 0 { "zero" } else if value > 0 { "positive" } else "negative"
+
+fn main() {
+    for value <- [-1, 0, 1] { println(describe(value)) }
+    var count = 0
+    while count < 2 { count += 1 }
+    if count == 0 { println("zero") } else if count == 2 { println("done") }
+    for { value <- [3] } do { println(value) }
+}
+"#;
+        assert_formatted(source, expected);
+        assert_eq!(run(expected), "negative\nzero\npositive\ndone\n3\n");
+        assert_eq!(run(expected), run(source));
+    }
+
+    #[test]
+    fn removes_braced_body_markers_without_deleting_comments() {
+        assert_formatted(
+            "fn visit(rows [(Int, Int)]) {\nfor let (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
+            "fn visit(rows [(Int, Int)]) {\n    for let (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
         );
     }
 
