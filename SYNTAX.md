@@ -191,7 +191,6 @@ ext Outcome {
 
 Inline union rules:
 
-- there is no `enum` declaration keyword; closed variants use declared unions
 - a declared union contains at least two alternatives
 - alternatives use `class`, `shape`, or `object`
 - a class alternative has nominal class semantics
@@ -1618,10 +1617,8 @@ point { x Int } = {}      # error: required field x is missing
 
 **Declared-union alternatives.** Single-payload alternatives conventionally use
 parenthesized construction, `Some(5)`; object alternatives are values, `None`,
-written bare or qualified. `shape` is not an expression keyword: `shape { ... }`
-and `shape with Interface { ... }` are invalid. Use field braces with a target,
-and `object with Interface { ... }` for anonymous behavior (see
-[Classes, Shapes, Objects, Interfaces, Declared Unions](#classes-shapes-objects-interfaces-declared-unions)).
+written bare or qualified. Anonymous behavior uses `object with Interface { ... }`
+(see [Classes, Shapes, Objects, Interfaces, Declared Unions](#classes-shapes-objects-interfaces-declared-unions)).
 
 Summary:
 
@@ -2685,7 +2682,6 @@ Rules:
 - `_` inside an explicit lambda parameter list means "ignore this parameter slot"
 - `_` is not a readable value, so `(_, value) => _ + value` is invalid
 - `_ => expr` is valid as a one-parameter lambda whose parameter is ignored
-- placeholder-expression lambdas such as `_ + 1` and `items.map(_ + 1)` are not supported
 - tuple, class, and anonymous-shape values are destructured inside the lambda body with normal `let`
 - `let` destructuring is not allowed in lambda parameter lists
 
@@ -3126,10 +3122,10 @@ value = object with Readable, Writable {
 
 Anonymous implementations start with `object with`. Repeating `with`, such as
 `object with Readable with Writable`, is invalid; write `object with Readable,
-Writable` instead. Expression-level `shape with` is not supported.
+Writable` instead.
 
-Interfaces declare contracts, not default implementations. Put shared method
-and getter bodies in a mixin and adopt it explicitly:
+Shared method and getter bodies live in a mixin that a class adopts
+explicitly (see [Mixins](#mixins)):
 
 ```txt
 interface Named {
@@ -3510,10 +3506,6 @@ contexts; `Set[T]`, `Array[T]`, and custom collection types retain their own
 construction syntax. If overloaded vector and map parameters both match `[]`,
 the call is ambiguous and requires an intermediate typed binding. `[:]` is not
 a map literal; use `[]` with an expected map type.
-
-Map construction belongs only to bracket literals. Forms such as
-`Map { "key": value }` and `Map { [key]: value }` are invalid. Braces remain
-reserved for construction fields and shape literals.
 
 Tuple literal:
 
@@ -4876,8 +4868,8 @@ result = match values {
 }
 ```
 
-`match` is always exhaustive; there is no separate partial-match form. Optional
-results are ordinary values and must be expressed explicitly:
+`match` is always exhaustive. Optional results are ordinary values and must be
+expressed explicitly:
 
 ```txt
 result Int? = match value {
@@ -5698,13 +5690,11 @@ Current operator overloading constraints:
 - Not allowed to overload:
   - logical operators: `&&`, `||`, `!`
   - equality operators: `==`, `!=`
-  - symbolic collection/custom forms: `:+`, `:-`, `++`, `--`, `::`
 - Comparison operators use intrinsic numeric and string ordering, or `Comparable[T]` for user-defined values. `Comparable[T]` declares `compareTo(other T) Int`.
 - `==` and `!=` use the applicable `Eq[T]` contract and cannot be overloaded independently.
 - Reference identity is expressed by equality between opaque `referenceId` values; `ReferenceId` equality and hashing cannot be overloaded.
-- Standard collections do not define symbolic operators like `:+`, `:-`, `++`, or `--`; collection APIs should prefer searchable method names.
 - `:` is brace-entry syntax only, not an overloadable operator.
-- The spellings `:+`, `:-`, `++`, `--`, and `::` are unsupported operators and produce `unsupported_operator` lexer diagnostics.
+- `:+`, `:-`, `++`, `--`, `::`, and `&` are not operators; the lexer reports them as `unsupported_operator`.
 
 Newline continuation:
 
