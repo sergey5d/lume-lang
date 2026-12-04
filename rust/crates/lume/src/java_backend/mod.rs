@@ -1350,8 +1350,9 @@ fn parse_javap_class(
 ) -> JavaExternalClass {
     let type_params = parse_javap_type_params(output, qualified_name);
     let lume_generated = javap_lume_generated(output);
-    let retains_type_arguments = lume_generated
-        && parse_javap_lume_string_constant(output, "LUME_GENERIC_METADATA").is_some();
+    let retains_type_arguments =
+        lume_generated && parse_javap_lume_string_constant(output, "LUME_GENERIC_METADATA")
+            .is_some();
     let header = output
         .lines()
         .find(|line| line.contains(" class ") || line.contains(" interface "))
@@ -4260,11 +4261,7 @@ fn main() Unit {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let source = root.join("examples/features/generic_type_metadata.lum");
         let interpreted = run_path(&source, None).unwrap();
-        assert!(
-            interpreted.diagnostics.is_empty(),
-            "{:#?}",
-            interpreted.diagnostics
-        );
+        assert!(interpreted.diagnostics.is_empty(), "{:#?}", interpreted.diagnostics);
         assert_eq!(interpreted.output, "generic type metadata ok\n");
         if !command_available("javac") || !command_available("java") {
             return;
@@ -4273,11 +4270,7 @@ fn main() Unit {
         let out = temp.join("out");
         let classes = temp.join("classes");
         let generated = generate_java_path(&source, JavaBackendOptions::new(&out)).unwrap();
-        assert!(
-            generated.diagnostics.is_empty(),
-            "{:#?}",
-            generated.diagnostics
-        );
+        assert!(generated.diagnostics.is_empty(), "{:#?}", generated.diagnostics);
         let mut sources = core_runtime_sources();
         collect_java_sources(&out, &mut sources).unwrap();
         fs::create_dir_all(&classes).unwrap();
@@ -4298,8 +4291,7 @@ fn main() Unit {
 
     #[test]
     fn generic_metadata_survives_separate_java_compilation() {
-        if !command_available("javac") || !command_available("javap") || !command_available("java")
-        {
+        if !command_available("javac") || !command_available("javap") || !command_available("java") {
             return;
         }
         let temp = temp_path("lume-java-metadata-library");
@@ -4309,9 +4301,7 @@ fn main() Unit {
         let library_java = temp.join("library-java");
         let app_java = temp.join("app-java");
         fs::create_dir_all(&classes).unwrap();
-        fs::write(
-            &library,
-            r#"
+        fs::write(&library, r#"
 module demo/library
 
 public interface Reader {
@@ -4322,26 +4312,14 @@ public class Box[A] with Reader {
     fn ownerName() Str = typeOf[A].name!
     fn typeName[T]() Str = typeOf[T].name!
 }
-"#,
-        )
-        .unwrap();
-        let generated =
-            generate_java_path(&library, JavaBackendOptions::new(&library_java)).unwrap();
-        assert!(
-            generated.diagnostics.is_empty(),
-            "{:#?}",
-            generated.diagnostics
-        );
+"#).unwrap();
+        let generated = generate_java_path(&library, JavaBackendOptions::new(&library_java)).unwrap();
+        assert!(generated.diagnostics.is_empty(), "{:#?}", generated.diagnostics);
         let mut sources = core_runtime_sources();
         collect_java_sources(&library_java, &mut sources).unwrap();
-        run_checked(
-            Command::new("javac").arg("-d").arg(&classes).args(&sources),
-            "javac metadata library",
-        );
+        run_checked(Command::new("javac").arg("-d").arg(&classes).args(&sources), "javac metadata library");
 
-        fs::write(
-            &app,
-            r#"
+        fs::write(&app, r#"
 module demo/app
 
 use demo/library/{Box, Reader}
@@ -4352,35 +4330,19 @@ fn main() {
     box = Box[Int]()
     println(box.ownerName(), nameThroughInterface[Str](box))
 }
-"#,
-        )
-        .unwrap();
+"#).unwrap();
         let generated = generate_java_path(
-            &app,
-            JavaBackendOptions::new(&app_java).with_classpath_entry(&classes),
-        )
-        .unwrap();
-        assert!(
-            generated.diagnostics.is_empty(),
-            "{:#?}",
-            generated.diagnostics
-        );
+            &app, JavaBackendOptions::new(&app_java).with_classpath_entry(&classes),
+        ).unwrap();
+        assert!(generated.diagnostics.is_empty(), "{:#?}", generated.diagnostics);
         let mut sources = Vec::new();
         collect_java_sources(&app_java, &mut sources).unwrap();
         run_checked(
-            Command::new("javac")
-                .arg("-cp")
-                .arg(&classes)
-                .arg("-d")
-                .arg(&classes)
-                .args(&sources),
+            Command::new("javac").arg("-cp").arg(&classes).arg("-d").arg(&classes).args(&sources),
             "javac metadata library consumer",
         );
         let output = run_checked(
-            Command::new("java")
-                .arg("-cp")
-                .arg(&classes)
-                .arg("demo.app.AppMain"),
+            Command::new("java").arg("-cp").arg(&classes).arg("demo.app.AppMain"),
             "java metadata library consumer",
         );
         assert_eq!(String::from_utf8_lossy(&output.stdout), "Int Str\n");
@@ -4405,11 +4367,7 @@ fn main() {
         let out = temp.join("out");
         let classes = temp.join("classes");
         let generated = generate_java_path(&source, JavaBackendOptions::new(&out)).unwrap();
-        assert!(
-            generated.diagnostics.is_empty(),
-            "{:?}",
-            generated.diagnostics
-        );
+        assert!(generated.diagnostics.is_empty(), "{:?}", generated.diagnostics);
         let mut sources = core_runtime_sources();
         collect_java_sources(&out, &mut sources).unwrap();
         fs::create_dir_all(&classes).unwrap();
@@ -4418,9 +4376,10 @@ fn main() {
             "javac generic constructor callbacks",
         );
         let output = run_checked(
-            Command::new("java").arg("-cp").arg(&classes).arg(
-                "examples.issues.generic_constructor_callbacks.Generic_constructor_callbacksMain",
-            ),
+            Command::new("java")
+                .arg("-cp")
+                .arg(&classes)
+                .arg("examples.issues.generic_constructor_callbacks.Generic_constructor_callbacksMain"),
             "java generic constructor callbacks",
         );
         assert_eq!(String::from_utf8_lossy(&output.stdout), interpreted.output);

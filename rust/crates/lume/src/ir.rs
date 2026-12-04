@@ -583,15 +583,9 @@ pub enum Constant {
 pub enum Callee {
     Direct(FunctionId),
     Indirect(Operand),
-    Method {
-        receiver: Operand,
-        method: String,
-    },
+    Method { receiver: Operand, method: String },
     Intrinsic(Intrinsic),
-    Named {
-        path: Vec<String>,
-        construction_types: Vec<Operand>,
-    },
+    Named { path: Vec<String>, construction_types: Vec<Operand> },
 }
 
 /// Built-in runtime operations that lowering models without user code.

@@ -7477,10 +7477,7 @@ impl<'a> FunctionLowerer<'a> {
                 };
                 let builtin_reified_args =
                     self.builtin_reified_metadata_evidence_args(call_callee, &explicit_type_args);
-                if let ir::Callee::Named {
-                    path,
-                    construction_types,
-                } = &mut lowered_callee
+                if let ir::Callee::Named { path, construction_types } = &mut lowered_callee
                     && let [owner] = path.as_slice()
                     && let Some(decl) = self.program.types.iter().find(|ty| {
                         ty.name == *owner
@@ -7492,8 +7489,7 @@ impl<'a> FunctionLowerer<'a> {
                     let types = if explicit_type_args.len() == count {
                         explicit_type_args.clone()
                     } else if let Some(ir::Type::Named { name, args }) = expected
-                        && name == owner
-                        && args.len() == count
+                        && name == owner && args.len() == count
                     {
                         args.clone()
                     } else {
@@ -7502,8 +7498,7 @@ impl<'a> FunctionLowerer<'a> {
                             _ => vec![ir::Type::Unknown; count],
                         }
                     };
-                    *construction_types = types
-                        .into_iter()
+                    *construction_types = types.into_iter()
                         .map(|ty| self.runtime_type_operand(ty))
                         .collect();
                 }
@@ -7968,7 +7963,8 @@ impl<'a> FunctionLowerer<'a> {
         explicit_type_args: &[ir::Type],
         shape_expansion: bool,
     ) -> Option<Vec<Option<ExpectedArgSpec>>> {
-        let specs = self.call_expected_arg_specs_inner(callee, args, expected, explicit_type_args);
+        let specs =
+            self.call_expected_arg_specs_inner(callee, args, expected, explicit_type_args);
         if !shape_expansion
             || specs.as_ref().is_some_and(|specs| {
                 specs
@@ -8883,10 +8879,7 @@ impl<'a> FunctionLowerer<'a> {
         if let Some(path) = expr_path(callee) {
             let path = self.canonical_enum_case_path(&path);
             if let Some(name) = self.canonical_declared_type_path(&path) {
-                return ir::Callee::Named {
-                    path: vec![name],
-                    construction_types: Vec::new(),
-                };
+                return ir::Callee::Named { path: vec![name], construction_types: Vec::new() };
             }
             if path.len() == 1 {
                 let name = &path[0];
@@ -8923,17 +8916,11 @@ impl<'a> FunctionLowerer<'a> {
                     };
                 }
                 if is_named_runtime_callee_path(self.program, &path) {
-                    return ir::Callee::Named {
-                        path,
-                        construction_types: Vec::new(),
-                    };
+                    return ir::Callee::Named { path, construction_types: Vec::new() };
                 }
             }
             if is_named_runtime_callee_path(self.program, &path) {
-                return ir::Callee::Named {
-                    path,
-                    construction_types: Vec::new(),
-                };
+                return ir::Callee::Named { path, construction_types: Vec::new() };
             }
         }
 
@@ -9326,8 +9313,7 @@ impl<'a> FunctionLowerer<'a> {
     fn runtime_type_param_names(&self) -> Vec<String> {
         let mut names = self.function().type_params.clone();
         names.extend(self.capture_sources.keys().filter_map(|name| {
-            name.strip_prefix(ir::TYPE_METADATA_PREFIX)
-                .map(str::to_owned)
+            name.strip_prefix(ir::TYPE_METADATA_PREFIX).map(str::to_owned)
         }));
         if let Some(owner) = self.lexical_owner_name()
             && let Some(def) = self.program.types.iter().find(|ty| ty.name == owner)
@@ -9338,9 +9324,7 @@ impl<'a> FunctionLowerer<'a> {
     }
 
     fn runtime_type_parameter_operand(&mut self, name: &str) -> Option<ir::Operand> {
-        if let Some(operand) =
-            self.lookup_scoped_or_captured_value(&reified_type_param_local_name(name))
-        {
+        if let Some(operand) = self.lookup_scoped_or_captured_value(&reified_type_param_local_name(name)) {
             return Some(operand);
         }
         let owner = self.lexical_owner_name()?;
@@ -9359,11 +9343,8 @@ impl<'a> FunctionLowerer<'a> {
 
     fn construction_type_operands(&mut self, ty: &ir::Type) -> Vec<ir::Operand> {
         match ty {
-            ir::Type::Named { args, .. } => args
-                .iter()
-                .cloned()
-                .map(|arg| self.runtime_type_operand(arg))
-                .collect(),
+            ir::Type::Named { args, .. } => args.iter().cloned()
+                .map(|arg| self.runtime_type_operand(arg)).collect(),
             _ => Vec::new(),
         }
     }
@@ -9409,13 +9390,10 @@ impl<'a> FunctionLowerer<'a> {
         if function.reified_type_params.is_empty() {
             return Vec::new();
         }
-        if !explicit_type_args.is_empty() && explicit_type_args.len() == function.type_params.len()
-        {
+        if !explicit_type_args.is_empty() && explicit_type_args.len() == function.type_params.len() {
             // A caller's T in e.g. load[[T]] is not the callee's T. Once
             // supplied explicitly, the type argument must not be inferred again.
-            return explicit_type_args
-                .iter()
-                .zip(&function.type_params)
+            return explicit_type_args.iter().zip(&function.type_params)
                 .filter(|(_, name)| function.reified_type_params.contains(name))
                 .map(|(ty, _)| self.runtime_type_operand(ty.clone()))
                 .collect();
@@ -9538,7 +9516,11 @@ impl<'a> FunctionLowerer<'a> {
         if let ir::RValue::Use(operand) = value {
             return operand;
         }
-        self.emit_temp_from_rvalue(value, ir_exact_runtime_type(ty), None)
+        self.emit_temp_from_rvalue(
+            value,
+            ir_exact_runtime_type(ty),
+            None,
+        )
     }
 
     fn runtime_type_rvalue(&mut self, ty: ir::Type) -> ir::RValue {
@@ -12921,11 +12903,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
         };
         for call in calls {
             assert_eq!(call.param_specs.len(), 1, "{call:#?}");
-            assert_eq!(
-                call.param_specs[0].as_ref().unwrap().ty,
-                callback,
-                "{call:#?}"
-            );
+            assert_eq!(call.param_specs[0].as_ref().unwrap().ty, callback, "{call:#?}");
         }
         let lambdas = ir
             .functions

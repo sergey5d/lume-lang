@@ -12,9 +12,7 @@ pub(crate) fn deferred_value_alias(name: &str) -> Option<&str> {
 pub(crate) fn invalid_value(alias: &str, span: crate::source::Span) -> Diagnostic {
     Diagnostic::error(
         "invalid_mixin_alias_value",
-        format!(
-            "mixin alias '{alias}' is an implementation selector, not a value; use '{alias}.member' on the consuming class receiver"
-        ),
+        format!("mixin alias '{alias}' is an implementation selector, not a value; use '{alias}.member' on the consuming class receiver"),
         span,
     )
 }
