@@ -264,9 +264,9 @@ impl<'a> Parser<'a> {
         if let Some((kind, keyword)) = removed_type_decl_kind {
             self.diagnostics.push(
                 Diagnostic::error(
-                    "removed_type_equals_declaration",
+                    "type_alias_declaration",
                     format!(
-                        "'type {name} = {keyword} {{ ... }}' has been removed; declare the {keyword} directly"
+                        "'type {name} = {keyword} {{ ... }}' does not declare a {keyword}; declare it directly"
                     ),
                     start.cover(self.current_span()),
                 )
@@ -352,9 +352,9 @@ impl<'a> Parser<'a> {
         if matches!(target, TypeRef::Record { .. }) {
             self.diagnostics.push(
                 Diagnostic::error(
-                    "removed_anonymous_shape_alias",
+                    "anonymous_shape_alias",
                     format!(
-                        "'type {name} = {{ ... }}' has been removed; declare a named shape directly"
+                        "'type {name} = {{ ... }}' cannot alias an anonymous shape; declare a named shape"
                     ),
                     start.cover(target.span()),
                 )
@@ -1146,7 +1146,7 @@ impl<'a> Parser<'a> {
         let (name, start) = self.expect_identifier("expected constructor parameter name")?;
         if self.at(TokenKind::FatArrow) {
             self.error_at_current(
-                "by_name_parameters_removed",
+                "by_name_parameter",
                 "by-name parameters are not supported; use 'name fn() T' and pass an explicit lambda such as '{ => expression }'",
             );
             return None;

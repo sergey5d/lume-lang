@@ -1911,15 +1911,6 @@ fn rejects_named_declarations_inside_callable_bodies() {
 }
 
 #[test]
-fn rejects_removed_impl_syntax() {
-    let result = parse("impl Counter {}");
-    assert!(
-        !result.diagnostics.is_empty(),
-        "expected impl syntax to fail"
-    );
-}
-
-#[test]
 fn parses_extension_block() {
     let result = parse(
         r#"
@@ -1957,23 +1948,6 @@ class User {
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-}
-
-#[test]
-fn parses_removed_keywords_as_ordinary_identifiers() {
-    let result = parse("enum Int = 5\npartial Int = 6\n");
-    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-    let program = result.program.expect("program");
-    assert!(matches!(
-        &program.items[0],
-        Item::Statement(Stmt::Binding(binding))
-            if binding.bindings.len() == 1 && binding.bindings[0].name == "enum"
-    ));
-    assert!(matches!(
-        &program.items[1],
-        Item::Statement(Stmt::Binding(binding))
-            if binding.bindings.len() == 1 && binding.bindings[0].name == "partial"
-    ));
 }
 
 #[test]
@@ -2157,7 +2131,7 @@ fn rejects_by_name_parameters_in_every_callable_kind() {
         let result = parse(source);
         assert!(
             result.diagnostics.iter().any(|diag| {
-                diag.code == "by_name_parameters_removed" && diag.message.contains("fn() T")
+                diag.code == "by_name_parameter" && diag.message.contains("fn() T")
             }),
             "{source}: {:#?}",
             result.diagnostics
@@ -2204,7 +2178,7 @@ class Path {
 }
 
 #[test]
-fn rejects_removed_symbolic_operator_methods_at_lexer() {
+fn rejects_unsupported_symbolic_operator_methods_at_lexer() {
     for operator in ["++", "--", ":-", "::"] {
         let source = format!(
             r#"
@@ -2218,7 +2192,7 @@ class Vec {{
 }
 
 #[test]
-fn rejects_removed_symbolic_infix_operators_at_lexer() {
+fn rejects_unsupported_symbolic_infix_operators_at_lexer() {
     for operator in ["++", "--", ":-", "::"] {
         let source = format!(
             r#"
@@ -2647,7 +2621,7 @@ marker = First with Second {}
         result
             .diagnostics
             .iter()
-            .filter(|diagnostic| diagnostic.code == "removed_interface_led_construction")
+            .filter(|diagnostic| diagnostic.code == "interface_led_construction")
             .count(),
         3,
         "{:#?}",
@@ -2773,7 +2747,7 @@ fn do_is_reserved_and_reports_a_keyword_diagnostic() {
 }
 
 #[test]
-fn loop_body_local_function_is_not_misread_as_removed_construction() {
+fn loop_body_local_function_is_not_misread_as_interface_led_construction() {
     let result = parse(
         r#"
 fn main() Unit {
@@ -2789,7 +2763,7 @@ fn main() Unit {
         result
             .diagnostics
             .iter()
-            .all(|diagnostic| diagnostic.code != "removed_interface_led_construction"),
+            .all(|diagnostic| diagnostic.code != "interface_led_construction"),
         "{:#?}",
         result.diagnostics
     );
@@ -2829,12 +2803,6 @@ fn main() Int {
         panic!("expected block body");
     };
     assert!(matches!(body.statements[0], Stmt::Expr(_)));
-}
-
-#[test]
-fn rejects_removed_single_declaration_keyword() {
-    let result = parse("single Config {}\n");
-    assert!(!result.diagnostics.is_empty());
 }
 
 #[test]
@@ -2955,8 +2923,8 @@ fn parses_shape_literal_forms() {
         parser
             .diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.code == "removed_map_brace_syntax"),
-        "expected removed map-brace diagnostic, got {:#?}",
+            .any(|diagnostic| diagnostic.code == "invalid_construction_entry"),
+        "expected map-brace diagnostic, got {:#?}",
         parser.diagnostics
     );
 
@@ -3002,7 +2970,7 @@ fn parses_shape_literal_forms() {
     assert!(
         result.diagnostics.iter().any(|diag| diag
             .message
-            .contains("anonymous shape literals use '{ ... }'")),
+            .contains("'class' is a declaration keyword, not an expression")),
         "expected class(...) rejection, got diagnostics: {:#?}",
         result.diagnostics
     );
@@ -3041,14 +3009,14 @@ fn parses_punned_qualified_and_generic_constructors() {
 
 #[test]
 fn rejects_member_expression_punning() {
-    for source in ["Rollup { source.total }", "new { source.total }"] {
+    for source in ["Rollup { source.total }"] {
         let file = SourceFile::new("test.lum", source);
         let lexed = lex(&file);
         let mut parser = Parser::new(&lexed.tokens);
         let _ = parser.parse_expr();
         assert!(
             parser.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "member_expression_punning_removed"
+                diagnostic.code == "member_expression_punning"
                     && diagnostic.message.contains("explicit field label")
             }),
             "{source}: {:#?}",
@@ -3059,14 +3027,14 @@ fn rejects_member_expression_punning() {
 
 #[test]
 fn rejects_typed_anonymous_shape_literal_fields() {
-    for source in [r#"{ name Str: "Ana" }"#, r#"new { name Str: "Ana" }"#] {
+    for source in [r#"{ name Str: "Ana" }"#] {
         let file = SourceFile::new("test.lum", source);
         let lexed = lex(&file);
         let mut parser = Parser::new(&lexed.tokens);
         let _ = parser.parse_expr();
         assert!(
             parser.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "typed_literal_field_removed"
+                diagnostic.code == "typed_construction_field"
                     && diagnostic.message.contains("cannot declare a type")
             }),
             "{source}: {:#?}",
@@ -3091,7 +3059,7 @@ fn parses_contextual_new_forms() {
             result
                 .diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.code == "removed_new_braces"),
+                .any(|diagnostic| diagnostic.code == "expected_expression"),
             "{source}: {:?}",
             result.diagnostics
         );
@@ -3239,22 +3207,11 @@ fn rejects_expression_level_shape_forms() {
             result
                 .diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.code == "removed_shape_expression"),
+                .any(|diagnostic| diagnostic.code == "unexpected_token"),
             "{source}: {:#?}",
             result.diagnostics
         );
     }
-}
-
-#[test]
-fn rejects_removed_positional_shape_construction() {
-    let result = parse("fn main() Unit = shape(1, 2)\n");
-    assert!(
-        result
-            .diagnostics
-            .iter()
-            .any(|diagnostic| { diagnostic.code == "removed_positional_shape_construction" })
-    );
 }
 
 #[test]
@@ -3438,11 +3395,11 @@ fn parses_collection_type_shorthand_constructor_targets() {
 }
 
 #[test]
-fn rejects_removed_empty_map_literal_and_missing_map_value() {
+fn rejects_empty_map_literal_and_missing_map_value() {
     let cases = [
-        ("[:]", "removed_empty_map_literal"),
-        ("[ : ]", "removed_empty_map_literal"),
-        ("[: 5]", "removed_empty_map_literal"),
+        ("[:]", "empty_map_literal"),
+        ("[ : ]", "empty_map_literal"),
+        ("[: 5]", "empty_map_literal"),
         (r#"["a":]"#, "missing_map_literal_value"),
     ];
 
@@ -3502,21 +3459,6 @@ fn rejects_equals_in_named_shape_literal_fields() {
 }
 
 #[test]
-fn rejects_removed_shape_update_syntax_with_a_migration_diagnostic() {
-    let result = parse("fn run(value Amount) Unit = value with { amount: 42 }");
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "removed_shape_update"
-                && diag
-                    .message
-                    .contains("use '{ ...value, field: replacement }'")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
-}
-
-#[test]
 fn parses_override_as_an_ordinary_field_name() {
     match parse_expr_only("{ override: true }") {
         Expr::RecordLiteral { fields, .. } => {
@@ -3528,7 +3470,7 @@ fn parses_override_as_an_ordinary_field_name() {
 }
 
 #[test]
-fn rejects_removed_shape_merge_operator() {
+fn rejects_unsupported_merge_operator() {
     let file = SourceFile::new("test.lum", r#"fn run() Unit = left :+ right"#);
     let result = lex(&file);
     assert!(
@@ -3721,25 +3663,6 @@ fn parses_extract_or_with_return_fallback() {
         }
         other => panic!("expected extract-or expression, got {other:#?}"),
     }
-}
-
-#[test]
-fn rejects_removed_try_catch_syntax() {
-    let result = parse(
-        r#"
-fn run() Result[Int, Str] {
-    value = try maybe catch "missing"
-}
-"#,
-    );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "removed_try_catch"
-                && diag.message.contains("transform the source before try")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
 }
 
 #[test]
@@ -5148,48 +5071,6 @@ fn run(value Option[Int]) Int {
 }
 
 #[test]
-fn rejects_removed_expect_pattern_binding() {
-    let result = parse(
-        r#"
-fn run(value Option[Int]) Int {
-    expect Some(item) = value
-    return item
-}
-"#,
-    );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "expect_removed"
-                && diag
-                    .message
-                    .contains("use 'let PATTERN = value else panic(...)'")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
-}
-
-#[test]
-fn rejects_removed_expect_option_extract_shorthand() {
-    let result = parse(
-        r#"
-fn run(value Option[Int]) Int {
-    expect item <- value
-    return item
-}
-"#,
-    );
-    assert!(
-        result
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "expect_removed"),
-        "{:#?}",
-        result.diagnostics
-    );
-}
-
-#[test]
 fn parses_defer_call_and_block_statements() {
     let result = parse(
         r#"
@@ -5360,44 +5241,6 @@ fn run(split [Str]) Unit {
         },
         other => panic!("expected block body, got {other:#?}"),
     }
-}
-
-#[test]
-fn rejects_removed_assert_statement_syntax() {
-    let result = parse(
-        r#"
-fn run(split [Str]) Unit {
-    assert split.size() == 3
-}
-"#,
-    );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "removed_assert_statement"
-                && diag.message.contains("use assert(condition)")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
-}
-
-#[test]
-fn rejects_expect_boolean_assertion() {
-    let result = parse(
-        r#"
-fn run(split [Str]) Unit {
-    expect split.size() == 3
-}
-"#,
-    );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "expect_removed"
-                && diag.message.contains("expect binding syntax was removed")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
 }
 
 #[test]
@@ -5616,21 +5459,6 @@ fn run() Int = match {
             .any(|diag| diag.code == "missing_match_value"),
         "{:#?}",
         result.diagnostics
-    );
-}
-
-#[test]
-fn rejects_removed_partial_match_syntax() {
-    let result = parse(
-        r#"
-fn run(value Bool) Int = partial match value {
-    case true => 1
-}
-"#,
-    );
-    assert!(
-        !result.diagnostics.is_empty(),
-        "partial match must be rejected"
     );
 }
 
@@ -6086,10 +5914,7 @@ fn rejects_comma_separated_declarations() {
             "{source}: {:#?}",
             result.diagnostics
         );
-        assert_eq!(
-            result.diagnostics[0].code, "parallel_binding_removed",
-            "{source}"
-        );
+        assert_eq!(result.diagnostics[0].code, "parallel_binding", "{source}");
     }
 }
 
@@ -6260,40 +6085,6 @@ fn make() Unit = values.map { (left, right) => left + right }
 "#,
     );
     assert!(multi.diagnostics.is_empty(), "{:#?}", multi.diagnostics);
-}
-
-#[test]
-fn rejects_removed_lift_shape_expression() {
-    let file = SourceFile::new("test.lum", "lift { id: maybeId() }");
-    let lexed = lex(&file);
-    let mut parser = Parser::new(&lexed.tokens);
-    let expr = parser.parse_expr();
-    assert!(expr.is_none(), "{expr:#?}");
-    assert!(
-        parser
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "lift_removed"),
-        "{:#?}",
-        parser.diagnostics
-    );
-}
-
-#[test]
-fn rejects_removed_spaced_lift_tuple_expression() {
-    let file = SourceFile::new("test.lum", "lift (maybeId(), maybeName())");
-    let lexed = lex(&file);
-    let mut parser = Parser::new(&lexed.tokens);
-    let expr = parser.parse_expr();
-    assert!(expr.is_none(), "{expr:#?}");
-    assert!(
-        parser
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "lift_removed"),
-        "{:#?}",
-        parser.diagnostics
-    );
 }
 
 #[test]
@@ -6689,7 +6480,7 @@ fn apply(f Int => Int) Unit {}
 }
 
 #[test]
-fn rejects_removed_parenthesized_function_type_refs() {
+fn rejects_parenthesized_function_type_refs() {
     let result = parse(
         r#"
 fn apply(f (Int) => Int) Unit {}
@@ -6697,7 +6488,7 @@ fn apply(f (Int) => Int) Unit {}
     );
     assert!(
         result.diagnostics.iter().any(|diag| {
-            diag.code == "removed_function_type_syntax" && diag.message.contains("fn(...) T")
+            diag.code == "parenthesized_function_type" && diag.message.contains("fn(...) T")
         }),
         "{:#?}",
         result.diagnostics
@@ -7316,19 +7107,6 @@ fn rejects_value_expression_after_is_not() {
 }
 
 #[test]
-fn rejects_removed_strict_equality_operators() {
-    for operator in ["===", "!=="] {
-        let result = parse(&format!(
-            "fn test(left Int, right Int) Bool = left {operator} right"
-        ));
-        assert!(
-            !result.diagnostics.is_empty(),
-            "{operator} should be rejected"
-        );
-    }
-}
-
-#[test]
 fn rejects_chained_runtime_type_tests() {
     let result = parse("fn test(value Any) Bool = value is Str is Any");
     assert!(
@@ -7693,7 +7471,7 @@ fn rejects_anonymous_shape_type_alias() {
     let result = parse("type Profile = { name Str, age Int }");
     assert!(
         result.diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == "removed_anonymous_shape_alias"
+            diagnostic.code == "anonymous_shape_alias"
                 && diagnostic
                     .helps
                     .iter()
@@ -7713,10 +7491,10 @@ fn rejects_shape_prefix_on_anonymous_shape_types() {
         let result = parse(source);
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "removed_anonymous_shape_type_prefix"
+                diagnostic.code == "anonymous_shape_type_prefix"
                     && diagnostic.message.contains("write '{ ... }'")
             }),
-            "expected removed shape-type-prefix diagnostic for {source:?}, got {:#?}",
+            "expected shape-type-prefix diagnostic for {source:?}, got {:#?}",
             result.diagnostics
         );
     }
@@ -7734,7 +7512,7 @@ fn rejects_type_equals_forms_for_named_declaration_kinds() {
         let result = parse(source);
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "removed_type_equals_declaration"
+                diagnostic.code == "type_alias_declaration"
                     && diagnostic
                         .message
                         .contains(&format!("type {name} = {keyword}"))

@@ -62,16 +62,6 @@ impl<'a> Parser<'a> {
                 }
                 break;
             } else {
-                if self.at(TokenKind::Identifier)
-                    && self.current().lexeme == "reified"
-                    && self.at_next(TokenKind::Identifier)
-                {
-                    self.error_at_current(
-                        "removed_reified_modifier",
-                        "remove 'reified'; Lume type parameters carry runtime type metadata automatically",
-                    );
-                    return None;
-                }
                 let (name, start) = self.expect_identifier("expected type parameter name")?;
                 let mut bounds = Vec::new();
                 while self.match_keyword(Keyword::With) {
@@ -121,7 +111,7 @@ impl<'a> Parser<'a> {
                 let (name, start) = self.expect_identifier("expected parameter name")?;
                 if self.at(TokenKind::FatArrow) {
                     self.error_at_current(
-                        "by_name_parameters_removed",
+                        "by_name_parameter",
                         "by-name parameters are not supported; use 'name fn() T' and pass an explicit lambda such as '{ => expression }'",
                     );
                     return None;
@@ -364,7 +354,7 @@ impl<'a> Parser<'a> {
 
         if self.match_token(TokenKind::FatArrow) {
             self.diagnostics.push(Diagnostic::error(
-                "removed_function_type_syntax",
+                "parenthesized_function_type",
                 "function types use 'fn(...) T'; replace the parenthesized parameter-type form",
                 start.cover(self.previous_span()),
             ));
@@ -403,15 +393,12 @@ impl<'a> Parser<'a> {
         if self.match_keyword(Keyword::Shape) {
             let start = self.previous_span();
             self.diagnostics.push(Diagnostic::error(
-                "removed_anonymous_shape_type_prefix",
+                "anonymous_shape_type_prefix",
                 "anonymous shape types use bare braces; write '{ ... }' without 'shape'",
                 start,
             ));
             self.skip_newlines();
-            self.consume(
-                TokenKind::LBrace,
-                "expected '{' after removed anonymous shape type prefix",
-            )?;
+            self.consume(TokenKind::LBrace, "expected '{' after 'shape'")?;
             return self.finish_anonymous_shape_type_ref(start);
         }
         if self.match_token(TokenKind::LBracket) {

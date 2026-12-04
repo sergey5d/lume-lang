@@ -1,4 +1,0 @@
-# FAIL_REGEX:
-# unknown_member at .*: method 'getOr' was removed from 'Option\[Int\]'; use '<value> \?\? fallback' for lazy fallback extraction
-
-fn main(value Int?) Int = value.getOr(0)

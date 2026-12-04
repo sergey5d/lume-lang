@@ -8,11 +8,11 @@ use std::{
     rc::Rc,
 };
 
-mod regex;
 mod limits;
 mod project_sources;
-pub(crate) use project_sources::function_source_paths;
+mod regex;
 pub use limits::{ExecutionLimits, RunOptions};
+pub(crate) use project_sources::function_source_paths;
 #[cfg(test)]
 mod native_tests;
 use self::regex::{RegexMatchValue, RegexValue};
@@ -60,7 +60,14 @@ pub fn run_program_entry_with_args(
     requested_entry: Option<&str>,
     program_args: &[String],
 ) -> RunResult {
-    run_program_with_options(program, requested_entry, RunOptions { args: program_args.to_vec(), ..RunOptions::default() })
+    run_program_with_options(
+        program,
+        requested_entry,
+        RunOptions {
+            args: program_args.to_vec(),
+            ..RunOptions::default()
+        },
+    )
 }
 
 pub fn run_program_with_options(
@@ -1119,7 +1126,9 @@ pub(crate) struct TextFileReaderValue {
 
 impl Value {
     pub(crate) fn variant_case_name_and_fields(&self) -> Option<(String, Vec<Value>)> {
-        let Value::Aggregate(variant) = self else { return None; };
+        let Value::Aggregate(variant) = self else {
+            return None;
+        };
         let variant = variant.borrow();
         Some((variant.case_name.clone()?, variant.fields.clone()))
     }
@@ -1368,7 +1377,13 @@ pub(crate) struct Interpreter<'a> {
 
 impl<'a> Interpreter<'a> {
     fn new(program: &'a ir::Program, program_args: &[String]) -> Self {
-        Self::with_options(program, RunOptions { args: program_args.to_vec(), ..RunOptions::default() })
+        Self::with_options(
+            program,
+            RunOptions {
+                args: program_args.to_vec(),
+                ..RunOptions::default()
+            },
+        )
     }
 
     fn with_options(program: &'a ir::Program, options: RunOptions) -> Self {
@@ -1382,8 +1397,18 @@ impl<'a> Interpreter<'a> {
             singletons: vec![None; singleton_count],
             program_args: options.args.clone(),
             output: String::new(),
-            steps_remaining: Cell::new(options.limits.as_ref().map_or(u64::MAX, |limits| limits.steps)),
-            cleanup_remaining: Cell::new(options.limits.as_ref().map_or(u64::MAX, |limits| limits.cleanup_steps)),
+            steps_remaining: Cell::new(
+                options
+                    .limits
+                    .as_ref()
+                    .map_or(u64::MAX, |limits| limits.steps),
+            ),
+            cleanup_remaining: Cell::new(
+                options
+                    .limits
+                    .as_ref()
+                    .map_or(u64::MAX, |limits| limits.cleanup_steps),
+            ),
             options,
             call_depth: 0,
             cleanup_mode: false,
@@ -1566,12 +1591,19 @@ impl<'a> Interpreter<'a> {
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
         self.charge_work(1, span)?;
-        if self.options.limits.as_ref().is_some_and(|limits| self.call_depth >= limits.call_depth.saturating_add(if self.cleanup_mode { 16 } else { 0 })) {
+        if self.options.limits.as_ref().is_some_and(|limits| {
+            self.call_depth
+                >= limits
+                    .call_depth
+                    .saturating_add(if self.cleanup_mode { 16 } else { 0 })
+        }) {
             return Err(self.limit_error(span, "call depth limit exceeded"));
         }
         self.call_depth += 1;
         let result = self.call_function_inner(id, receiver, captures, args, span);
-        if result.is_err() && self.diagnostic_function.is_none() { self.diagnostic_function = Some(id); }
+        if result.is_err() && self.diagnostic_function.is_none() {
+            self.diagnostic_function = Some(id);
+        }
         self.call_depth -= 1;
         result
     }
@@ -1725,7 +1757,9 @@ impl<'a> Interpreter<'a> {
             }
         })();
 
-        if execution.is_err() && self.diagnostic_function.is_none() { self.diagnostic_function = Some(id); }
+        if execution.is_err() && self.diagnostic_function.is_none() {
+            self.diagnostic_function = Some(id);
+        }
         let returned = self.finish_callable_exit(&mut frame, execution, span)?;
         if function.name == "new" {
             if let (Some(Value::Aggregate(receiver)), Value::Aggregate(result)) =
@@ -1752,7 +1786,14 @@ impl<'a> Interpreter<'a> {
     ) -> Result<Value, Diagnostic> {
         let mut cleanup_failures = Vec::new();
         let prior_cleanup = self.cleanup_mode;
-        if self.limit_exhausted.get() || execution.as_ref().err().is_some_and(|error| error.code == "execution_limit") { self.cleanup_mode = true; }
+        if self.limit_exhausted.get()
+            || execution
+                .as_ref()
+                .err()
+                .is_some_and(|error| error.code == "execution_limit")
+        {
+            self.cleanup_mode = true;
+        }
         while let Some(deferred) = frame.defers.pop() {
             if let Err(diagnostic) = self.call_function(
                 deferred.function,
@@ -2058,9 +2099,11 @@ impl<'a> Interpreter<'a> {
                 }
                 Ok(Value::Record(Rc::new(RefCell::new(values))))
             }
-            ir::RValue::Construct { ty, fields, type_args } => {
-                self.construct_value(frame, ty, fields, type_args, span)
-            }
+            ir::RValue::Construct {
+                ty,
+                fields,
+                type_args,
+            } => self.construct_value(frame, ty, fields, type_args, span),
             ir::RValue::Variant {
                 enum_name,
                 case_name,
@@ -2237,8 +2280,14 @@ impl<'a> Interpreter<'a> {
         field_names: &[&str],
         fields: Vec<Value>,
     ) -> Value {
-        let runtime_type_id = self.runtime.native_type_by_name_kind(enum_name, crate::ast::TypeKind::Enum)
-            .map(|ty| ty.id).or_else(|| self.runtime.type_id_by_name_kind(enum_name, crate::ast::TypeKind::Enum));
+        let runtime_type_id = self
+            .runtime
+            .native_type_by_name_kind(enum_name, crate::ast::TypeKind::Enum)
+            .map(|ty| ty.id)
+            .or_else(|| {
+                self.runtime
+                    .type_id_by_name_kind(enum_name, crate::ast::TypeKind::Enum)
+            });
         let case_id = runtime_type_id
             .and_then(|type_id| self.runtime.enum_case_by_name(type_id, case_name))
             .map(|case| case.id);
@@ -2280,10 +2329,14 @@ impl<'a> Interpreter<'a> {
 
     fn ir_type_for_metadata(&self, metadata: RuntimeTypeValue) -> ir::Type {
         match metadata {
-            RuntimeTypeValue::Runtime { id, args } => self.runtime.type_by_id(id).map_or(
-                ir::Type::Unknown,
-                |ty| ir::Type::Named { name: ty.name.clone(), args },
-            ),
+            RuntimeTypeValue::Runtime { id, args } => {
+                self.runtime
+                    .type_by_id(id)
+                    .map_or(ir::Type::Unknown, |ty| ir::Type::Named {
+                        name: ty.name.clone(),
+                        args,
+                    })
+            }
             RuntimeTypeValue::Primitive(name) => match name.as_str() {
                 "Unit" => ir::Type::Unit,
                 "Never" => ir::Type::Never,
@@ -2382,7 +2435,8 @@ impl<'a> Interpreter<'a> {
             Value::RuntimeEnumCase { .. } => {
                 self.runtime_type_value_for_ir_type(&ir::Type::named("UnionAlternative"))
             }
-            Value::Aggregate(aggregate) => self.runtime_type_id_for_value(value)
+            Value::Aggregate(aggregate) => self
+                .runtime_type_id_for_value(value)
                 .map(|id| RuntimeTypeValue::Runtime {
                     id,
                     args: aggregate.borrow().type_args.clone(),
@@ -2401,91 +2455,189 @@ impl<'a> Interpreter<'a> {
     fn runtime_type_id_for_value(&self, value: &Value) -> Option<runtime::RuntimeTypeId> {
         if let Value::Aggregate(aggregate) = value {
             let aggregate = aggregate.borrow();
-            return aggregate.runtime_type_id.or_else(|| self.runtime.type_id_by_name_kind(&aggregate.type_name, aggregate.kind));
+            return aggregate.runtime_type_id.or_else(|| {
+                self.runtime
+                    .type_id_by_name_kind(&aggregate.type_name, aggregate.kind)
+            });
         }
         if let Value::RuntimeType(runtime_type) = value {
-            let name = crate::stdlib::native::metadata_type(self.runtime_type_kind_case(runtime_type));
+            let name =
+                crate::stdlib::native::metadata_type(self.runtime_type_kind_case(runtime_type));
             return self.runtime.type_id_by_name_any_kind(name);
         }
         let (name, kind) = crate::stdlib::native::value_type(value)?;
-        self.runtime.native_type_by_name_kind(name, kind).map(|ty| ty.id)
+        self.runtime
+            .native_type_by_name_kind(name, kind)
+            .map(|ty| ty.id)
     }
 
     fn try_invoke_runtime_method(
-        &mut self, receiver: Value, method: &str, args: Vec<Value>, span: Option<Span>,
+        &mut self,
+        receiver: Value,
+        method: &str,
+        args: Vec<Value>,
+        span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-        let Some(type_id) = self.runtime_type_id_for_value(&receiver) else { return Ok(None); };
-        let Some(ty) = self.runtime.type_by_id(type_id) else { return Ok(None); };
-        let methods = ty.methods.iter().filter(|method| matches!(method.target, runtime::RuntimeMethodTarget::Builtin(_)) || !matches!(&receiver, Value::Aggregate(_))).cloned().collect::<Vec<_>>();
-        let Some(binding) = self.choose_runtime_method_overload(&methods, method, &args).cloned() else { return Ok(None); };
+        let Some(type_id) = self.runtime_type_id_for_value(&receiver) else {
+            return Ok(None);
+        };
+        let Some(ty) = self.runtime.type_by_id(type_id) else {
+            return Ok(None);
+        };
+        let methods = ty
+            .methods
+            .iter()
+            .filter(|method| {
+                matches!(method.target, runtime::RuntimeMethodTarget::Builtin(_))
+                    || !matches!(&receiver, Value::Aggregate(_))
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let Some(binding) = self
+            .choose_runtime_method_overload(&methods, method, &args)
+            .cloned()
+        else {
+            return Ok(None);
+        };
         match binding.target {
-            runtime::RuntimeMethodTarget::Builtin(handler) => handler(self, receiver, args, span).map(Some),
-            runtime::RuntimeMethodTarget::Ir(function) => self.call_function(function, Some(receiver), None, args, span).map(Some),
+            runtime::RuntimeMethodTarget::Builtin(handler) => {
+                handler(self, receiver, args, span).map(Some)
+            }
+            runtime::RuntimeMethodTarget::Ir(function) => self
+                .call_function(function, Some(receiver), None, args, span)
+                .map(Some),
         }
     }
 
     fn try_invoke_universal_method(
-        &mut self, receiver: Value, method: &str, args: &[Value], span: Option<Span>,
+        &mut self,
+        receiver: Value,
+        method: &str,
+        args: &[Value],
+        span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-        let own = self.runtime.native_type_by_name_kind("Any", ast::TypeKind::Interface)
+        let own = self
+            .runtime
+            .native_type_by_name_kind("Any", ast::TypeKind::Interface)
             .and_then(|ty| self.choose_runtime_method_overload(&ty.methods, method, args));
         let conditional = crate::stdlib::native::conditional_trait(&receiver, method)
-            .and_then(|owner| self.runtime.native_type_by_name_kind(owner, ast::TypeKind::Interface))
+            .and_then(|owner| {
+                self.runtime
+                    .native_type_by_name_kind(owner, ast::TypeKind::Interface)
+            })
             .and_then(|ty| self.choose_runtime_method_overload(&ty.methods, method, args));
-        let Some(binding) = own.or(conditional).cloned() else { return Ok(None); };
-        let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target else { unreachable!() };
+        let Some(binding) = own.or(conditional).cloned() else {
+            return Ok(None);
+        };
+        let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target else {
+            unreachable!()
+        };
         handler(self, receiver, args.to_vec(), span).map(Some)
     }
 
     fn try_invoke_native_getter(
-        &mut self, receiver: Value, name: &str, span: Option<Span>,
+        &mut self,
+        receiver: Value,
+        name: &str,
+        span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
         if let Some(binding) = crate::stdlib::native::synthetic_getter(name) {
-            let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target else { unreachable!() };
+            let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target else {
+                unreachable!()
+            };
             return handler(self, receiver, Vec::new(), span).map(Some);
         }
-        if let Some(handler) = self.runtime_type_id_for_value(&receiver)
+        if let Some(handler) = self
+            .runtime_type_id_for_value(&receiver)
             .and_then(|id| self.runtime.type_by_id(id))
             .filter(|ty| ty.native)
-            .and_then(|ty| crate::stdlib::native::field_getter(&ty.name, ty.kind, name)) {
+            .and_then(|ty| crate::stdlib::native::field_getter(&ty.name, ty.kind, name))
+        {
             return handler(self, receiver, Vec::new(), span).map(Some);
         }
-        let own = self.runtime_type_id_for_value(&receiver)
+        let own = self
+            .runtime_type_id_for_value(&receiver)
             .and_then(|id| self.runtime.type_by_id(id))
-            .and_then(|ty| ty.methods.iter().find(|method| method.name == name && method.kind == runtime::RuntimeMethodKind::Getter));
-        let universal = self.runtime.type_by_name_kind("Any", ast::TypeKind::Interface)
-            .and_then(|ty| ty.methods.iter().find(|method| method.name == name && method.kind == runtime::RuntimeMethodKind::Getter));
-        let Some(binding) = own.or(universal).cloned() else { return Ok(None); };
-        let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target else { return Ok(None); };
+            .and_then(|ty| {
+                ty.methods.iter().find(|method| {
+                    method.name == name && method.kind == runtime::RuntimeMethodKind::Getter
+                })
+            });
+        let universal = self
+            .runtime
+            .type_by_name_kind("Any", ast::TypeKind::Interface)
+            .and_then(|ty| {
+                ty.methods.iter().find(|method| {
+                    method.name == name && method.kind == runtime::RuntimeMethodKind::Getter
+                })
+            });
+        let Some(binding) = own.or(universal).cloned() else {
+            return Ok(None);
+        };
+        let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target else {
+            return Ok(None);
+        };
         handler(self, receiver, Vec::new(), span).map(Some)
     }
 
     fn choose_runtime_method_overload<'m>(
-        &self, methods: &'m [runtime::RuntimeMethod], name: &str, args: &[Value],
+        &self,
+        methods: &'m [runtime::RuntimeMethod],
+        name: &str,
+        args: &[Value],
     ) -> Option<&'m runtime::RuntimeMethod> {
-        let candidates = methods.iter().filter(|method| method.name == name).collect::<Vec<_>>();
-        candidates.iter().copied().rev().filter_map(|method| {
-            let public_count = args.len().checked_sub(method.reified_params)?;
-            let required = method.params.len().saturating_sub(method.default_count + usize::from(method.variadic));
-            if public_count < required || (!method.variadic && public_count > method.params.len()) { return None; }
-            let mut score = 10i32;
-            for (index, arg) in args.iter().take(public_count).enumerate() {
-                let param = method.params.get(index).or_else(|| method.params.last())?;
-                let param = if method.variadic && index >= method.params.len().saturating_sub(1) {
-                    if let ir::Type::Named { args: elements, .. } = param {
-                        if self.value_matches_type(arg, param) && public_count == method.params.len() { param }
-                        else { elements.first().unwrap_or(param) }
-                    } else { param }
-                } else { param };
-                if !self.value_matches_type(arg, param) { return None; }
-                if !matches!(param, ir::Type::Unknown | ir::Type::TypeParam(_)) { score += 2; }
-            }
-            Some((score, method))
-        }).max_by_key(|(score, _)| *score).map(|(_, method)| method)
+        let candidates = methods
+            .iter()
+            .filter(|method| method.name == name)
+            .collect::<Vec<_>>();
+        candidates
+            .iter()
+            .copied()
+            .rev()
+            .filter_map(|method| {
+                let public_count = args.len().checked_sub(method.reified_params)?;
+                let required = method
+                    .params
+                    .len()
+                    .saturating_sub(method.default_count + usize::from(method.variadic));
+                if public_count < required
+                    || (!method.variadic && public_count > method.params.len())
+                {
+                    return None;
+                }
+                let mut score = 10i32;
+                for (index, arg) in args.iter().take(public_count).enumerate() {
+                    let param = method.params.get(index).or_else(|| method.params.last())?;
+                    let param = if method.variadic && index >= method.params.len().saturating_sub(1)
+                    {
+                        if let ir::Type::Named { args: elements, .. } = param {
+                            if self.value_matches_type(arg, param)
+                                && public_count == method.params.len()
+                            {
+                                param
+                            } else {
+                                elements.first().unwrap_or(param)
+                            }
+                        } else {
+                            param
+                        }
+                    } else {
+                        param
+                    };
+                    if !self.value_matches_type(arg, param) {
+                        return None;
+                    }
+                    if !matches!(param, ir::Type::Unknown | ir::Type::TypeParam(_)) {
+                        score += 2;
+                    }
+                }
+                Some((score, method))
+            })
+            .max_by_key(|(score, _)| *score)
+            .map(|(_, method)| method)
             // Let the operation produce its established arity/type diagnostic.
             .or_else(|| candidates.first().copied())
     }
-
 
     pub(crate) fn native_type_annotation(
         &mut self,
@@ -2496,9 +2648,8 @@ impl<'a> Interpreter<'a> {
         let _ = receiver;
         let method = "annotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(self.option_none())
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(self.option_none())
     }
 
     pub(crate) fn native_type_has_annotation(
@@ -2510,9 +2661,8 @@ impl<'a> Interpreter<'a> {
         let _ = receiver;
         let method = "hasAnnotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(Value::Bool(false))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(Value::Bool(false))
     }
 
     pub(crate) fn native_type_name(
@@ -2521,16 +2671,17 @@ impl<'a> Interpreter<'a> {
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "name";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(self
-                    .runtime_type_name(&runtime_type)
-                    .map(Value::String)
-                    .map(|value| self.option_some(value))
-                    .unwrap_or_else(|| self.option_none()))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(self
+            .runtime_type_name(&runtime_type)
+            .map(Value::String)
+            .map(|value| self.option_some(value))
+            .unwrap_or_else(|| self.option_none()))
     }
 
     pub(crate) fn native_type_qualified_name(
@@ -2539,16 +2690,17 @@ impl<'a> Interpreter<'a> {
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "qualifiedName";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(self
-                    .runtime_type_qualified_name(&runtime_type)
-                    .map(Value::String)
-                    .map(|value| self.option_some(value))
-                    .unwrap_or_else(|| self.option_none()))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(self
+            .runtime_type_qualified_name(&runtime_type)
+            .map(Value::String)
+            .map(|value| self.option_some(value))
+            .unwrap_or_else(|| self.option_none()))
     }
 
     pub(crate) fn native_type_kind(
@@ -2557,12 +2709,13 @@ impl<'a> Interpreter<'a> {
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "kind";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(self.runtime_type_kind_value(&runtime_type))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(self.runtime_type_kind_value(&runtime_type))
     }
 
     pub(crate) fn native_type_as_class(
@@ -2571,9 +2724,11 @@ impl<'a> Interpreter<'a> {
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "asClass";
-self.runtime_type_cast_value(runtime_type, "Class", method, args, span)
+        self.runtime_type_cast_value(runtime_type, "Class", method, args, span)
     }
 
     pub(crate) fn native_type_as_shape(
@@ -2582,9 +2737,11 @@ self.runtime_type_cast_value(runtime_type, "Class", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "asShape";
-self.runtime_type_cast_value(runtime_type, "Shape", method, args, span)
+        self.runtime_type_cast_value(runtime_type, "Shape", method, args, span)
     }
 
     pub(crate) fn native_type_as_union(
@@ -2593,9 +2750,11 @@ self.runtime_type_cast_value(runtime_type, "Shape", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "asUnion";
-self.runtime_type_cast_value(runtime_type, "Union", method, args, span)
+        self.runtime_type_cast_value(runtime_type, "Union", method, args, span)
     }
 
     pub(crate) fn native_type_as_interface(
@@ -2604,11 +2763,12 @@ self.runtime_type_cast_value(runtime_type, "Union", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "asInterface";
 
-                self.runtime_type_cast_value(runtime_type, "Interface", method, args, span)
-            
+        self.runtime_type_cast_value(runtime_type, "Interface", method, args, span)
     }
 
     pub(crate) fn native_type_as_object(
@@ -2617,9 +2777,11 @@ self.runtime_type_cast_value(runtime_type, "Union", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "asObject";
-self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
+        self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     }
 
     pub(crate) fn native_type_as_annotation(
@@ -2628,11 +2790,12 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "asAnnotation";
 
-                self.runtime_type_cast_value(runtime_type, "Annotation", method, args, span)
-            
+        self.runtime_type_cast_value(runtime_type, "Annotation", method, args, span)
     }
 
     pub(crate) fn native_type_fields(
@@ -2641,12 +2804,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "fields";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(self.runtime_type_fields_value(&runtime_type))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(self.runtime_type_fields_value(&runtime_type))
     }
 
     pub(crate) fn native_type_methods(
@@ -2655,12 +2819,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "methods";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(self.runtime_type_methods_value(&runtime_type))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(self.runtime_type_methods_value(&runtime_type))
     }
 
     pub(crate) fn native_type_field(
@@ -2669,13 +2834,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "field";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                let name = self.expect_metadata_string_arg(method, &args[0], span)?;
-                Ok(self.runtime_type_field_value(&runtime_type, &name))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        let name = self.expect_metadata_string_arg(method, &args[0], span)?;
+        Ok(self.runtime_type_field_value(&runtime_type, &name))
     }
 
     pub(crate) fn native_type_method(
@@ -2684,13 +2850,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "method";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                let name = self.expect_metadata_string_arg(method, &args[0], span)?;
-                Ok(self.runtime_type_method_value(&runtime_type, &name))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        let name = self.expect_metadata_string_arg(method, &args[0], span)?;
+        Ok(self.runtime_type_method_value(&runtime_type, &name))
     }
 
     pub(crate) fn native_type_alternatives(
@@ -2699,12 +2866,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "alternatives";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(self.runtime_type_enum_cases_value(&runtime_type))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(self.runtime_type_enum_cases_value(&runtime_type))
     }
 
     pub(crate) fn native_type_alternative(
@@ -2713,13 +2881,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeType(runtime_type) = receiver else { unreachable!() };
+        let Value::RuntimeType(runtime_type) = receiver else {
+            unreachable!()
+        };
         let method = "alternative";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                let name = self.expect_metadata_string_arg(method, &args[0], span)?;
-                Ok(self.runtime_type_enum_case_value(&runtime_type, &name))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        let name = self.expect_metadata_string_arg(method, &args[0], span)?;
+        Ok(self.runtime_type_enum_case_value(&runtime_type, &name))
     }
 
     pub(crate) fn native_field_annotation(
@@ -2731,9 +2900,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let _ = receiver;
         let method = "annotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(self.option_none())
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(self.option_none())
     }
 
     pub(crate) fn native_field_has_annotation(
@@ -2745,9 +2913,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let _ = receiver;
         let method = "hasAnnotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(Value::Bool(false))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(Value::Bool(false))
     }
 
     pub(crate) fn native_field_name(
@@ -2756,16 +2923,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeField { owner, case_id, slot } = receiver else { unreachable!() };
+        let Value::RuntimeField {
+            owner,
+            case_id,
+            slot,
+        } = receiver
+        else {
+            unreachable!()
+        };
         let method = "name";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(Value::String(
-                    self.runtime_field_metadata(owner, case_id, slot)
-                        .map(|field| field.name.clone())
-                        .unwrap_or_default(),
-                ))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(Value::String(
+            self.runtime_field_metadata(owner, case_id, slot)
+                .map(|field| field.name.clone())
+                .unwrap_or_default(),
+        ))
     }
 
     pub(crate) fn native_field_field_type(
@@ -2774,16 +2947,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeField { owner, case_id, slot } = receiver else { unreachable!() };
+        let Value::RuntimeField {
+            owner,
+            case_id,
+            slot,
+        } = receiver
+        else {
+            unreachable!()
+        };
         let method = "fieldType";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                let ty = self
-                    .runtime_field_metadata(owner, case_id, slot)
-                    .map(|field| field.ty.clone())
-                    .unwrap_or(ir::Type::Unknown);
-                Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        let ty = self
+            .runtime_field_metadata(owner, case_id, slot)
+            .map(|field| field.ty.clone())
+            .unwrap_or(ir::Type::Unknown);
+        Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
     }
 
     pub(crate) fn native_field_is_private(
@@ -2792,16 +2971,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeField { owner, case_id, slot } = receiver else { unreachable!() };
+        let Value::RuntimeField {
+            owner,
+            case_id,
+            slot,
+        } = receiver
+        else {
+            unreachable!()
+        };
         let method = "isPrivate";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(Value::Bool(
-                    self.runtime_field_metadata(owner, case_id, slot)
-                        .map(|field| field.visibility == ast::Visibility::Private)
-                        .unwrap_or(false),
-                ))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(Value::Bool(
+            self.runtime_field_metadata(owner, case_id, slot)
+                .map(|field| field.visibility == ast::Visibility::Private)
+                .unwrap_or(false),
+        ))
     }
 
     pub(crate) fn native_method_annotation(
@@ -2813,9 +2998,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let _ = receiver;
         let method = "annotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(self.option_none())
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(self.option_none())
     }
 
     pub(crate) fn native_method_has_annotation(
@@ -2827,9 +3011,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let _ = receiver;
         let method = "hasAnnotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(Value::Bool(false))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(Value::Bool(false))
     }
 
     pub(crate) fn native_method_name(
@@ -2838,16 +3021,17 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeMethod { owner, slot } = receiver else { unreachable!() };
+        let Value::RuntimeMethod { owner, slot } = receiver else {
+            unreachable!()
+        };
         let method = "name";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(Value::String(
-                    self.runtime_method_metadata(owner, slot)
-                        .map(|method| method.name.clone())
-                        .unwrap_or_default(),
-                ))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(Value::String(
+            self.runtime_method_metadata(owner, slot)
+                .map(|method| method.name.clone())
+                .unwrap_or_default(),
+        ))
     }
 
     pub(crate) fn native_method_params(
@@ -2856,24 +3040,25 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeMethod { owner, slot } = receiver else { unreachable!() };
+        let Value::RuntimeMethod { owner, slot } = receiver else {
+            unreachable!()
+        };
         let method = "params";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                let count = self
-                    .runtime_method_metadata(owner, slot)
-                    .map(|method| method.params.len())
-                    .unwrap_or(0);
-                Ok(Value::list(
-                    (0..count)
-                        .map(|index| Value::RuntimeParam {
-                            owner,
-                            method_slot: slot,
-                            index,
-                        })
-                        .collect(),
-                ))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        let count = self
+            .runtime_method_metadata(owner, slot)
+            .map(|method| method.params.len())
+            .unwrap_or(0);
+        Ok(Value::list(
+            (0..count)
+                .map(|index| Value::RuntimeParam {
+                    owner,
+                    method_slot: slot,
+                    index,
+                })
+                .collect(),
+        ))
     }
 
     pub(crate) fn native_method_return_type(
@@ -2882,16 +3067,17 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeMethod { owner, slot } = receiver else { unreachable!() };
+        let Value::RuntimeMethod { owner, slot } = receiver else {
+            unreachable!()
+        };
         let method = "returnType";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                let ty = self
-                    .runtime_method_metadata(owner, slot)
-                    .map(|method| method.return_ty.clone())
-                    .unwrap_or(ir::Type::Unknown);
-                Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        let ty = self
+            .runtime_method_metadata(owner, slot)
+            .map(|method| method.return_ty.clone())
+            .unwrap_or(ir::Type::Unknown);
+        Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
     }
 
     pub(crate) fn native_param_name(
@@ -2900,17 +3086,23 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeParam { owner, method_slot, index } = receiver else { unreachable!() };
+        let Value::RuntimeParam {
+            owner,
+            method_slot,
+            index,
+        } = receiver
+        else {
+            unreachable!()
+        };
         let method = "name";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(Value::String(
-                    self.runtime_method_metadata(owner, method_slot)
-                        .and_then(|method| method.param_names.get(index))
-                        .cloned()
-                        .unwrap_or_default(),
-                ))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(Value::String(
+            self.runtime_method_metadata(owner, method_slot)
+                .and_then(|method| method.param_names.get(index))
+                .cloned()
+                .unwrap_or_default(),
+        ))
     }
 
     pub(crate) fn native_param_param_type(
@@ -2919,17 +3111,23 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeParam { owner, method_slot, index } = receiver else { unreachable!() };
+        let Value::RuntimeParam {
+            owner,
+            method_slot,
+            index,
+        } = receiver
+        else {
+            unreachable!()
+        };
         let method = "paramType";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                let ty = self
-                    .runtime_method_metadata(owner, method_slot)
-                    .and_then(|method| method.params.get(index))
-                    .cloned()
-                    .unwrap_or(ir::Type::Unknown);
-                Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        let ty = self
+            .runtime_method_metadata(owner, method_slot)
+            .and_then(|method| method.params.get(index))
+            .cloned()
+            .unwrap_or(ir::Type::Unknown);
+        Ok(Value::RuntimeType(self.runtime_type_value_for_ir_type(&ty)))
     }
 
     pub(crate) fn native_alternative_annotation(
@@ -2941,9 +3139,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let _ = receiver;
         let method = "annotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(self.option_none())
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(self.option_none())
     }
 
     pub(crate) fn native_alternative_has_annotation(
@@ -2955,9 +3152,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let _ = receiver;
         let method = "hasAnnotation";
 
-                self.expect_metadata_arity(method, &args, 1, span)?;
-                Ok(Value::Bool(false))
-            
+        self.expect_metadata_arity(method, &args, 1, span)?;
+        Ok(Value::Bool(false))
     }
 
     pub(crate) fn native_alternative_name(
@@ -2966,16 +3162,17 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeEnumCase { owner, case_id } = receiver else { unreachable!() };
+        let Value::RuntimeEnumCase { owner, case_id } = receiver else {
+            unreachable!()
+        };
         let method = "name";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(Value::String(
-                    self.runtime_enum_case_metadata(owner, case_id)
-                        .map(|case| case.name.clone())
-                        .unwrap_or_default(),
-                ))
-            
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(Value::String(
+            self.runtime_enum_case_metadata(owner, case_id)
+                .map(|case| case.name.clone())
+                .unwrap_or_default(),
+        ))
     }
 
     pub(crate) fn native_alternative_fields(
@@ -2984,25 +3181,26 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: Vec<Value>,
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
-        let Value::RuntimeEnumCase { owner, case_id } = receiver else { unreachable!() };
+        let Value::RuntimeEnumCase { owner, case_id } = receiver else {
+            unreachable!()
+        };
         let method = "fields";
 
-                self.expect_metadata_arity(method, &args, 0, span)?;
-                Ok(Value::list(
-                    self.runtime_enum_case_metadata(owner, case_id)
-                        .map(|case| {
-                            case.fields
-                                .iter()
-                                .map(|field| Value::RuntimeField {
-                                    owner,
-                                    case_id: Some(case_id),
-                                    slot: field.slot,
-                                })
-                                .collect()
+        self.expect_metadata_arity(method, &args, 0, span)?;
+        Ok(Value::list(
+            self.runtime_enum_case_metadata(owner, case_id)
+                .map(|case| {
+                    case.fields
+                        .iter()
+                        .map(|field| Value::RuntimeField {
+                            owner,
+                            case_id: Some(case_id),
+                            slot: field.slot,
                         })
-                        .unwrap_or_default(),
-                ))
-            
+                        .collect()
+                })
+                .unwrap_or_default(),
+        ))
     }
 
     fn runtime_type_cast_value(
@@ -3056,7 +3254,9 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                     crate::ast::TypeKind::Enum => "Union",
                 })
                 .unwrap_or("Primitive"),
-            RuntimeTypeValue::Primitive(_) | RuntimeTypeValue::Union(_) | RuntimeTypeValue::Unknown => "Primitive",
+            RuntimeTypeValue::Primitive(_)
+            | RuntimeTypeValue::Union(_)
+            | RuntimeTypeValue::Unknown => "Primitive",
             RuntimeTypeValue::Tuple(_) => "Tuple",
             RuntimeTypeValue::Function { .. } => "Function",
             RuntimeTypeValue::AnonymousShape(_) => "AnonymousShape",
@@ -3387,21 +3587,44 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     }
 
     fn coerce_collection_method_args(
-        &self, receiver_ty: Option<&ir::Type>, method: &str, mut args: Vec<Value>,
+        &self,
+        receiver_ty: Option<&ir::Type>,
+        method: &str,
+        mut args: Vec<Value>,
     ) -> Vec<Value> {
-        let Some(receiver_ty) = receiver_ty else { return args; };
+        let Some(receiver_ty) = receiver_ty else {
+            return args;
+        };
         if let ir::Type::Named { name, .. } = receiver_ty {
-            if !self.runtime.active_name_is_native(name) { return args; }
+            if !self.runtime.active_name_is_native(name) {
+                return args;
+            }
         }
-        let Some(signature) = crate::stdlib::method_signature(receiver_ty, method, args.len()) else { return args; };
+        let Some(signature) = crate::stdlib::method_signature(receiver_ty, method, args.len())
+        else {
+            return args;
+        };
         let count = args.len();
         for (index, value) in args.iter_mut().enumerate() {
-            let Some(param) = signature.params.get(index).or_else(|| signature.variadic.then(|| signature.params.last()).flatten()) else { continue; };
+            let Some(param) = signature.params.get(index).or_else(|| {
+                signature
+                    .variadic
+                    .then(|| signature.params.last())
+                    .flatten()
+            }) else {
+                continue;
+            };
             let param = if signature.variadic && index >= signature.params.len().saturating_sub(1) {
-                if count == signature.params.len() && self.value_matches_type(value, param) { param }
-                else if let ir::Type::Named { args, .. } = param { args.first().unwrap_or(param) }
-                else { param }
-            } else { param };
+                if count == signature.params.len() && self.value_matches_type(value, param) {
+                    param
+                } else if let ir::Type::Named { args, .. } = param {
+                    args.first().unwrap_or(param)
+                } else {
+                    param
+                }
+            } else {
+                param
+            };
             *value = self.coerce_value_to_type(value.clone(), param);
         }
         args
@@ -3416,7 +3639,9 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         structural: bool,
     ) -> Result<Value, Diagnostic> {
         self.charge_work(1, span)?;
-        for argument in &args { self.check_value_size(argument, span)?; }
+        for argument in &args {
+            self.check_value_size(argument, span)?;
+        }
         match callee {
             ir::Callee::Direct(id) => self.call_function(*id, None, None, args, span),
             ir::Callee::Indirect(value) => {
@@ -3429,9 +3654,15 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                     .cloned();
                 let args = self.coerce_collection_method_args(receiver_ty.as_ref(), method, args);
                 let receiver = self.eval_operand_ref(frame, receiver, span)?;
-                if let Some((owner, kind)) = receiver_ty.as_ref().and_then(|ty| crate::stdlib::native::declared_value_type(ty, &receiver)) {
+                if let Some((owner, kind)) = receiver_ty
+                    .as_ref()
+                    .and_then(|ty| crate::stdlib::native::declared_value_type(ty, &receiver))
+                {
                     if let Some(ty) = self.runtime.type_by_name_kind(owner, kind) {
-                        if let Some(binding) = self.choose_runtime_method_overload(&ty.methods, method, &args).cloned() {
+                        if let Some(binding) = self
+                            .choose_runtime_method_overload(&ty.methods, method, &args)
+                            .cloned()
+                        {
                             if let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target {
                                 return handler(self, receiver, args, span);
                             }
@@ -3441,13 +3672,20 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 self.invoke_method(receiver, method, args, span)
             }
             ir::Callee::Intrinsic(intrinsic) => self.invoke_intrinsic(intrinsic, args, span),
-            ir::Callee::Named { path, construction_types } => {
+            ir::Callee::Named {
+                path,
+                construction_types,
+            } => {
                 if let [name] = path.as_slice()
                     && !construction_types.is_empty()
                 {
-                    let types = self.evaluate_construction_types(frame, construction_types, span)?;
-                    return self.construct_named_type_with_args(name, args, span, structural, types)?
-                        .ok_or_else(|| self.runtime_error(span, format!("cannot construct type '{name}'")));
+                    let types =
+                        self.evaluate_construction_types(frame, construction_types, span)?;
+                    return self
+                        .construct_named_type_with_args(name, args, span, structural, types)?
+                        .ok_or_else(|| {
+                            self.runtime_error(span, format!("cannot construct type '{name}'"))
+                        });
                 }
                 self.invoke_named_path(frame, path, args, span, structural)
             }
@@ -3481,9 +3719,16 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     }
 
     fn invoke_named_path(
-        &mut self, frame: Option<&Frame>, path: &[String], args: Vec<Value>, span: Option<Span>, structural: bool,
+        &mut self,
+        frame: Option<&Frame>,
+        path: &[String],
+        args: Vec<Value>,
+        span: Option<Span>,
+        structural: bool,
     ) -> Result<Value, Diagnostic> {
-        let Some(first) = path.first() else { return Err(self.runtime_error(span, "empty callee path")); };
+        let Some(first) = path.first() else {
+            return Err(self.runtime_error(span, "empty callee path"));
+        };
         if path.len() == 1 {
             if let Some(function) = self.lookup_function(first) {
                 return self.call_function(function, None, None, args, span);
@@ -3491,9 +3736,15 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
             return self.invoke_root_named(first, args, span, structural);
         }
         if let Some(owner) = crate::stdlib::native::static_namespace(&path[..path.len() - 1]) {
-            let ty = self.runtime.type_by_name_kind(owner, ast::TypeKind::Object)
+            let ty = self
+                .runtime
+                .type_by_name_kind(owner, ast::TypeKind::Object)
                 .filter(|ty| ty.native && self.runtime.active_name_is_native(owner));
-            let binding = ty.and_then(|ty| self.choose_runtime_method_overload(&ty.methods, &path[path.len() - 1], &args)).cloned();
+            let binding = ty
+                .and_then(|ty| {
+                    self.choose_runtime_method_overload(&ty.methods, &path[path.len() - 1], &args)
+                })
+                .cloned();
             if let Some(binding) = binding {
                 if let runtime::RuntimeMethodTarget::Builtin(handler) = binding.target {
                     let receiver = self.lookup_singleton(owner, span)?.unwrap_or(Value::Unit);
@@ -3501,13 +3752,18 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 }
             }
         }
-        if path.len() == 2 && let Some(value) = self.construct_named_path(path, args.clone(), span, true)? {
+        if path.len() == 2
+            && let Some(value) = self.construct_named_path(path, args.clone(), span, true)?
+        {
             return Ok(value);
         }
         if let Some(receiver) = self.resolve_runtime_path(frame, &path[..path.len() - 1], span)? {
             return self.invoke_method(receiver, &path[path.len() - 1], args, span);
         }
-        Err(self.runtime_error(span, format!("unsupported named callee path '{}'", path.join("."))))
+        Err(self.runtime_error(
+            span,
+            format!("unsupported named callee path '{}'", path.join(".")),
+        ))
     }
 
     fn resolve_runtime_path(
@@ -3547,11 +3803,25 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         Ok(Some(value))
     }
 
-    fn resolve_named_root(&mut self, frame: Option<&Frame>, name: &str, span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
-        if let Some(value) = self.lookup_runtime_value(frame, name) { return Ok(Some(value)); }
-        if let Some(value) = self.lookup_singleton(name, span)? { return Ok(Some(value)); }
+    fn resolve_named_root(
+        &mut self,
+        frame: Option<&Frame>,
+        name: &str,
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
+        if let Some(value) = self.lookup_runtime_value(frame, name) {
+            return Ok(Some(value));
+        }
+        if let Some(value) = self.lookup_singleton(name, span)? {
+            return Ok(Some(value));
+        }
         if let Some(owner) = crate::stdlib::native::bare_variant_owner(name) {
-            return Ok(Some(self.builtin_enum_variant(owner, name, &[], Vec::new())));
+            return Ok(Some(self.builtin_enum_variant(
+                owner,
+                name,
+                &[],
+                Vec::new(),
+            )));
         }
         match self.construct_enum_case(None, name, Vec::new(), span, false) {
             Ok(value) => Ok(Some(value)),
@@ -3575,280 +3845,544 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     }
 
     fn invoke_root_named(
-        &mut self, name: &str, args: Vec<Value>, span: Option<Span>, structural: bool,
+        &mut self,
+        name: &str,
+        args: Vec<Value>,
+        span: Option<Span>,
+        structural: bool,
     ) -> Result<Value, Diagnostic> {
-        if !structural && !self.runtime.source_type_named(name) && crate::stdlib::native::constructor_owner(name)
-            .is_some_and(|(owner, kind)| self.runtime.active_type_is_native(owner, kind))
-            && let Some(constructor) = crate::stdlib::native::constructor(name) {
+        if !structural
+            && !self.runtime.source_type_named(name)
+            && crate::stdlib::native::constructor_owner(name)
+                .is_some_and(|(owner, kind)| self.runtime.active_type_is_native(owner, kind))
+            && let Some(constructor) = crate::stdlib::native::constructor(name)
+        {
             return constructor(self, Value::Unit, args, span);
         }
-        if !self.runtime.source_type_named(name) && crate::stdlib::native::constructor_owner(name).is_none()
-            && let Some(function) = crate::stdlib::native::root_function(name) {
+        if !self.runtime.source_type_named(name)
+            && crate::stdlib::native::constructor_owner(name).is_none()
+            && let Some(function) = crate::stdlib::native::root_function(name)
+        {
             return function(self, Value::Unit, args, span);
         }
-        let source_value_type = self.runtime.type_id_by_name_any_kind(name)
+        let source_value_type = self
+            .runtime
+            .type_id_by_name_any_kind(name)
             .and_then(|id| self.runtime.type_by_id(id))
             .is_some_and(|ty| !ty.native && ty.kind != ast::TypeKind::Object);
-        if args.is_empty() && !source_value_type && let Some(value) = self.lookup_singleton(name, span)? { return Ok(value); }
-        if let Some(value) = self.construct_named_type(name, args.clone(), span, structural)? { return Ok(value); }
-        if let Some(value) = self.lookup_runtime_value(None, name) { return self.invoke_value(value, args, span); }
+        if args.is_empty()
+            && !source_value_type
+            && let Some(value) = self.lookup_singleton(name, span)?
+        {
+            return Ok(value);
+        }
+        if let Some(value) = self.construct_named_type(name, args.clone(), span, structural)? {
+            return Ok(value);
+        }
+        if let Some(value) = self.lookup_runtime_value(None, name) {
+            return self.invoke_value(value, args, span);
+        }
         Err(self.runtime_error(span, format!("unknown callable '{}'", name)))
     }
 
-    fn construct_named_path(&mut self, path: &[String], args: Vec<Value>, span: Option<Span>, from_call: bool) -> Result<Option<Value>, Diagnostic> {
-        let [owner, member] = path else { return Ok(None); };
-        if !from_call && args.is_empty() && let Some(namespace) = crate::stdlib::native::static_namespace(&path[..1])
-            && self.runtime.active_name_is_native(namespace) {
+    fn construct_named_path(
+        &mut self,
+        path: &[String],
+        args: Vec<Value>,
+        span: Option<Span>,
+        from_call: bool,
+    ) -> Result<Option<Value>, Diagnostic> {
+        let [owner, member] = path else {
+            return Ok(None);
+        };
+        if !from_call
+            && args.is_empty()
+            && let Some(namespace) = crate::stdlib::native::static_namespace(&path[..1])
+            && self.runtime.active_name_is_native(namespace)
+        {
             if let Some(receiver) = self.lookup_singleton(namespace, span)? {
-                if let Some(value) = self.try_invoke_native_getter(receiver, member, span)? { return Ok(Some(value)); }
+                if let Some(value) = self.try_invoke_native_getter(receiver, member, span)? {
+                    return Ok(Some(value));
+                }
             }
         }
-        if self.lookup_type_by_kind(owner, ast::TypeKind::Enum).is_some_and(|ty| ty.enum_cases.iter().any(|case| case.name == *member)) {
-            return self.construct_enum_case(Some(owner), member, args, span, from_call).map(Some);
+        if self
+            .lookup_type_by_kind(owner, ast::TypeKind::Enum)
+            .is_some_and(|ty| ty.enum_cases.iter().any(|case| case.name == *member))
+        {
+            return self
+                .construct_enum_case(Some(owner), member, args, span, from_call)
+                .map(Some);
         }
         Ok(None)
     }
 
-    pub(crate) fn native_vector_fill(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_vector_fill(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Vector.fill", &args, 2, span)?;
         let len = args[0].as_int(self, span, "Vector.fill length")?;
-        if len < 0 { return Err(self.runtime_error(span, "Vector.fill length must be non-negative")); }
+        if len < 0 {
+            return Err(self.runtime_error(span, "Vector.fill length must be non-negative"));
+        }
         self.check_collection_size(usize::try_from(len).unwrap_or(usize::MAX), span)?;
         self.charge_work(len as u64, span)?;
         Ok(Value::list(vec![args[1].clone(); len as usize]))
     }
 
-    pub(crate) fn native_vector_generate(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_vector_generate(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Vector.generate", &args, 2, span)?;
         let len = args[0].as_int(self, span, "Vector.generate length")?;
-        if len < 0 { return Err(self.runtime_error(span, "Vector.generate length must be non-negative")); }
+        if len < 0 {
+            return Err(self.runtime_error(span, "Vector.generate length must be non-negative"));
+        }
         self.check_collection_size(usize::try_from(len).unwrap_or(usize::MAX), span)?;
         self.charge_work(len as u64, span)?;
         let mut values = Vec::with_capacity(len as usize);
-        for index in 0..len as usize { values.push(self.invoke_value(args[1].clone(), vec![Value::Int(index as i64)], span)?); }
+        for index in 0..len as usize {
+            values.push(self.invoke_value(
+                args[1].clone(),
+                vec![Value::Int(index as i64)],
+                span,
+            )?);
+        }
         Ok(Value::list(values))
     }
 
-    pub(crate) fn native_array_fill(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_array_fill(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Array.fill", &args, 2, span)?;
         let len = args[0].as_int(self, span, "Array.fill length")?;
-        if len < 0 { return Err(self.runtime_error(span, "Array.fill length must be non-negative")); }
+        if len < 0 {
+            return Err(self.runtime_error(span, "Array.fill length must be non-negative"));
+        }
         self.check_collection_size(usize::try_from(len).unwrap_or(usize::MAX), span)?;
         self.charge_work(len as u64, span)?;
         Ok(Value::list(vec![args[1].clone(); len as usize]))
     }
 
-    pub(crate) fn native_array_generate(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_array_generate(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Array.generate", &args, 2, span)?;
         let len = args[0].as_int(self, span, "Array.generate length")?;
-        if len < 0 { return Err(self.runtime_error(span, "Array.generate length must be non-negative")); }
+        if len < 0 {
+            return Err(self.runtime_error(span, "Array.generate length must be non-negative"));
+        }
         self.check_collection_size(usize::try_from(len).unwrap_or(usize::MAX), span)?;
         self.charge_work(len as u64, span)?;
         let mut values = Vec::with_capacity(len as usize);
-        for index in 0..len as usize { values.push(self.invoke_value(args[1].clone(), vec![Value::Int(index as i64)], span)?); }
+        for index in 0..len as usize {
+            values.push(self.invoke_value(
+                args[1].clone(),
+                vec![Value::Int(index as i64)],
+                span,
+            )?);
+        }
         Ok(Value::list(values))
     }
 
-    pub(crate) fn native_vector_from(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_vector_from(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Vector.from", &args, 1, span)?;
         Ok(Value::list(iterable_values(args[0].clone(), span, self)?))
     }
 
-    pub(crate) fn native_set_from(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_set_from(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Set.from", &args, 1, span)?;
         let values = iterable_values(args[0].clone(), span, self)?;
         Ok(Value::set(self.unique_values(values, span)?))
     }
 
-    pub(crate) fn native_int_parse(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_int_parse(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Int.parse", &args, 1, span)?;
-        let Value::String(text) = &args[0] else { return Err(self.runtime_error(span, "Int.parse expects Str")); };
-        Ok(text.parse::<i64>().ok().map(|value| self.option_some(Value::Int(value))).unwrap_or_else(|| self.option_none()))
+        let Value::String(text) = &args[0] else {
+            return Err(self.runtime_error(span, "Int.parse expects Str"));
+        };
+        Ok(text
+            .parse::<i64>()
+            .ok()
+            .map(|value| self.option_some(Value::Int(value)))
+            .unwrap_or_else(|| self.option_none()))
     }
 
-    pub(crate) fn native_float_parse(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_float_parse(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Float.parse", &args, 1, span)?;
-        let Value::String(text) = &args[0] else { return Err(self.runtime_error(span, "Float.parse expects Str")); };
-        Ok(text.parse::<f64>().ok().map(|value| self.option_some(Value::Float(value))).unwrap_or_else(|| self.option_none()))
+        let Value::String(text) = &args[0] else {
+            return Err(self.runtime_error(span, "Float.parse expects Str"));
+        };
+        Ok(text
+            .parse::<f64>()
+            .ok()
+            .map(|value| self.option_some(Value::Float(value)))
+            .unwrap_or_else(|| self.option_none()))
     }
 
-    pub(crate) fn native_decimal_parse(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_decimal_parse(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Decimal.parse", &args, 1, span)?;
-        let Value::String(text) = &args[0] else { return Err(self.runtime_error(span, "Decimal.parse expects Str")); };
-        Ok(Decimal::parse(text).map(|value| self.option_some(Value::Decimal(value))).unwrap_or_else(|| self.option_none()))
+        let Value::String(text) = &args[0] else {
+            return Err(self.runtime_error(span, "Decimal.parse expects Str"));
+        };
+        Ok(Decimal::parse(text)
+            .map(|value| self.option_some(Value::Decimal(value)))
+            .unwrap_or_else(|| self.option_none()))
     }
 
-    pub(crate) fn native_option_when(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_option_when(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Option.when", &args, 2, span)?;
-        Ok(if args[0].as_bool(self, span, "Option.when condition")? { self.option_some(args[1].clone()) } else { self.option_none() })
+        Ok(if args[0].as_bool(self, span, "Option.when condition")? {
+            self.option_some(args[1].clone())
+        } else {
+            self.option_none()
+        })
     }
 
-    pub(crate) fn native_runtime_type(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_runtime_type(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "runtimeType", &args, 0, span)?;
-        Ok(Value::RuntimeType(self.runtime_type_value_for_value(&receiver)))
+        Ok(Value::RuntimeType(
+            self.runtime_type_value_for_value(&receiver),
+        ))
     }
 
-    pub(crate) fn native_reference_id(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_reference_id(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "referenceId", &args, 0, span)?;
-        if reference_identity_address(&receiver).is_none() { return Err(self.runtime_error(span, format!("referenceId is not available on {}", receiver.render()))); }
-        Ok(Value::ReferenceId(ReferenceIdValue { target: Box::new(receiver) }))
+        if reference_identity_address(&receiver).is_none() {
+            return Err(self.runtime_error(
+                span,
+                format!("referenceId is not available on {}", receiver.render()),
+            ));
+        }
+        Ok(Value::ReferenceId(ReferenceIdValue {
+            target: Box::new(receiver),
+        }))
     }
 
-    pub(crate) fn native_ctor_range(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_range(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
-        if !matches!(args.len(), 2 | 3) { return Err(self.runtime_error(span, format!("Range expects 2 or 3 arguments, got {}", args.len()))); }
+        if !matches!(args.len(), 2 | 3) {
+            return Err(self.runtime_error(
+                span,
+                format!("Range expects 2 or 3 arguments, got {}", args.len()),
+            ));
+        }
         let start = args[0].as_int(self, span, "Range start")?;
         let end = args[1].as_int(self, span, "Range end")?;
-        let step = if args.len() == 3 { args[2].as_int(self, span, "Range step")? } else { 1 };
-        if step == 0 { return Err(self.runtime_error(span, "Range step cannot be zero")); }
-        self.construct_named_type("IntRange", vec![Value::Int(start), Value::Int(end), Value::Int(step)], span, false)?
+        let step = if args.len() == 3 {
+            args[2].as_int(self, span, "Range step")?
+        } else {
+            1
+        };
+        if step == 0 {
+            return Err(self.runtime_error(span, "Range step cannot be zero"));
+        }
+        self.construct_named_type(
+            "IntRange",
+            vec![Value::Int(start), Value::Int(end), Value::Int(step)],
+            span,
+            false,
+        )?
+        .ok_or_else(|| self.runtime_error(span, "IntRange metadata is unavailable"))
+    }
+
+    pub(crate) fn native_ctor_int_range(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let _ = &receiver;
+        expect_runtime_arity(self, "IntRange", &args, 3, span)?;
+        if args[2].as_int(self, span, "IntRange step")? == 0 {
+            return Err(self.runtime_error(span, "Range step cannot be zero"));
+        }
+        self.construct_named_type("IntRange", args, span, false)?
             .ok_or_else(|| self.runtime_error(span, "IntRange metadata is unavailable"))
     }
 
-    pub(crate) fn native_ctor_int_range(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let _ = &receiver;
-        expect_runtime_arity(self, "IntRange", &args, 3, span)?;
-        if args[2].as_int(self, span, "IntRange step")? == 0 { return Err(self.runtime_error(span, "Range step cannot be zero")); }
-        self.construct_named_type("IntRange", args, span, false)?.ok_or_else(|| self.runtime_error(span, "IntRange metadata is unavailable"))
-    }
-
-    pub(crate) fn native_ctor_list(&mut self, receiver: Value, args: Vec<Value>, _span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_list(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        _span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         Ok(Value::list(args))
     }
 
-    pub(crate) fn native_ctor_set(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_set(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         Ok(Value::set(self.unique_values(args, span)?))
     }
 
-    pub(crate) fn native_ctor_map(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_map(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         Ok(Value::map(map_entries_from_tuple_values(args, span, self)?))
     }
 
-    pub(crate) fn native_ctor_some(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_some(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Some", &args, 1, span)?;
         Ok(self.option_some(args[0].clone()))
     }
 
-    pub(crate) fn native_ctor_ok(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_ok(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Ok", &args, 1, span)?;
         Ok(self.result_ok(args[0].clone()))
     }
 
-    pub(crate) fn native_ctor_err(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_err(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Err", &args, 1, span)?;
         Ok(self.result_err(args[0].clone()))
     }
 
-    pub(crate) fn native_ctor_left(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_left(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Left", &args, 1, span)?;
         Ok(self.either_left(args[0].clone()))
     }
 
-    pub(crate) fn native_ctor_right(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_right(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "Right", &args, 1, span)?;
         Ok(self.either_right(args[0].clone()))
     }
 
-    pub(crate) fn native_ctor_none(&mut self, receiver: Value, _args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_ctor_none(
+        &mut self,
+        receiver: Value,
+        _args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
-        Err(self.runtime_error(span, "union variant 'None' does not accept call syntax; use 'None'"))
+        Err(self.runtime_error(
+            span,
+            "union variant 'None' does not accept call syntax; use 'None'",
+        ))
     }
 
-    pub(crate) fn native_predef_identity(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_predef_identity(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_intrinsic(&ir::Intrinsic::Identity, args, span)
     }
 
-    pub(crate) fn native_predef_ensure(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_predef_ensure(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_intrinsic(&ir::Intrinsic::Ensure, args, span)
     }
 
-    pub(crate) fn native_predef_assert(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_predef_assert(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_intrinsic(&ir::Intrinsic::Assert, args, span)
     }
 
-    pub(crate) fn native_predef_panic(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_predef_panic(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_intrinsic(&ir::Intrinsic::Panic, args, span)
     }
 
-    pub(crate) fn native_iterator_has_next(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_iterator_has_next(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
-        let Value::Iterator(iterator) = &receiver else { unreachable!() };
+        let Value::Iterator(iterator) = &receiver else {
+            unreachable!()
+        };
 
-                if !args.is_empty() {
-                    return Err(self.runtime_error(span, "Iterator.hasNext expects 0 arguments"));
-                }
-                self.iter_has_next(Value::Iterator(iterator.clone()), span)
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(span, "Iterator.hasNext expects 0 arguments"));
+        }
+        self.iter_has_next(Value::Iterator(iterator.clone()), span)
     }
 
-    pub(crate) fn native_iterator_next(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_iterator_next(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
 
-                if !args.is_empty() {
-                    return Err(self.runtime_error(span, "Iterator.next expects 0 arguments"));
-                }
-                self.iter_next(receiver, span)
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(span, "Iterator.next expects 0 arguments"));
+        }
+        self.iter_next(receiver, span)
     }
 
-    pub(crate) fn native_iterator_zip(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_iterator_zip(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
-        let Value::Iterator(iterator) = &receiver else { unreachable!() };
+        let Value::Iterator(iterator) = &receiver else {
+            unreachable!()
+        };
 
-                let [other] = args.as_slice() else {
-                    return Err(self.runtime_error(span, "Iterator.zip expects 1 argument"));
-                };
-                let lhs = iterator_values(iterator, span, self)?;
-                let rhs = iterable_values(other.clone(), span, self)?;
-                let out = lhs
-                    .into_iter()
-                    .zip(rhs)
-                    .map(|(left, right)| Value::Tuple(vec![left, right]))
-                    .collect();
-                Ok(Value::List(Rc::new(RefCell::new(out))))
-            
+        let [other] = args.as_slice() else {
+            return Err(self.runtime_error(span, "Iterator.zip expects 1 argument"));
+        };
+        let lhs = iterator_values(iterator, span, self)?;
+        let rhs = iterable_values(other.clone(), span, self)?;
+        let out = lhs
+            .into_iter()
+            .zip(rhs)
+            .map(|(left, right)| Value::Tuple(vec![left, right]))
+            .collect();
+        Ok(Value::List(Rc::new(RefCell::new(out))))
     }
 
-    pub(crate) fn native_iterator_zip_with_index(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_iterator_zip_with_index(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
-        let Value::Iterator(iterator) = &receiver else { unreachable!() };
+        let Value::Iterator(iterator) = &receiver else {
+            unreachable!()
+        };
 
-                if !args.is_empty() {
-                    return Err(
-                        self.runtime_error(span, "Iterator.zipWithIndex expects 0 arguments")
-                    );
-                }
-                let out = iterator_values(iterator, span, self)?
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, value)| Value::Tuple(vec![value, Value::Int(index as i64)]))
-                    .collect();
-                Ok(Value::List(Rc::new(RefCell::new(out))))
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(span, "Iterator.zipWithIndex expects 0 arguments"));
+        }
+        let out = iterator_values(iterator, span, self)?
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| Value::Tuple(vec![value, Value::Int(index as i64)]))
+            .collect();
+        Ok(Value::List(Rc::new(RefCell::new(out))))
     }
 
     fn construct_named_type(
@@ -3867,13 +4401,16 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         operands: &[ir::Operand],
         span: Option<Span>,
     ) -> Result<Vec<ir::Type>, Diagnostic> {
-        operands.iter().map(|operand| {
-            let value = self.eval_operand_ref(frame, operand, span)?;
-            let Value::RuntimeType(ty) = value else {
-                return Err(self.runtime_error(span, "invalid constructor type metadata"));
-            };
-            Ok(self.ir_type_for_metadata(ty))
-        }).collect()
+        operands
+            .iter()
+            .map(|operand| {
+                let value = self.eval_operand_ref(frame, operand, span)?;
+                let Value::RuntimeType(ty) = value else {
+                    return Err(self.runtime_error(span, "invalid constructor type metadata"));
+                };
+                Ok(self.ir_type_for_metadata(ty))
+            })
+            .collect()
     }
 
     fn construct_named_type_with_args(
@@ -3884,9 +4421,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         structural: bool,
         type_args: Vec<ir::Type>,
     ) -> Result<Option<Value>, Diagnostic> {
-        let Some(ty) = self.runtime.type_id_by_name_any_kind(type_name)
+        let Some(ty) = self
+            .runtime
+            .type_id_by_name_any_kind(type_name)
             .and_then(|id| self.runtime.type_by_id(id))
-            .filter(|ty| ty.kind != crate::ast::TypeKind::Enum && ty.kind != crate::ast::TypeKind::Object)
+            .filter(|ty| {
+                ty.kind != crate::ast::TypeKind::Enum && ty.kind != crate::ast::TypeKind::Object
+            })
             .cloned()
         else {
             return Ok(None);
@@ -4409,7 +4950,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                     return Err(self.runtime_error(span, "OS.env expects no arguments"));
                 }
                 if let Some(environment) = &self.options.environment {
-                    return Ok(Value::map(environment.iter().map(|(key, value)| (Value::String(key.clone()), Value::String(value.clone()))).collect()));
+                    return Ok(Value::map(
+                        environment
+                            .iter()
+                            .map(|(key, value)| {
+                                (Value::String(key.clone()), Value::String(value.clone()))
+                            })
+                            .collect(),
+                    ));
                 }
                 let entries = std::env::vars_os()
                     .filter_map(|(key, value)| {
@@ -4606,44 +5154,84 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         }
     }
 
-    pub(crate) fn native_os_print(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_print(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_print(false, args, span)
     }
 
-    pub(crate) fn native_os_println(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_println(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_print(true, args, span)
     }
 
-    pub(crate) fn native_os_printf(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_printf(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_printf(args, span)
     }
 
-    pub(crate) fn native_os_args(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_args(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_intrinsic(&ir::Intrinsic::ProgramArgs, args, span)
     }
 
-    pub(crate) fn native_os_env(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_env(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         self.invoke_intrinsic(&ir::Intrinsic::ProgramEnv, args, span)
     }
 
-    pub(crate) fn native_os_stdout(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_stdout(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "OS.stdout", &args, 0, span)?;
         Ok(receiver)
     }
 
-    pub(crate) fn native_os_stderr(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_os_stderr(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
         expect_runtime_arity(self, "OS.stderr", &args, 0, span)?;
         Ok(receiver)
     }
 
-    pub(crate) fn native_file_read_bytes(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_file_read_bytes(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         self.require_files(span)?;
         let _ = receiver;
         let method = "readBytes";
@@ -4660,12 +5248,17 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let path = path.clone();
 
         match fs::read(&path) {
-                Ok(bytes) => Ok(self.result_ok(bytes_value(bytes))),
-                Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
-            }
+            Ok(bytes) => Ok(self.result_ok(bytes_value(bytes))),
+            Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
+        }
     }
 
-    pub(crate) fn native_file_read_text(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_file_read_text(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         self.require_files(span)?;
         let _ = receiver;
         let method = "readText";
@@ -4682,17 +5275,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let path = path.clone();
 
         match fs::read(&path) {
-                Ok(bytes) => match String::from_utf8(bytes) {
-                    Ok(text) => Ok(self.result_ok(Value::String(text))),
-                    Err(error) => Ok(self.result_err(
-                        self.file_invalid_encoding(&path, error.utf8_error().valid_up_to() as i64),
-                    )),
-                },
-                Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
-            }
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => Ok(self.result_ok(Value::String(text))),
+                Err(error) => Ok(self.result_err(
+                    self.file_invalid_encoding(&path, error.utf8_error().valid_up_to() as i64),
+                )),
+            },
+            Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
+        }
     }
 
-    pub(crate) fn native_file_open(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_file_open(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         self.require_files(span)?;
         let _ = receiver;
         let method = "open";
@@ -4709,17 +5307,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let path = path.clone();
 
         match fs::File::open(&path) {
-                Ok(file) => Ok(self.result_ok(Value::FileStream(Rc::new(RefCell::new(
-                    FileStreamValue {
-                        path,
-                        file: Some(file),
-                    },
-                ))))),
-                Err(error) => Ok(self.result_err(self.file_io_error("open", &path, error))),
-            }
+            Ok(file) => Ok(self.result_ok(Value::FileStream(Rc::new(RefCell::new(
+                FileStreamValue {
+                    path,
+                    file: Some(file),
+                },
+            ))))),
+            Err(error) => Ok(self.result_err(self.file_io_error("open", &path, error))),
+        }
     }
 
-    pub(crate) fn native_file_open_text(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_file_open_text(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         self.require_files(span)?;
         let _ = receiver;
         let method = "openText";
@@ -4736,289 +5339,355 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let path = path.clone();
 
         match fs::File::open(&path) {
-                Ok(file) => Ok(self.result_ok(Value::TextFileReader(Rc::new(RefCell::new(
-                    TextFileReaderValue {
-                        path,
-                        reader: Some(BufReader::new(file)),
-                        position: 0,
-                    },
-                ))))),
-                Err(error) => Ok(self.result_err(self.file_io_error("open", &path, error))),
+            Ok(file) => Ok(self.result_ok(Value::TextFileReader(Rc::new(RefCell::new(
+                TextFileReaderValue {
+                    path,
+                    reader: Some(BufReader::new(file)),
+                    position: 0,
+                },
+            ))))),
+            Err(error) => Ok(self.result_err(self.file_io_error("open", &path, error))),
+        }
+    }
+
+    pub(crate) fn native_stream_path(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
+
+        let path = stream.borrow().path.clone();
+
+        expect_runtime_arity(self, "FileStream.path", &args, 0, span)?;
+        Ok(Value::String(path))
+    }
+
+    pub(crate) fn native_stream_closed(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
+
+        expect_runtime_arity(self, "FileStream.closed", &args, 0, span)?;
+        Ok(Value::Bool(stream.borrow().file.is_none()))
+    }
+
+    pub(crate) fn native_stream_position(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
+
+        let path = stream.borrow().path.clone();
+
+        expect_runtime_arity(self, "FileStream.position", &args, 0, span)?;
+        let mut stream = stream.borrow_mut();
+        let Some(file) = stream.file.as_mut() else {
+            return Err(self.runtime_error(
+                span,
+                format!("cannot read the position of closed file '{path}'"),
+            ));
+        };
+        match file.stream_position() {
+            Ok(position) => i64::try_from(position).map(Value::Int).map_err(|_| {
+                self.runtime_error(
+                    span,
+                    format!("position of file '{path}' exceeds the Int range"),
+                )
+            }),
+            Err(error) => Err(self.runtime_error(
+                span,
+                format!("cannot read the position of file '{path}': {error}"),
+            )),
+        }
+    }
+
+    pub(crate) fn native_stream_read(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
+
+        let path = stream.borrow().path.clone();
+
+        expect_runtime_arity(self, "FileStream.read", &args, 1, span)?;
+        let max_bytes = args[0].as_int(self, span, "FileStream.read maxBytes")?;
+        if max_bytes < 0 {
+            return Ok(self.result_err(self.file_io_failure(
+                "read",
+                &path,
+                "maxBytes must be non-negative",
+            )));
+        }
+        let Ok(max_bytes) = usize::try_from(max_bytes) else {
+            return Ok(self.result_err(self.file_io_failure(
+                "read",
+                &path,
+                "maxBytes is too large",
+            )));
+        };
+        let mut stream = stream.borrow_mut();
+        let Some(file) = stream.file.as_mut() else {
+            return Ok(self.result_err(self.file_closed(&path)));
+        };
+        let mut bytes = Vec::new();
+        if bytes.try_reserve_exact(max_bytes).is_err() {
+            return Ok(self.result_err(self.file_io_failure(
+                "read",
+                &path,
+                "maxBytes is too large",
+            )));
+        }
+        bytes.resize(max_bytes, 0);
+        match file.read(&mut bytes) {
+            Ok(read) => {
+                bytes.truncate(read);
+                Ok(self.result_ok(bytes_value(bytes)))
             }
+            Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
+        }
     }
 
-    pub(crate) fn native_stream_path(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
+    pub(crate) fn native_stream_read_to_end(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
 
         let path = stream.borrow().path.clone();
-        
-                expect_runtime_arity(self, "FileStream.path", &args, 0, span)?;
-                Ok(Value::String(path))
-            
+
+        expect_runtime_arity(self, "FileStream.readToEnd", &args, 0, span)?;
+        let mut stream = stream.borrow_mut();
+        let Some(file) = stream.file.as_mut() else {
+            return Ok(self.result_err(self.file_closed(&path)));
+        };
+        let mut bytes = Vec::new();
+        match file.read_to_end(&mut bytes) {
+            Ok(_) => Ok(self.result_ok(bytes_value(bytes))),
+            Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
+        }
     }
 
-    pub(crate) fn native_stream_closed(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
-
-        
-                expect_runtime_arity(self, "FileStream.closed", &args, 0, span)?;
-                Ok(Value::Bool(stream.borrow().file.is_none()))
-            
-    }
-
-    pub(crate) fn native_stream_position(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
+    pub(crate) fn native_stream_seek(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
 
         let path = stream.borrow().path.clone();
-        
-                expect_runtime_arity(self, "FileStream.position", &args, 0, span)?;
-                let mut stream = stream.borrow_mut();
-                let Some(file) = stream.file.as_mut() else {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("cannot read the position of closed file '{path}'"),
-                    ));
-                };
-                match file.stream_position() {
-                    Ok(position) => i64::try_from(position).map(Value::Int).map_err(|_| {
-                        self.runtime_error(
-                            span,
-                            format!("position of file '{path}' exceeds the Int range"),
-                        )
-                    }),
-                    Err(error) => Err(self.runtime_error(
-                        span,
-                        format!("cannot read the position of file '{path}': {error}"),
+
+        if !matches!(args.len(), 1 | 2) {
+            return Err(self.runtime_error(
+                span,
+                format!(
+                    "FileStream.seek expects 1 or 2 arguments, got {}",
+                    args.len()
+                ),
+            ));
+        }
+        let offset = args[0].as_int(self, span, "FileStream.seek offset")?;
+        let origin = if args.len() == 1 {
+            "Start"
+        } else {
+            seek_from_case(&args[1]).ok_or_else(|| {
+                self.runtime_error(span, "FileStream.seek expects a SeekFrom value")
+            })?
+        };
+        let seek = match origin {
+            "Start" if offset >= 0 => IoSeekFrom::Start(offset as u64),
+            "Start" => {
+                return Ok(self.result_err(self.file_io_failure(
+                    "seek",
+                    &path,
+                    "a start-relative offset cannot be negative",
+                )));
+            }
+            "Current" => IoSeekFrom::Current(offset),
+            "End" => IoSeekFrom::End(offset),
+            _ => unreachable!("validated SeekFrom case"),
+        };
+        let mut stream = stream.borrow_mut();
+        let Some(file) = stream.file.as_mut() else {
+            return Ok(self.result_err(self.file_closed(&path)));
+        };
+        match file.seek(seek) {
+            Ok(position) => match i64::try_from(position) {
+                Ok(position) => Ok(self.result_ok(Value::Int(position))),
+                Err(_) => Ok(self.result_err(self.file_io_failure(
+                    "seek",
+                    &path,
+                    "resulting position exceeds the Int range",
+                ))),
+            },
+            Err(error) => Ok(self.result_err(self.file_io_error("seek", &path, error))),
+        }
+    }
+
+    pub(crate) fn native_stream_close(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::FileStream(stream) = receiver else {
+            unreachable!()
+        };
+
+        expect_runtime_arity(self, "FileStream.close", &args, 0, span)?;
+        stream.borrow_mut().file.take();
+        Ok(self.result_ok(Value::Unit))
+    }
+
+    pub(crate) fn native_reader_path(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::TextFileReader(reader) = receiver else {
+            unreachable!()
+        };
+
+        let path = reader.borrow().path.clone();
+
+        expect_runtime_arity(self, "TextFileReader.path", &args, 0, span)?;
+        Ok(Value::String(path))
+    }
+
+    pub(crate) fn native_reader_closed(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::TextFileReader(reader) = receiver else {
+            unreachable!()
+        };
+
+        expect_runtime_arity(self, "TextFileReader.closed", &args, 0, span)?;
+        Ok(Value::Bool(reader.borrow().reader.is_none()))
+    }
+
+    pub(crate) fn native_reader_read_line(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::TextFileReader(reader) = receiver else {
+            unreachable!()
+        };
+
+        let path = reader.borrow().path.clone();
+
+        expect_runtime_arity(self, "TextFileReader.readLine", &args, 0, span)?;
+        let mut reader = reader.borrow_mut();
+        let start = reader.position;
+        let Some(buffered) = reader.reader.as_mut() else {
+            return Ok(self.result_err(self.file_closed(&path)));
+        };
+        let mut bytes = Vec::new();
+        match buffered.read_until(b'\n', &mut bytes) {
+            Ok(0) => Ok(self.result_ok(self.option_none())),
+            Ok(read) => {
+                reader.position += read as u64;
+                if bytes.last() == Some(&b'\n') {
+                    bytes.pop();
+                    if bytes.last() == Some(&b'\r') {
+                        bytes.pop();
+                    }
+                }
+                match String::from_utf8(bytes) {
+                    Ok(line) => Ok(self.result_ok(self.option_some(Value::String(line)))),
+                    Err(error) => Ok(self.result_err(
+                        self.file_invalid_encoding(
+                            &path,
+                            i64::try_from(start)
+                                .unwrap_or(i64::MAX)
+                                .saturating_add(error.utf8_error().valid_up_to() as i64),
+                        ),
                     )),
                 }
-            
+            }
+            Err(error) => Ok(self.result_err(self.file_io_error("readLine", &path, error))),
+        }
     }
 
-    pub(crate) fn native_stream_read(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
+    pub(crate) fn native_reader_read_to_end(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::TextFileReader(reader) = receiver else {
+            unreachable!()
+        };
 
-        let path = stream.borrow().path.clone();
-        
-                expect_runtime_arity(self, "FileStream.read", &args, 1, span)?;
-                let max_bytes = args[0].as_int(self, span, "FileStream.read maxBytes")?;
-                if max_bytes < 0 {
-                    return Ok(self.result_err(self.file_io_failure(
-                        "read",
-                        &path,
-                        "maxBytes must be non-negative",
-                    )));
-                }
-                let Ok(max_bytes) = usize::try_from(max_bytes) else {
-                    return Ok(self.result_err(self.file_io_failure(
-                        "read",
-                        &path,
-                        "maxBytes is too large",
-                    )));
-                };
-                let mut stream = stream.borrow_mut();
-                let Some(file) = stream.file.as_mut() else {
-                    return Ok(self.result_err(self.file_closed(&path)));
-                };
-                let mut bytes = Vec::new();
-                if bytes.try_reserve_exact(max_bytes).is_err() {
-                    return Ok(self.result_err(self.file_io_failure(
-                        "read",
-                        &path,
-                        "maxBytes is too large",
-                    )));
-                }
-                bytes.resize(max_bytes, 0);
-                match file.read(&mut bytes) {
-                    Ok(read) => {
-                        bytes.truncate(read);
-                        Ok(self.result_ok(bytes_value(bytes)))
-                    }
-                    Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
-                }
-            
-    }
+        let path = reader.borrow().path.clone();
 
-    pub(crate) fn native_stream_read_to_end(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
-
-        let path = stream.borrow().path.clone();
-        
-                expect_runtime_arity(self, "FileStream.readToEnd", &args, 0, span)?;
-                let mut stream = stream.borrow_mut();
-                let Some(file) = stream.file.as_mut() else {
-                    return Ok(self.result_err(self.file_closed(&path)));
-                };
-                let mut bytes = Vec::new();
-                match file.read_to_end(&mut bytes) {
-                    Ok(_) => Ok(self.result_ok(bytes_value(bytes))),
-                    Err(error) => Ok(self.result_err(self.file_io_error("read", &path, error))),
-                }
-            
-    }
-
-    pub(crate) fn native_stream_seek(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
-
-        let path = stream.borrow().path.clone();
-        
-                if !matches!(args.len(), 1 | 2) {
-                    return Err(self.runtime_error(
-                        span,
-                        format!(
-                            "FileStream.seek expects 1 or 2 arguments, got {}",
-                            args.len()
+        expect_runtime_arity(self, "TextFileReader.readToEnd", &args, 0, span)?;
+        let mut reader = reader.borrow_mut();
+        let start = reader.position;
+        let Some(buffered) = reader.reader.as_mut() else {
+            return Ok(self.result_err(self.file_closed(&path)));
+        };
+        let mut bytes = Vec::new();
+        match buffered.read_to_end(&mut bytes) {
+            Ok(read) => {
+                reader.position += read as u64;
+                match String::from_utf8(bytes) {
+                    Ok(text) => Ok(self.result_ok(Value::String(text))),
+                    Err(error) => Ok(self.result_err(
+                        self.file_invalid_encoding(
+                            &path,
+                            i64::try_from(start)
+                                .unwrap_or(i64::MAX)
+                                .saturating_add(error.utf8_error().valid_up_to() as i64),
                         ),
-                    ));
+                    )),
                 }
-                let offset = args[0].as_int(self, span, "FileStream.seek offset")?;
-                let origin = if args.len() == 1 {
-                    "Start"
-                } else {
-                    seek_from_case(&args[1]).ok_or_else(|| {
-                        self.runtime_error(span, "FileStream.seek expects a SeekFrom value")
-                    })?
-                };
-                let seek = match origin {
-                    "Start" if offset >= 0 => IoSeekFrom::Start(offset as u64),
-                    "Start" => {
-                        return Ok(self.result_err(self.file_io_failure(
-                            "seek",
-                            &path,
-                            "a start-relative offset cannot be negative",
-                        )));
-                    }
-                    "Current" => IoSeekFrom::Current(offset),
-                    "End" => IoSeekFrom::End(offset),
-                    _ => unreachable!("validated SeekFrom case"),
-                };
-                let mut stream = stream.borrow_mut();
-                let Some(file) = stream.file.as_mut() else {
-                    return Ok(self.result_err(self.file_closed(&path)));
-                };
-                match file.seek(seek) {
-                    Ok(position) => match i64::try_from(position) {
-                        Ok(position) => Ok(self.result_ok(Value::Int(position))),
-                        Err(_) => Ok(self.result_err(self.file_io_failure(
-                            "seek",
-                            &path,
-                            "resulting position exceeds the Int range",
-                        ))),
-                    },
-                    Err(error) => Ok(self.result_err(self.file_io_error("seek", &path, error))),
-                }
-            
+            }
+            Err(error) => Ok(self.result_err(self.file_io_error("readToEnd", &path, error))),
+        }
     }
 
-    pub(crate) fn native_stream_close(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::FileStream(stream) = receiver else { unreachable!() };
+    pub(crate) fn native_reader_close(
+        &mut self,
+        receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        let Value::TextFileReader(reader) = receiver else {
+            unreachable!()
+        };
 
-        
-                expect_runtime_arity(self, "FileStream.close", &args, 0, span)?;
-                stream.borrow_mut().file.take();
-                Ok(self.result_ok(Value::Unit))
-            
-    }
-
-    pub(crate) fn native_reader_path(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::TextFileReader(reader) = receiver else { unreachable!() };
-
-        let path = reader.borrow().path.clone();
-        
-                expect_runtime_arity(self, "TextFileReader.path", &args, 0, span)?;
-                Ok(Value::String(path))
-            
-    }
-
-    pub(crate) fn native_reader_closed(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::TextFileReader(reader) = receiver else { unreachable!() };
-
-        
-                expect_runtime_arity(self, "TextFileReader.closed", &args, 0, span)?;
-                Ok(Value::Bool(reader.borrow().reader.is_none()))
-            
-    }
-
-    pub(crate) fn native_reader_read_line(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::TextFileReader(reader) = receiver else { unreachable!() };
-
-        let path = reader.borrow().path.clone();
-        
-                expect_runtime_arity(self, "TextFileReader.readLine", &args, 0, span)?;
-                let mut reader = reader.borrow_mut();
-                let start = reader.position;
-                let Some(buffered) = reader.reader.as_mut() else {
-                    return Ok(self.result_err(self.file_closed(&path)));
-                };
-                let mut bytes = Vec::new();
-                match buffered.read_until(b'\n', &mut bytes) {
-                    Ok(0) => Ok(self.result_ok(self.option_none())),
-                    Ok(read) => {
-                        reader.position += read as u64;
-                        if bytes.last() == Some(&b'\n') {
-                            bytes.pop();
-                            if bytes.last() == Some(&b'\r') {
-                                bytes.pop();
-                            }
-                        }
-                        match String::from_utf8(bytes) {
-                            Ok(line) => Ok(self.result_ok(self.option_some(Value::String(line)))),
-                            Err(error) => Ok(self.result_err(
-                                self.file_invalid_encoding(
-                                    &path,
-                                    i64::try_from(start)
-                                        .unwrap_or(i64::MAX)
-                                        .saturating_add(error.utf8_error().valid_up_to() as i64),
-                                ),
-                            )),
-                        }
-                    }
-                    Err(error) => Ok(self.result_err(self.file_io_error("readLine", &path, error))),
-                }
-            
-    }
-
-    pub(crate) fn native_reader_read_to_end(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::TextFileReader(reader) = receiver else { unreachable!() };
-
-        let path = reader.borrow().path.clone();
-        
-                expect_runtime_arity(self, "TextFileReader.readToEnd", &args, 0, span)?;
-                let mut reader = reader.borrow_mut();
-                let start = reader.position;
-                let Some(buffered) = reader.reader.as_mut() else {
-                    return Ok(self.result_err(self.file_closed(&path)));
-                };
-                let mut bytes = Vec::new();
-                match buffered.read_to_end(&mut bytes) {
-                    Ok(read) => {
-                        reader.position += read as u64;
-                        match String::from_utf8(bytes) {
-                            Ok(text) => Ok(self.result_ok(Value::String(text))),
-                            Err(error) => Ok(self.result_err(
-                                self.file_invalid_encoding(
-                                    &path,
-                                    i64::try_from(start)
-                                        .unwrap_or(i64::MAX)
-                                        .saturating_add(error.utf8_error().valid_up_to() as i64),
-                                ),
-                            )),
-                        }
-                    }
-                    Err(error) => {
-                        Ok(self.result_err(self.file_io_error("readToEnd", &path, error)))
-                    }
-                }
-            
-    }
-
-    pub(crate) fn native_reader_close(&mut self, receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
-        let Value::TextFileReader(reader) = receiver else { unreachable!() };
-
-        
-                expect_runtime_arity(self, "TextFileReader.close", &args, 0, span)?;
-                reader.borrow_mut().reader.take();
-                Ok(self.result_ok(Value::Unit))
-            
+        expect_runtime_arity(self, "TextFileReader.close", &args, 0, span)?;
+        reader.borrow_mut().reader.take();
+        Ok(self.result_ok(Value::Unit))
     }
 
     fn file_closed(&self, path: &str) -> Value {
@@ -5079,12 +5748,11 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.str", &args, 1, span)?;
-                let Value::String(value) = &args[0] else {
-                    return Err(self.runtime_error(span, "Json.str expects Str"));
-                };
-                Ok(self.json_variant("JsonString", &["value"], vec![Value::String(value.clone())]))
-            
+        expect_runtime_arity(self, "Json.str", &args, 1, span)?;
+        let Value::String(value) = &args[0] else {
+            return Err(self.runtime_error(span, "Json.str expects Str"));
+        };
+        Ok(self.json_variant("JsonString", &["value"], vec![Value::String(value.clone())]))
     }
 
     pub(crate) fn native_json_int(
@@ -5095,10 +5763,9 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.int", &args, 1, span)?;
-                let value = args[0].as_int(self, span, "Json.int value")?;
-                Ok(self.json_number(value.to_string()))
-            
+        expect_runtime_arity(self, "Json.int", &args, 1, span)?;
+        let value = args[0].as_int(self, span, "Json.int value")?;
+        Ok(self.json_number(value.to_string()))
     }
 
     pub(crate) fn native_json_float(
@@ -5109,12 +5776,11 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.float", &args, 1, span)?;
-                let Value::Float(value) = args[0] else {
-                    return Err(self.runtime_error(span, "Json.float expects Float"));
-                };
-                Ok(self.json_number(render_json_float(value)))
-            
+        expect_runtime_arity(self, "Json.float", &args, 1, span)?;
+        let Value::Float(value) = args[0] else {
+            return Err(self.runtime_error(span, "Json.float expects Float"));
+        };
+        Ok(self.json_number(render_json_float(value)))
     }
 
     pub(crate) fn native_json_bool(
@@ -5125,10 +5791,9 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.bool", &args, 1, span)?;
-                let value = args[0].as_bool(self, span, "Json.bool value")?;
-                Ok(self.json_variant("JsonBool", &["value"], vec![Value::Bool(value)]))
-            
+        expect_runtime_arity(self, "Json.bool", &args, 1, span)?;
+        let value = args[0].as_bool(self, span, "Json.bool value")?;
+        Ok(self.json_variant("JsonBool", &["value"], vec![Value::Bool(value)]))
     }
 
     pub(crate) fn native_json_nil(
@@ -5139,9 +5804,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.nil", &args, 0, span)?;
-                Ok(self.json_null())
-            
+        expect_runtime_arity(self, "Json.nil", &args, 0, span)?;
+        Ok(self.json_null())
     }
 
     pub(crate) fn native_json_field(
@@ -5152,15 +5816,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.field", &args, 2, span)?;
-                let Value::String(name) = &args[0] else {
-                    return Err(self.runtime_error(span, "Json.field name must be Str"));
-                };
-                if !self.is_json_value(&args[1]) {
-                    return Err(self.runtime_error(span, "Json.field value must be JsonValue"));
-                }
-                Ok(self.json_field(name.clone(), args[1].clone()))
-            
+        expect_runtime_arity(self, "Json.field", &args, 2, span)?;
+        let Value::String(name) = &args[0] else {
+            return Err(self.runtime_error(span, "Json.field name must be Str"));
+        };
+        if !self.is_json_value(&args[1]) {
+            return Err(self.runtime_error(span, "Json.field value must be JsonValue"));
+        }
+        Ok(self.json_field(name.clone(), args[1].clone()))
     }
 
     pub(crate) fn native_json_array(
@@ -5171,12 +5834,11 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                let values = self.json_variadic_values(args, false);
-                if !values.iter().all(|value| self.is_json_value(value)) {
-                    return Err(self.runtime_error(span, "Json.array expects JsonValue arguments"));
-                }
-                Ok(self.json_array(values))
-            
+        let values = self.json_variadic_values(args, false);
+        if !values.iter().all(|value| self.is_json_value(value)) {
+            return Err(self.runtime_error(span, "Json.array expects JsonValue arguments"));
+        }
+        Ok(self.json_array(values))
     }
 
     pub(crate) fn native_json_obj(
@@ -5187,16 +5849,15 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                let fields = self.json_variadic_values(args.clone(), true);
-                if !fields.is_empty() && fields.iter().all(|value| self.is_json_field(value)) {
-                    return Ok(self.json_object(fields));
-                }
-                if args.is_empty() {
-                    return Ok(self.json_object(Vec::new()));
-                }
-                expect_runtime_arity(self, "Json.obj", &args, 1, span)?;
-                Ok(self.json_encode(&args[0]))
-            
+        let fields = self.json_variadic_values(args.clone(), true);
+        if !fields.is_empty() && fields.iter().all(|value| self.is_json_field(value)) {
+            return Ok(self.json_object(fields));
+        }
+        if args.is_empty() {
+            return Ok(self.json_object(Vec::new()));
+        }
+        expect_runtime_arity(self, "Json.obj", &args, 1, span)?;
+        Ok(self.json_encode(&args[0]))
     }
 
     pub(crate) fn native_json_encode(
@@ -5207,9 +5868,8 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.encode", &args, 1, span)?;
-                Ok(self.json_encode(&args[0]))
-            
+        expect_runtime_arity(self, "Json.encode", &args, 1, span)?;
+        Ok(self.json_encode(&args[0]))
     }
 
     pub(crate) fn native_json_stringify(
@@ -5220,12 +5880,11 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.stringify", &args, 1, span)?;
-                let encoded = self.json_encode(&args[0]);
-                self.render_json_value(&encoded)
-                    .map(Value::String)
-                    .map_err(|message| self.runtime_error(span, message))
-            
+        expect_runtime_arity(self, "Json.stringify", &args, 1, span)?;
+        let encoded = self.json_encode(&args[0]);
+        self.render_json_value(&encoded)
+            .map(Value::String)
+            .map_err(|message| self.runtime_error(span, message))
     }
 
     pub(crate) fn native_json_text_content(
@@ -5236,11 +5895,10 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.textContent", &args, 1, span)?;
-                self.json_text_content(&args[0])
-                    .map(Value::String)
-                    .map_err(|message| self.runtime_error(span, message))
-            
+        expect_runtime_arity(self, "Json.textContent", &args, 1, span)?;
+        self.json_text_content(&args[0])
+            .map(Value::String)
+            .map_err(|message| self.runtime_error(span, message))
     }
 
     pub(crate) fn native_json_decode(
@@ -5251,23 +5909,21 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, Diagnostic> {
         let _ = receiver;
 
-                expect_runtime_arity(self, "Json.decode", &args, 2, span)?;
-                let Value::String(text) = &args[0] else {
-                    return Err(self.runtime_error(span, "Json.decode text must be Str"));
-                };
-                let Value::RuntimeType(target) = &args[1] else {
-                    return Err(self
-                        .runtime_error(span, "Json.decode requires target type metadata"));
-                };
-                let parsed = match serde_json::from_str::<serde_json::Value>(text) {
-                    Ok(value) => value,
-                    Err(error) => return Ok(self.result_err(Value::String(error.to_string()))),
-                };
-                match self.decode_json_value(&parsed, target, span) {
-                    Ok(value) => Ok(self.result_ok(value)),
-                    Err(message) => Ok(self.result_err(Value::String(message))),
-                }
-            
+        expect_runtime_arity(self, "Json.decode", &args, 2, span)?;
+        let Value::String(text) = &args[0] else {
+            return Err(self.runtime_error(span, "Json.decode text must be Str"));
+        };
+        let Value::RuntimeType(target) = &args[1] else {
+            return Err(self.runtime_error(span, "Json.decode requires target type metadata"));
+        };
+        let parsed = match serde_json::from_str::<serde_json::Value>(text) {
+            Ok(value) => value,
+            Err(error) => return Ok(self.result_err(Value::String(error.to_string()))),
+        };
+        match self.decode_json_value(&parsed, target, span) {
+            Ok(value) => Ok(self.result_ok(value)),
+            Err(message) => Ok(self.result_err(Value::String(message))),
+        }
     }
 
     fn json_null(&self) -> Value {
@@ -5610,7 +6266,9 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Value, String> {
         match target {
             RuntimeTypeValue::Primitive(name) => self.decode_json_primitive(value, name, span),
-            RuntimeTypeValue::Union(_) => Err("cannot decode JSON as an anonymous union".to_string()),
+            RuntimeTypeValue::Union(_) => {
+                Err("cannot decode JSON as an anonymous union".to_string())
+            }
             RuntimeTypeValue::Runtime { id, args } => {
                 self.decode_json_runtime(value, *id, args, span)
             }
@@ -5844,9 +6502,15 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
             };
             args.push(decoded);
         }
-        self.construct_named_type_with_args(&runtime_type.name, args, span, false, type_args.to_vec())
-            .map_err(|diagnostic| diagnostic.message)?
-            .ok_or_else(|| format!("cannot construct {} from JSON", runtime_type.name))
+        self.construct_named_type_with_args(
+            &runtime_type.name,
+            args,
+            span,
+            false,
+            type_args.to_vec(),
+        )
+        .map_err(|diagnostic| diagnostic.message)?
+        .ok_or_else(|| format!("cannot construct {} from JSON", runtime_type.name))
     }
 
     fn decode_json_union(
@@ -6000,7 +6664,12 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         }
     }
 
-    pub(crate) fn native_math_min(&mut self, _receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_math_min(
+        &mut self,
+        _receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let method = "min";
 
         if !matches!(method, "min" | "max") || args.len() != 2 {
@@ -6025,10 +6694,14 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 format!("Math.{method} requires two Int values or two Float values"),
             )),
         }
-    
     }
 
-    pub(crate) fn native_math_max(&mut self, _receiver: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value, Diagnostic> {
+    pub(crate) fn native_math_max(
+        &mut self,
+        _receiver: Value,
+        args: Vec<Value>,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
         let method = "max";
 
         if !matches!(method, "min" | "max") || args.len() != 2 {
@@ -6053,7 +6726,6 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
                 format!("Math.{method} requires two Int values or two Float values"),
             )),
         }
-    
     }
 
     fn invoke_print(
@@ -6067,7 +6739,11 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
             .map(|value| self.render_value(value, span, "print argument"))
             .collect::<Result<Vec<_>, _>>()?
             .join(" ");
-        let rendered = if newline { format!("{rendered}\n") } else { rendered };
+        let rendered = if newline {
+            format!("{rendered}\n")
+        } else {
+            rendered
+        };
         self.append_output(&rendered, span)?;
         Ok(Value::Unit)
     }
@@ -6213,7 +6889,10 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         let values = iterable_values(values, span, self)?;
         match &list {
             Value::List(items) => {
-                self.check_collection_size(items.borrow().len().saturating_add(values.len()), span)?;
+                self.check_collection_size(
+                    items.borrow().len().saturating_add(values.len()),
+                    span,
+                )?;
                 items.borrow_mut().extend(values);
                 Ok(list)
             }
@@ -6315,15 +6994,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("toStr expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                Ok(Some(Value::String(receiver.render())))
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(
+                span,
+                format!("toStr expects 0 arguments, got {}", args.len()),
+            ));
+        }
+        Ok(Some(Value::String(receiver.render())))
     }
 
     pub(crate) fn native_equals(
@@ -6332,17 +7009,15 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if args.len() != 1 {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("equals expects 1 argument, got {}", args.len()),
-                    ));
-                }
-                Ok(Some(Value::Bool(
-                    self.values_equal(&receiver, &args[0], span)?,
-                )))
-            
+        if args.len() != 1 {
+            return Err(self.runtime_error(
+                span,
+                format!("equals expects 1 argument, got {}", args.len()),
+            ));
+        }
+        Ok(Some(Value::Bool(
+            self.values_equal(&receiver, &args[0], span)?,
+        )))
     }
 
     pub(crate) fn native_hash(
@@ -6351,15 +7026,13 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("hash expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                Ok(Some(Value::Int(self.hash_value(&receiver, span)?)))
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(
+                span,
+                format!("hash expects 0 arguments, got {}", args.len()),
+            ));
+        }
+        Ok(Some(Value::Int(self.hash_value(&receiver, span)?)))
     }
 
     pub(crate) fn native_compare_to(
@@ -6368,27 +7041,25 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if args.len() != 1 {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("compareTo expects 1 argument, got {}", args.len()),
-                    ));
-                }
-                let comparison = match (&receiver, &args[0]) {
-                    (Value::Int(left), Value::Int(right)) => left.cmp(right),
-                    (Value::Float(left), Value::Float(right)) => left.total_cmp(right),
-                    (Value::Decimal(left), Value::Decimal(right)) => left.cmp(right),
-                    (Value::String(left), Value::String(right)) => left.cmp(right),
-                    _ => return Ok(None),
-                };
-                let value = match comparison {
-                    std::cmp::Ordering::Less => -1,
-                    std::cmp::Ordering::Equal => 0,
-                    std::cmp::Ordering::Greater => 1,
-                };
-                Ok(Some(Value::Int(value)))
-            
+        if args.len() != 1 {
+            return Err(self.runtime_error(
+                span,
+                format!("compareTo expects 1 argument, got {}", args.len()),
+            ));
+        }
+        let comparison = match (&receiver, &args[0]) {
+            (Value::Int(left), Value::Int(right)) => left.cmp(right),
+            (Value::Float(left), Value::Float(right)) => left.total_cmp(right),
+            (Value::Decimal(left), Value::Decimal(right)) => left.cmp(right),
+            (Value::String(left), Value::String(right)) => left.cmp(right),
+            _ => return Ok(None),
+        };
+        let value = match comparison {
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Equal => 0,
+            std::cmp::Ordering::Greater => 1,
+        };
+        Ok(Some(Value::Int(value)))
     }
 
     pub(crate) fn native_sqrt(
@@ -6397,19 +7068,17 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("sqrt expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                match receiver {
-                    Value::Int(value) => Ok(Some(Value::Float((value as f64).sqrt()))),
-                    Value::Float(value) => Ok(Some(Value::Float(value.sqrt()))),
-                    _ => Ok(None),
-                }
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(
+                span,
+                format!("sqrt expects 0 arguments, got {}", args.len()),
+            ));
+        }
+        match receiver {
+            Value::Int(value) => Ok(Some(Value::Float((value as f64).sqrt()))),
+            Value::Float(value) => Ok(Some(Value::Float(value.sqrt()))),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_log(
@@ -6418,18 +7087,15 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("log expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                match receiver {
-                    Value::Float(value) => Ok(Some(Value::Float(value.ln()))),
-                    _ => Ok(None),
-                }
-            
+        if !args.is_empty() {
+            return Err(
+                self.runtime_error(span, format!("log expects 0 arguments, got {}", args.len()))
+            );
+        }
+        match receiver {
+            Value::Float(value) => Ok(Some(Value::Float(value.ln()))),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_abs(
@@ -6438,25 +7104,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("abs expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                match receiver {
-                    Value::Int(value) => value
-                        .checked_abs()
-                        .map(|value| Some(Value::Int(value)))
-                        .ok_or_else(|| {
-                            self.runtime_error(span, format!("integer overflow: ({value}).abs()"))
-                        }),
-                    Value::Float(value) => Ok(Some(Value::Float(value.abs()))),
-                    Value::Decimal(value) => Ok(Some(Value::Decimal(value.abs()))),
-                    _ => Ok(None),
-                }
-            
+        if !args.is_empty() {
+            return Err(
+                self.runtime_error(span, format!("abs expects 0 arguments, got {}", args.len()))
+            );
+        }
+        match receiver {
+            Value::Int(value) => value
+                .checked_abs()
+                .map(|value| Some(Value::Int(value)))
+                .ok_or_else(|| {
+                    self.runtime_error(span, format!("integer overflow: ({value}).abs()"))
+                }),
+            Value::Float(value) => Ok(Some(Value::Float(value.abs()))),
+            Value::Decimal(value) => Ok(Some(Value::Decimal(value.abs()))),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_pow(
@@ -6465,38 +7128,33 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                let [exponent] = args else {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("pow expects 1 argument, got {}", args.len()),
-                    ));
-                };
-                match (receiver, exponent) {
-                    (Value::Int(value), Value::Int(exponent)) => {
-                        if *exponent < 0 {
-                            return Err(
-                                self.runtime_error(span, "Int.pow exponent must be non-negative")
-                            );
-                        }
-                        checked_int_pow(value, *exponent)
-                            .map(|value| Some(Value::Int(value)))
-                            .ok_or_else(|| {
-                                self.runtime_error(
-                                    span,
-                                    format!("integer overflow: {value}.pow({exponent})"),
-                                )
-                            })
-                    }
-                    (Value::Float(value), Value::Int(exponent)) => {
-                        Ok(Some(Value::Float(value.powf(*exponent as f64))))
-                    }
-                    (Value::Float(value), Value::Float(exponent)) => {
-                        Ok(Some(Value::Float(value.powf(*exponent))))
-                    }
-                    _ => Ok(None),
+        let [exponent] = args else {
+            return Err(
+                self.runtime_error(span, format!("pow expects 1 argument, got {}", args.len()))
+            );
+        };
+        match (receiver, exponent) {
+            (Value::Int(value), Value::Int(exponent)) => {
+                if *exponent < 0 {
+                    return Err(self.runtime_error(span, "Int.pow exponent must be non-negative"));
                 }
-            
+                checked_int_pow(value, *exponent)
+                    .map(|value| Some(Value::Int(value)))
+                    .ok_or_else(|| {
+                        self.runtime_error(
+                            span,
+                            format!("integer overflow: {value}.pow({exponent})"),
+                        )
+                    })
+            }
+            (Value::Float(value), Value::Int(exponent)) => {
+                Ok(Some(Value::Float(value.powf(*exponent as f64))))
+            }
+            (Value::Float(value), Value::Float(exponent)) => {
+                Ok(Some(Value::Float(value.powf(*exponent))))
+            }
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_wrapping_neg(
@@ -6507,81 +7165,170 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
     ) -> Result<Option<Value>, Diagnostic> {
         let method = "wrappingNeg";
 
-                expect_runtime_arity(self, method, args, 0, span)?;
-                match receiver {
-                    Value::Int(value) => Ok(Some(Value::Int(value.wrapping_neg()))),
-                    _ => Ok(None),
-                }
-            
+        expect_runtime_arity(self, method, args, 0, span)?;
+        match receiver {
+            Value::Int(value) => Ok(Some(Value::Int(value.wrapping_neg()))),
+            _ => Ok(None),
+        }
     }
 
-    pub(crate) fn native_wrapping_add(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_wrapping_add(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "wrappingAdd", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         Ok(Some(Value::Int(value.wrapping_add(*other))))
     }
 
-    pub(crate) fn native_wrapping_sub(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_wrapping_sub(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "wrappingSub", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         Ok(Some(Value::Int(value.wrapping_sub(*other))))
     }
 
-    pub(crate) fn native_wrapping_mul(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_wrapping_mul(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "wrappingMul", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         Ok(Some(Value::Int(value.wrapping_mul(*other))))
     }
 
-    pub(crate) fn native_checked_add(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_checked_add(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "checkedAdd", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         let result = value.checked_add(*other);
-        Ok(Some(result.map(|value| self.option_some(Value::Int(value))).unwrap_or_else(|| self.option_none())))
+        Ok(Some(
+            result
+                .map(|value| self.option_some(Value::Int(value)))
+                .unwrap_or_else(|| self.option_none()),
+        ))
     }
 
-    pub(crate) fn native_checked_sub(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_checked_sub(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "checkedSub", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         let result = value.checked_sub(*other);
-        Ok(Some(result.map(|value| self.option_some(Value::Int(value))).unwrap_or_else(|| self.option_none())))
+        Ok(Some(
+            result
+                .map(|value| self.option_some(Value::Int(value)))
+                .unwrap_or_else(|| self.option_none()),
+        ))
     }
 
-    pub(crate) fn native_checked_mul(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_checked_mul(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "checkedMul", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         let result = value.checked_mul(*other);
-        Ok(Some(result.map(|value| self.option_some(Value::Int(value))).unwrap_or_else(|| self.option_none())))
+        Ok(Some(
+            result
+                .map(|value| self.option_some(Value::Int(value)))
+                .unwrap_or_else(|| self.option_none()),
+        ))
     }
 
-    pub(crate) fn native_checked_pow(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_checked_pow(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "checkedPow", args, 1, span)?;
-        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else { return Ok(None); };
+        let (Value::Int(value), Value::Int(other)) = (receiver, &args[0]) else {
+            return Ok(None);
+        };
         let result = checked_int_pow(value, *other);
-        Ok(Some(result.map(|value| self.option_some(Value::Int(value))).unwrap_or_else(|| self.option_none())))
+        Ok(Some(
+            result
+                .map(|value| self.option_some(Value::Int(value)))
+                .unwrap_or_else(|| self.option_none()),
+        ))
     }
 
-    pub(crate) fn native_floor(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_floor(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "floor", args, 0, span)?;
-        let Value::Float(value) = receiver else { return Ok(None); };
+        let Value::Float(value) = receiver else {
+            return Ok(None);
+        };
         Ok(Some(Value::Float(value.floor())))
     }
 
-    pub(crate) fn native_ceil(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_ceil(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         expect_runtime_arity(self, "ceil", args, 0, span)?;
-        let Value::Float(value) = receiver else { return Ok(None); };
+        let Value::Float(value) = receiver else {
+            return Ok(None);
+        };
         Ok(Some(Value::Float(value.ceil())))
     }
 
-    pub(crate) fn native_round(&mut self, receiver: Value, args: &[Value], span: Option<Span>) -> Result<Option<Value>, Diagnostic> {
+    pub(crate) fn native_round(
+        &mut self,
+        receiver: Value,
+        args: &[Value],
+        span: Option<Span>,
+    ) -> Result<Option<Value>, Diagnostic> {
         if let Value::Decimal(value) = &receiver {
             expect_runtime_arity(self, "round", args, 2, span)?;
             let scale = args[0].as_int(self, span, "decimal scale")?;
-            let rounding = decimal_rounding_name(&args[1]).ok_or_else(|| self.runtime_error(span, "expected a Rounding value"))?;
-            return value.divide(&Decimal::from_int(1), scale, &rounding).map(|value| Some(Value::Decimal(value))).map_err(|message| self.runtime_error(span, message));
+            let rounding = decimal_rounding_name(&args[1])
+                .ok_or_else(|| self.runtime_error(span, "expected a Rounding value"))?;
+            return value
+                .divide(&Decimal::from_int(1), scale, &rounding)
+                .map(|value| Some(Value::Decimal(value)))
+                .map_err(|message| self.runtime_error(span, message));
         }
         expect_runtime_arity(self, "round", args, 0, span)?;
-        let Value::Float(value) = receiver else { return Ok(None); };
+        let Value::Float(value) = receiver else {
+            return Ok(None);
+        };
         Ok(Some(Value::Float(value.round())))
     }
 
@@ -6591,24 +7338,22 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("toInt expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                match receiver {
-                    Value::Float(value) => Ok(Some(Value::Int(value as i64))),
-                    Value::Decimal(value) => Ok(Some(
-                        value
-                            .to_int()
-                            .map(|value| self.option_some(Value::Int(value)))
-                            .unwrap_or_else(|| self.option_none()),
-                    )),
-                    _ => Ok(None),
-                }
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(
+                span,
+                format!("toInt expects 0 arguments, got {}", args.len()),
+            ));
+        }
+        match receiver {
+            Value::Float(value) => Ok(Some(Value::Int(value as i64))),
+            Value::Decimal(value) => Ok(Some(
+                value
+                    .to_int()
+                    .map(|value| self.option_some(Value::Int(value)))
+                    .unwrap_or_else(|| self.option_none()),
+            )),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_to_float(
@@ -6617,19 +7362,17 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         args: &[Value],
         span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-
-                if !args.is_empty() {
-                    return Err(self.runtime_error(
-                        span,
-                        format!("toFloat expects 0 arguments, got {}", args.len()),
-                    ));
-                }
-                match receiver {
-                    Value::Int(value) => Ok(Some(Value::Float(value as f64))),
-                    Value::Decimal(value) => Ok(Some(Value::Float(value.to_float()))),
-                    _ => Ok(None),
-                }
-            
+        if !args.is_empty() {
+            return Err(self.runtime_error(
+                span,
+                format!("toFloat expects 0 arguments, got {}", args.len()),
+            ));
+        }
+        match receiver {
+            Value::Int(value) => Ok(Some(Value::Float(value as f64))),
+            Value::Decimal(value) => Ok(Some(Value::Float(value.to_float()))),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_scale(
@@ -6638,10 +7381,10 @@ self.runtime_type_cast_value(runtime_type, "Object", method, args, span)
         _args: &[Value],
         _span: Option<Span>,
     ) -> Result<Option<Value>, Diagnostic> {
-match receiver {
-                Value::Decimal(value) => Ok(Some(Value::Int(value.scale as i64))),
-                _ => Ok(None),
-            }
+        match receiver {
+            Value::Decimal(value) => Ok(Some(Value::Int(value.scale as i64))),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_to_decimal(
@@ -6652,17 +7395,16 @@ match receiver {
     ) -> Result<Option<Value>, Diagnostic> {
         let method = "toDecimal";
 
-                expect_runtime_arity(self, method, args, 0, span)?;
-                match receiver {
-                    Value::Int(value) => Ok(Some(Value::Decimal(Decimal::from_int(value)))),
-                    Value::Float(value) => Ok(Some(
-                        Decimal::from_float(value)
-                            .map(|value| self.option_some(Value::Decimal(value)))
-                            .unwrap_or_else(|| self.option_none()),
-                    )),
-                    _ => Ok(None),
-                }
-            
+        expect_runtime_arity(self, method, args, 0, span)?;
+        match receiver {
+            Value::Int(value) => Ok(Some(Value::Decimal(Decimal::from_int(value)))),
+            Value::Float(value) => Ok(Some(
+                Decimal::from_float(value)
+                    .map(|value| self.option_some(Value::Decimal(value)))
+                    .unwrap_or_else(|| self.option_none()),
+            )),
+            _ => Ok(None),
+        }
     }
 
     pub(crate) fn native_divide(
@@ -6673,21 +7415,20 @@ match receiver {
     ) -> Result<Option<Value>, Diagnostic> {
         let method = "divide";
 
-                let Value::Decimal(value) = receiver else {
-                    return Ok(None);
-                };
-                expect_runtime_arity(self, method, args, 3, span)?;
-                let Value::Decimal(other) = &args[0] else {
-                    return Err(self.runtime_error(span, "divide expects Decimal"));
-                };
-                let scale = args[1].as_int(self, span, "decimal scale")?;
-                let rounding = decimal_rounding_name(&args[2])
-                    .ok_or_else(|| self.runtime_error(span, "expected a Rounding value"))?;
-                value
-                    .divide(other, scale, &rounding)
-                    .map(|value| Some(Value::Decimal(value)))
-                    .map_err(|message| self.runtime_error(span, message))
-            
+        let Value::Decimal(value) = receiver else {
+            return Ok(None);
+        };
+        expect_runtime_arity(self, method, args, 3, span)?;
+        let Value::Decimal(other) = &args[0] else {
+            return Err(self.runtime_error(span, "divide expects Decimal"));
+        };
+        let scale = args[1].as_int(self, span, "decimal scale")?;
+        let rounding = decimal_rounding_name(&args[2])
+            .ok_or_else(|| self.runtime_error(span, "expected a Rounding value"))?;
+        value
+            .divide(other, scale, &rounding)
+            .map(|value| Some(Value::Decimal(value)))
+            .map_err(|message| self.runtime_error(span, message))
     }
 
     pub(crate) fn values_equal(
@@ -7109,7 +7850,6 @@ match receiver {
         ))
     }
 
-
     fn lookup_runtime_value(&self, frame: Option<&Frame>, name: &str) -> Option<Value> {
         frame
             .and_then(|frame| self.lookup_local_by_name(frame, name))
@@ -7360,31 +8100,50 @@ match receiver {
         best
     }
 
-    fn get_member(&mut self, base: Value, name: &str, span: Option<Span>) -> Result<Value, Diagnostic> {
-        if let Some(value) = self.try_invoke_native_getter(base.clone(), name, span)? { return Ok(value); }
+    fn get_member(
+        &mut self,
+        base: Value,
+        name: &str,
+        span: Option<Span>,
+    ) -> Result<Value, Diagnostic> {
+        if let Some(value) = self.try_invoke_native_getter(base.clone(), name, span)? {
+            return Ok(value);
+        }
         match base {
             Value::Aggregate(aggregate) => {
                 if let Some(parameter) = name.strip_prefix(ir::TYPE_METADATA_PREFIX) {
                     let aggregate = aggregate.borrow();
-                    let ty = aggregate.runtime_type_id
+                    let ty = aggregate
+                        .runtime_type_id
                         .and_then(|id| self.runtime.type_by_id(id))
                         .and_then(|ty| ty.ir_type_id)
                         .and_then(|id| self.program.types.get(id.0))
                         .and_then(|ty| ty.type_params.iter().position(|name| name == parameter))
                         .and_then(|index| aggregate.type_args.get(index));
-                    return ty.map(|ty| Value::RuntimeType(self.runtime_type_value_for_ir_type(ty)))
-                        .ok_or_else(|| self.runtime_error(span, format!("receiver has no runtime type argument for '{parameter}'")));
+                    return ty
+                        .map(|ty| Value::RuntimeType(self.runtime_type_value_for_ir_type(ty)))
+                        .ok_or_else(|| {
+                            self.runtime_error(
+                                span,
+                                format!("receiver has no runtime type argument for '{parameter}'"),
+                            )
+                        });
                 }
                 let field = self.aggregate_field_value(&aggregate.borrow(), name);
-                if let Some(field) = field { return Ok(field); }
+                if let Some(field) = field {
+                    return Ok(field);
+                }
                 self.invoke_method(Value::Aggregate(aggregate), name, Vec::new(), span)
             }
             Value::Record(fields) => {
                 let field = lookup_named_field(&fields.borrow(), name);
-                if let Some(field) = field { return Ok(field); }
+                if let Some(field) = field {
+                    return Ok(field);
+                }
                 self.invoke_method(Value::Record(fields), name, Vec::new(), span)
             }
-            Value::Tuple(items) => tuple_member(&items, name).ok_or_else(|| self.runtime_error(span, format!("tuple has no member '{}'", name))),
+            Value::Tuple(items) => tuple_member(&items, name)
+                .ok_or_else(|| self.runtime_error(span, format!("tuple has no member '{}'", name))),
             other => self.invoke_method(other, name, Vec::new(), span),
         }
     }

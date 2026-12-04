@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*'type Reader = interface \{ \.\.\. \}' has been removed; declare the interface directly.*
+# .*'type Reader = interface \{ \.\.\. \}' does not declare a interface; declare it directly.*
 
 type Reader = interface {
     fn read() Str

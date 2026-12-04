@@ -1,6 +1,0 @@
-# FAIL_REGEX:
-# .*expect binding syntax was removed; use 'let PATTERN = value else panic\(\.\.\.\)' for assertive refutable bindings.*
-
-fn main() {
-    expect 1 + 2 == 3
-}

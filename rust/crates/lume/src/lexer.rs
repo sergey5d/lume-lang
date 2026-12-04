@@ -440,15 +440,7 @@ impl<'a> Lexer<'a> {
             ':' if self.take('+') => return self.unsupported_operator(start, ":+"),
             ':' if self.take('-') => return self.unsupported_operator(start, ":-"),
             ':' if self.take(':') => return self.unsupported_operator(start, "::"),
-            ':' if self.take('<') => {
-                self.error(
-                    "removed_shape_update_operator",
-                    "shape update operator ':<' was removed; use '{ ...value, field: replacement }'",
-                    start,
-                    self.mark(),
-                );
-                return;
-            }
+            ':' if self.take('<') => return self.unsupported_operator(start, ":<"),
             ':' if self.take('=') => Some(TokenKind::ColonAssign),
             ':' => Some(TokenKind::Colon),
             '@' => Some(TokenKind::At),
@@ -650,43 +642,6 @@ mod tests {
     }
 
     #[test]
-    fn fn_is_reserved_but_def_is_an_identifier() {
-        let result = lex(&source("fn def"));
-        assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
-        assert_eq!(result.tokens[0].kind, TokenKind::Keyword(Keyword::Fn));
-        assert_eq!(result.tokens[1].kind, TokenKind::Identifier);
-        assert_eq!(result.tokens[1].lexeme, "def");
-    }
-
-    #[test]
-    fn treats_removed_keywords_as_identifiers() {
-        let result = lex(&source(
-            "enum Int = 1\npartial Int = 2\nhidden Str = \"value\"\noverride Bool = true\n",
-        ));
-        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-        assert_eq!(result.tokens[0].kind, TokenKind::Identifier);
-        assert_eq!(result.tokens[0].lexeme, "enum");
-        assert!(
-            result
-                .tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::Identifier && token.lexeme == "partial")
-        );
-        assert!(
-            result
-                .tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::Identifier && token.lexeme == "hidden")
-        );
-        assert!(
-            result
-                .tokens
-                .iter()
-                .any(|token| token.kind == TokenKind::Identifier && token.lexeme == "override")
-        );
-    }
-
-    #[test]
     fn reports_unterminated_string() {
         let result = lex(&source("value = \"oops"));
         assert_eq!(result.diagnostics.len(), 1);
@@ -768,8 +723,6 @@ mod tests {
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Internal)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Private)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Public)));
-        assert!(result.tokens.iter().any(|token| token.lexeme == "reified"
-            && token.kind == TokenKind::Identifier));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Type)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Yield)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Vararg)));
@@ -856,17 +809,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_removed_shape_update_operator() {
-        let result = lex(&source("updated = value :< { amount: 1 }"));
-        assert!(result.diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == "removed_shape_update_operator"
-                && diagnostic
-                    .message
-                    .contains("use '{ ...value, field: replacement }'")
-        }));
-    }
-
-    #[test]
     fn lexes_repeated_postfix_extraction_as_individual_bangs() {
         let result = lex(&source("value = wrapped !!\n"));
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -911,29 +853,6 @@ mod tests {
                 .any(|pair| { pair == [TokenKind::Bang, TokenKind::EqEq] })
         );
         assert!(kinds.contains(&TokenKind::NotEq));
-    }
-
-    #[test]
-    fn removed_strict_equality_spellings_are_not_atomic_tokens() {
-        let result = lex(&source(
-            "same = left === right\ndifferent = left !== other\n",
-        ));
-        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-        let kinds = result
-            .tokens
-            .iter()
-            .map(|token| token.kind)
-            .collect::<Vec<_>>();
-        assert!(
-            kinds
-                .windows(2)
-                .any(|pair| pair == [TokenKind::EqEq, TokenKind::Eq])
-        );
-        assert!(
-            kinds
-                .windows(2)
-                .any(|pair| pair == [TokenKind::NotEq, TokenKind::Eq])
-        );
     }
 
     #[test]

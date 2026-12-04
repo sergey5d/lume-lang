@@ -1,7 +1,0 @@
-# FAIL_REGEX:
-# .*guard binding syntax was removed; use 'let PATTERN = value else \.\.\.' for recoverable refutable bindings.*
-
-fn main(value Int?) Int {
-    guard Some(item) = value else return 0
-    item
-}

@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*'type Profile = \{ \.\.\. \}' has been removed; declare a named shape directly.*
+# .*'type Profile = \{ \.\.\. \}' cannot alias an anonymous shape; declare a named shape.*
 
 type Profile = {
     name Str

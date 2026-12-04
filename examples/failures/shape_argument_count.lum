@@ -1,6 +1,0 @@
-# FAIL_REGEX:
-# .*positional 'shape\(\.\.\.\)' construction has been removed.*
-
-fn main() {
-    point { x Int, y Int } = shape(1)
-}

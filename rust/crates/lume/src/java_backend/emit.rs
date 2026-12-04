@@ -392,9 +392,17 @@ fn render_shape(
 ) -> String {
     let mut out = String::new();
     push_header(&mut out, package);
-    let fields = ty.fields.iter().map(|field| {
-        format!("{} {}", names.value_type(&field.ty), java_member_name(&field.name))
-    }).collect::<Vec<_>>();
+    let fields = ty
+        .fields
+        .iter()
+        .map(|field| {
+            format!(
+                "{} {}",
+                names.value_type(&field.ty),
+                java_member_name(&field.name)
+            )
+        })
+        .collect::<Vec<_>>();
     let mut components = fields.clone();
     if !ty.type_params.is_empty() {
         components.insert(0, "lume.core.LumeType[] __lume$type_args".to_string());
@@ -417,8 +425,14 @@ fn render_shape(
         out.push_str("\n    public lume.core.LumeType[] __lume$type_args() {\n");
         out.push_str("        return __lume$type_args.clone();\n    }\n");
         push_erased_constructor(
-            &mut out, ty, "public ", &fields.join(", "),
-            ty.fields.iter().map(|field| java_member_name(&field.name)).collect(),
+            &mut out,
+            ty,
+            "public ",
+            &fields.join(", "),
+            ty.fields
+                .iter()
+                .map(|field| java_member_name(&field.name))
+                .collect(),
         );
     }
     push_shape_value_methods(&mut out, bundle, ty, names);
@@ -1291,9 +1305,19 @@ fn type_field_array_expr(
     names: &JavaNames,
     type_params: &[String],
 ) -> String {
-    let parameters = type_params.iter().enumerate().map(|(index, name)| {
-        (name.clone(), format!("lume.core.LumeType.parameter({}, {index})", java_string_literal(name)))
-    }).collect::<HashMap<_, _>>();
+    let parameters = type_params
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            (
+                name.clone(),
+                format!(
+                    "lume.core.LumeType.parameter({}, {index})",
+                    java_string_literal(name)
+                ),
+            )
+        })
+        .collect::<HashMap<_, _>>();
     let items = fields
         .iter()
         .map(|field| {
@@ -1560,13 +1584,24 @@ fn type_value_expr_with_evidence(
 fn ir_type_uses_type_parameter(ty: &ir::Type, parameters: &HashMap<String, String>) -> bool {
     match ty {
         ir::Type::TypeParam(name) => parameters.contains_key(name),
-        ir::Type::Named { name, args } => parameters.contains_key(name)
-            || args.iter().any(|arg| ir_type_uses_type_parameter(arg, parameters)),
-        ir::Type::Tuple(items) | ir::Type::Union(items) =>
-            items.iter().any(|item| ir_type_uses_type_parameter(item, parameters)),
-        ir::Type::Function { params, ret } => ir_type_uses_type_parameter(ret, parameters)
-            || params.iter().any(|param| ir_type_uses_type_parameter(param, parameters)),
-        ir::Type::Record(fields) => fields.iter().any(|field| ir_type_uses_type_parameter(&field.ty, parameters)),
+        ir::Type::Named { name, args } => {
+            parameters.contains_key(name)
+                || args
+                    .iter()
+                    .any(|arg| ir_type_uses_type_parameter(arg, parameters))
+        }
+        ir::Type::Tuple(items) | ir::Type::Union(items) => items
+            .iter()
+            .any(|item| ir_type_uses_type_parameter(item, parameters)),
+        ir::Type::Function { params, ret } => {
+            ir_type_uses_type_parameter(ret, parameters)
+                || params
+                    .iter()
+                    .any(|param| ir_type_uses_type_parameter(param, parameters))
+        }
+        ir::Type::Record(fields) => fields
+            .iter()
+            .any(|field| ir_type_uses_type_parameter(&field.ty, parameters)),
         _ => false,
     }
 }
@@ -1588,34 +1623,51 @@ fn type_value_expr_impl(
             .cloned()
             .unwrap_or_else(|| type_value_expr(ty, names)),
         ir::Type::Named { name, args } => {
-            let base = if template || is_builtin_container(name) || is_reflection_type(name)
+            let base = if template
+                || is_builtin_container(name)
+                || is_reflection_type(name)
                 || matches!(name.as_str(), "Iterable" | "Eq" | "Hashed" | "Comparable")
             {
-                format!("lume.core.LumeType.primitive({})", java_string_literal(name))
+                format!(
+                    "lume.core.LumeType.primitive({})",
+                    java_string_literal(name)
+                )
             } else {
                 type_value_expr(&ir::Type::named(name), names)
             };
-            let arguments = args
-                .iter()
-                .map(item_expr)
-                .collect::<Vec<_>>()
-                .join(", ");
+            let arguments = args.iter().map(item_expr).collect::<Vec<_>>().join(", ");
             format!("lume.core.LumeType.applied({base}, {arguments})")
         }
         ir::Type::Tuple(items) | ir::Type::Union(items) => {
-            let method = if matches!(ty, ir::Type::Tuple(_)) { "tuple" } else { "union" };
+            let method = if matches!(ty, ir::Type::Tuple(_)) {
+                "tuple"
+            } else {
+                "union"
+            };
             let arguments = items.iter().map(item_expr).collect::<Vec<_>>().join(", ");
             format!("lume.core.LumeType.{method}({arguments})")
         }
         ir::Type::Function { params, ret } => {
-            let arguments = params.iter().chain(std::iter::once(ret.as_ref()))
-                .map(item_expr).collect::<Vec<_>>().join(", ");
+            let arguments = params
+                .iter()
+                .chain(std::iter::once(ret.as_ref()))
+                .map(item_expr)
+                .collect::<Vec<_>>()
+                .join(", ");
             format!("lume.core.LumeType.function({arguments})")
         }
         ir::Type::Record(fields) => {
-            let arguments = fields.iter().map(|field| format!(
-                "lume.core.LumeField.of({}, {})", java_string_literal(&field.name), item_expr(&field.ty)
-            )).collect::<Vec<_>>().join(", ");
+            let arguments = fields
+                .iter()
+                .map(|field| {
+                    format!(
+                        "lume.core.LumeField.of({}, {})",
+                        java_string_literal(&field.name),
+                        item_expr(&field.ty)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             format!("lume.core.LumeType.anonymousShape({arguments})")
         }
         _ => type_value_expr(ty, names),
@@ -2224,7 +2276,9 @@ impl<'a> SourceBodyEmitter<'a> {
         }
         for local in &self.function.locals {
             if let Some(name) = local.name.strip_prefix(ir::TYPE_METADATA_PREFIX) {
-                let value = bindings.get(&local.name).cloned()
+                let value = bindings
+                    .get(&local.name)
+                    .cloned()
                     .unwrap_or_else(|| java_local_name(self.function, local));
                 evidence.insert(name.to_string(), value);
             }
@@ -5233,7 +5287,10 @@ impl<'a> SourceBodyEmitter<'a> {
         out.push_str(indent);
         out.push_str("while (");
         // Lume permits zero-iteration loops; Java rejects a constant-false body.
-        if matches!(literal_condition, Some(core::Expr::Bool { value: false, .. })) {
+        if matches!(
+            literal_condition,
+            Some(core::Expr::Bool { value: false, .. })
+        ) {
             out.push_str("Boolean.FALSE");
         } else {
             out.push_str(&condition);
@@ -8355,15 +8412,25 @@ impl<'a> SourceBodyEmitter<'a> {
         bindings: &HashMap<String, String>,
     ) -> String {
         if !type_arguments.is_empty()
-            && (!self.names.is_java_type(name) || self.names.java_retained_type_arguments.contains(name))
+            && (!self.names.is_java_type(name)
+                || self.names.java_retained_type_arguments.contains(name))
         {
             let evidence = self.lexical_type_evidence(bindings);
-            args.insert(0, java_constructor_type_evidence(type_arguments.iter().map(|ty| {
-                type_value_expr_with_evidence(ty, self.names, &evidence)
-            })));
+            args.insert(
+                0,
+                java_constructor_type_evidence(
+                    type_arguments
+                        .iter()
+                        .map(|ty| type_value_expr_with_evidence(ty, self.names, &evidence)),
+                ),
+            );
         }
         let generic = if type_arguments.is_empty() { "" } else { "<>" };
-        format!("new {}{generic}({})", self.names.named_type(name), args.join(", "))
+        format!(
+            "new {}{generic}({})",
+            self.names.named_type(name),
+            args.join(", ")
+        )
     }
 
     fn shape_union_projection_target(
@@ -8859,40 +8926,45 @@ impl<'a> SourceBodyEmitter<'a> {
             .iter()
             .rposition(Option::is_some)
             .map_or(0, |index| index + 1);
-        let mut constructor_args = if constructor_args[..supplied_count]
-            .iter()
-            .all(Option::is_some)
-        {
-            constructor_args
-                .into_iter()
-                .take(supplied_count)
-                .flatten()
-                .collect::<Vec<_>>()
-        } else {
-            // A sparse named call must preserve omission independently of the
-            // placeholder value, including explicit zero, false, and None.
-            let presence = constructor_args
+        let mut constructor_args =
+            if constructor_args[..supplied_count]
                 .iter()
-                .map(|arg| if arg.is_some() { "true" } else { "false" })
-                .collect::<Vec<_>>()
-                .join(", ");
-            let mut emitted = vec![format!("new boolean[] {{ {presence} }}")];
-            emitted.extend(constructor_fields.iter().zip(constructor_args).map(
-                |(field, arg)| {
-                    arg.unwrap_or_else(|| {
-                        java_default_value(&substitute_java_emit_type(&field.ty, &substitution))
-                    })
-                },
-            ));
-            emitted
-        };
+                .all(Option::is_some)
+            {
+                constructor_args
+                    .into_iter()
+                    .take(supplied_count)
+                    .flatten()
+                    .collect::<Vec<_>>()
+            } else {
+                // A sparse named call must preserve omission independently of the
+                // placeholder value, including explicit zero, false, and None.
+                let presence = constructor_args
+                    .iter()
+                    .map(|arg| if arg.is_some() { "true" } else { "false" })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let mut emitted = vec![format!("new boolean[] {{ {presence} }}")];
+                emitted.extend(constructor_fields.iter().zip(constructor_args).map(
+                    |(field, arg)| {
+                        arg.unwrap_or_else(|| {
+                            java_default_value(&substitute_java_emit_type(&field.ty, &substitution))
+                        })
+                    },
+                ));
+                emitted
+            };
         let generic = if type_def.type_params.is_empty() {
             ""
         } else {
             let evidence = self.lexical_type_evidence(bindings);
-            constructor_args.insert(0, java_constructor_type_evidence(
-                args.iter().map(|ty| type_value_expr_with_evidence(ty, self.names, &evidence)),
-            ));
+            constructor_args.insert(
+                0,
+                java_constructor_type_evidence(
+                    args.iter()
+                        .map(|ty| type_value_expr_with_evidence(ty, self.names, &evidence)),
+                ),
+            );
             "<>"
         };
         Some(format!(
@@ -10039,20 +10111,27 @@ impl<'a> SourceBodyEmitter<'a> {
             {
                 Some(format!("lume.core.LumeRegex.{method}({joined})"))
             }
-            [owner] if self.names.is_java_type(owner) || emitter.is_lume_constructible_type(owner) => {
+            [owner]
+                if self.names.is_java_type(owner) || emitter.is_lume_constructible_type(owner) =>
+            {
                 let is_external = self.names.is_java_type(owner);
                 let (generic, mut emitted) = if is_external {
                     (self.names.java_constructor_type_args(owner), emitted)
                 } else {
-                    (emitter.lume_constructor_type_args(owner),
-                        self.complete_shape_positional_args(owner, &emitted)?)
+                    (
+                        emitter.lume_constructor_type_args(owner),
+                        self.complete_shape_positional_args(owner, &emitted)?,
+                    )
                 };
-                if let ir::Callee::Named { construction_types, .. } = &call.callee
+                if let ir::Callee::Named {
+                    construction_types, ..
+                } = &call.callee
                     && !construction_types.is_empty()
                     && (!is_external || self.names.java_retained_type_arguments.contains(owner))
                 {
                     let function = self.bundle.ir.function(call.function)?;
-                    let evidence = construction_types.iter()
+                    let evidence = construction_types
+                        .iter()
                         .map(|arg| self.emit_lowered_type_evidence(function, arg))
                         .collect::<Option<Vec<_>>>()?;
                     emitted.insert(0, java_constructor_type_evidence(evidence));
@@ -10697,7 +10776,9 @@ impl<'a> SourceBodyEmitter<'a> {
             {
                 return Some(java_local_name(function, local));
             }
-            if let Some((ty, evidence)) = function.blocks.iter()
+            if let Some((ty, evidence)) = function
+                .blocks
+                .iter()
                 .flat_map(|block| &block.statements)
                 .find_map(|statement| match &statement.kind {
                     ir::StatementKind::Assign {
@@ -10707,7 +10788,8 @@ impl<'a> SourceBodyEmitter<'a> {
                     _ => None,
                 })
             {
-                let evidence = evidence.iter()
+                let evidence = evidence
+                    .iter()
                     .map(|item| Some((item.name.clone(), emitter.emit_operand(&item.value)?)))
                     .collect::<Option<HashMap<_, _>>>()?;
                 return Some(type_value_expr_with_evidence(ty, self.names, &evidence));
@@ -11429,7 +11511,9 @@ fn push_explicit_class_constructor(
     let params = java_param_list(function, names, true);
     let visibility = java_member_visibility(function.visibility);
     if generics {
-        let args = function.params.iter()
+        let args = function
+            .params
+            .iter()
             .filter_map(|id| function.locals.get(id.0))
             .map(|local| java_local_name(function, local))
             .collect();
@@ -11463,7 +11547,10 @@ fn push_explicit_class_constructor(
 }
 
 fn java_constructor_type_evidence(evidence: impl IntoIterator<Item = String>) -> String {
-    format!("new lume.core.LumeType[] {{ {} }}", evidence.into_iter().collect::<Vec<_>>().join(", "))
+    format!(
+        "new lume.core.LumeType[] {{ {} }}",
+        evidence.into_iter().collect::<Vec<_>>().join(", ")
+    )
 }
 
 fn java_owner_type_argument(receiver: &str, index: usize) -> String {
@@ -11490,7 +11577,8 @@ fn push_erased_constructor(
     args.insert(0, "new lume.core.LumeType[0]".to_string());
     out.push_str(&format!(
         "\n    {visibility}{}({params}) {{\n        this({});\n    }}\n",
-        java_type_name(&ty.name), args.join(", ")
+        java_type_name(&ty.name),
+        args.join(", ")
     ));
 }
 
@@ -11562,9 +11650,10 @@ fn push_implicit_class_constructors(out: &mut String, ty: &ir::TypeDef, names: &
         {
             presence_name.push('_');
         }
-        out.push_str(&format!("\n    public {name}({}", java_constructor_param_list(
-            generics, &format!("boolean[] {presence_name}"),
-        )));
+        out.push_str(&format!(
+            "\n    public {name}({}",
+            java_constructor_param_list(generics, &format!("boolean[] {presence_name}"),)
+        ));
         for (index, field) in public_fields.iter().enumerate() {
             out.push_str(&format!(
                 ", {} {}",
@@ -12546,7 +12635,9 @@ impl<'a> JavaIrSupport<'a> {
                 ir::Callee::Method { receiver, method } => {
                     self.method_return_type_for_receiver(receiver, method, args.len())
                 }
-                ir::Callee::Named { path, .. } => self.named_runtime_call_return_type(path, args.len()),
+                ir::Callee::Named { path, .. } => {
+                    self.named_runtime_call_return_type(path, args.len())
+                }
                 _ => None,
             },
             ir::RValue::Closure { function, .. } => {
@@ -12910,10 +13001,16 @@ impl JavaNames {
             java_types,
             java_type_kinds,
             java_type_param_counts,
-            java_generated_types: external_classes.iter()
-                .filter(|(_, class)| class.lume_generated).map(|(name, _)| name.clone()).collect(),
-            java_retained_type_arguments: external_classes.iter()
-                .filter(|(_, class)| class.retains_type_arguments).map(|(name, _)| name.clone()).collect(),
+            java_generated_types: external_classes
+                .iter()
+                .filter(|(_, class)| class.lume_generated)
+                .map(|(name, _)| name.clone())
+                .collect(),
+            java_retained_type_arguments: external_classes
+                .iter()
+                .filter(|(_, class)| class.retains_type_arguments)
+                .map(|(name, _)| name.clone())
+                .collect(),
             java_method_params,
             java_method_returns,
         }
@@ -13547,9 +13644,11 @@ fn static_tuple_index(expr: &core::Expr) -> Option<usize> {
 }
 
 fn java_local_name(function: &ir::Function, local: &ir::Local) -> String {
-    let emitted_name = |name: &str| name.strip_prefix(ir::TYPE_METADATA_PREFIX)
-        .map(|parameter| format!("__type_{}", java_member_name(parameter)))
-        .unwrap_or_else(|| java_member_name(name));
+    let emitted_name = |name: &str| {
+        name.strip_prefix(ir::TYPE_METADATA_PREFIX)
+            .map(|parameter| format!("__type_{}", java_member_name(parameter)))
+            .unwrap_or_else(|| java_member_name(name))
+    };
     let base = emitted_name(&local.name);
     let ordinal = function
         .locals

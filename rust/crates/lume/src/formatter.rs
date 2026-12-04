@@ -2097,20 +2097,11 @@ fn main() {
     }
 
     #[test]
-    fn formats_direct_declaration_construction_and_rejects_removed_new_braces() {
+    fn formats_direct_declaration_construction() {
         assert_formatted(
             "class User {name Str}\nfn main(){\nuser User={name:\"Ada\"}\n}\n",
             "class User { name Str }\nfn main() {\n    user User = { name: \"Ada\" }\n}\n",
         );
-        let source = "fn main() { user User = new { name: \"Ada\" } }\n";
-        let result = format(source);
-        assert!(
-            result
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "removed_new_braces")
-        );
-        assert_eq!(result.text, source);
     }
 
     #[test]

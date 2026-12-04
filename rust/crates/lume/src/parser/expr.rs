@@ -1,4 +1,3 @@
-use super::support::spans_touch;
 use super::*;
 
 impl<'a> Parser<'a> {
@@ -389,7 +388,7 @@ impl<'a> Parser<'a> {
 
         fn member_expression_punning_diagnostic(name: &str, span: Span) -> Diagnostic {
             Diagnostic::error(
-                "member_expression_punning_removed",
+                "member_expression_punning",
                 format!(
                     "member expression cannot infer construction field '{name}'; add an explicit field label"
                 ),
@@ -412,8 +411,8 @@ impl<'a> Parser<'a> {
                 }
             } else if self.match_token(TokenKind::LBracket) {
                 self.error_at_current(
-                    "removed_map_brace_syntax",
-                    "computed-key brace syntax has been removed; construct a map with '[key: value]'",
+                    "invalid_construction_entry",
+                    "a construction entry needs a field name; construct a map with '[key: value]'",
                 );
                 return None;
             } else if self.at(TokenKind::Identifier) || self.at_keyword(Keyword::Type) {
@@ -446,7 +445,7 @@ impl<'a> Parser<'a> {
                         if self.match_token(TokenKind::Colon) {
                             self.diagnostics.push(
                                 Diagnostic::error(
-                                    "typed_literal_field_removed",
+                                    "typed_construction_field",
                                     format!(
                                         "construction field '{name}' cannot declare a type; use '{name}: value'"
                                     ),
@@ -482,8 +481,8 @@ impl<'a> Parser<'a> {
                 let key_or_value = self.parse_or_expr()?;
                 if self.match_token(TokenKind::Colon) {
                     self.diagnostics.push(Diagnostic::error(
-                        "removed_map_brace_syntax",
-                        "map brace construction has been removed; construct a map with '[key: value]'",
+                        "invalid_construction_entry",
+                        "a construction entry needs a field name; construct a map with '[key: value]'",
                         key_or_value.span(),
                     ));
                     return None;
@@ -594,7 +593,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    pub(super) fn is_removed_interface_led_expr_start(&self) -> bool {
+    pub(super) fn is_interface_led_expr_start(&self) -> bool {
         if !self.allow_trailing_block_call || !self.can_start_type_ref() {
             return false;
         }
@@ -654,7 +653,7 @@ impl<'a> Parser<'a> {
         ) || self.starts_local_callable_decl_at(lookahead)
     }
 
-    pub(super) fn parse_removed_interface_led_expr(&mut self) -> Option<Expr> {
+    pub(super) fn parse_interface_led_expr(&mut self) -> Option<Expr> {
         let first = self.parse_type_ref()?;
         let start = first.span();
         let mut interfaces = vec![first];
@@ -662,207 +661,11 @@ impl<'a> Parser<'a> {
             interfaces.extend(self.parse_interface_ref_list_after_with()?);
         }
         self.diagnostics.push(Diagnostic::error(
-            "removed_interface_led_construction",
+            "interface_led_construction",
             "anonymous interface implementations start with 'object with'; write 'object with Interface { ... }' or 'object with Interface, Other { ... }'",
             start.cover(self.current_span()),
         ));
         self.parse_anonymous_object_body(start, interfaces)
-    }
-
-    fn parse_anonymous_shape_body(
-        &mut self,
-        start: Span,
-        interfaces: Vec<TypeRef>,
-    ) -> Option<Expr> {
-        self.consume(
-            TokenKind::LBrace,
-            "expected '{' after anonymous shape interface list",
-        )?;
-        self.skip_newlines();
-        let mut fields = Vec::new();
-        let mut methods = Vec::new();
-        let mut field_names = Vec::<(String, Span)>::new();
-        let mut method_names = Vec::<(String, bool, Span)>::new();
-
-        while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
-            let annotations = self.parse_annotations()?;
-            let visibility = self.parse_visibility();
-            if self.at_keyword(Keyword::Fn)
-                || self.at_keyword(Keyword::Get)
-                || self.starts_callable_decl()
-            {
-                let method = self.parse_method_decl(annotations, visibility, false)?;
-                if method.name == "new" {
-                    self.diagnostics.push(Diagnostic::error(
-                        "invalid_anonymous_shape_constructor",
-                        "anonymous shapes cannot declare constructors; initialize fields in the shape body",
-                        method.span,
-                    ));
-                }
-                if let Some((_, previous)) =
-                    field_names.iter().find(|(name, _)| name == &method.name)
-                {
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "member_name_collision",
-                            format!(
-                                "anonymous shape member '{}' is declared as both a stored field and a {}; stored fields, getters, and methods must use distinct names",
-                                method.name,
-                                if method.getter { "getter" } else { "method" }
-                            ),
-                            method.span,
-                        )
-                        .with_note(format!(
-                            "the '{}' field is at line {}",
-                            method.name, previous.start_pos.line
-                        )),
-                    );
-                } else if let Some((_, previous_getter, previous)) = method_names
-                    .iter()
-                    .find(|(name, getter, _)| name == &method.name && (method.getter || *getter))
-                {
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "member_name_collision",
-                            if method.getter && *previous_getter {
-                                format!(
-                                    "anonymous shape getter '{}' is declared more than once; getters cannot be overloaded",
-                                    method.name
-                                )
-                            } else {
-                                format!(
-                                    "anonymous shape member '{}' is declared as both a getter and a method; getters and methods must use distinct names",
-                                    method.name
-                                )
-                            },
-                            method.span,
-                        )
-                        .with_note(format!(
-                            "the previous '{}' declaration is at line {}",
-                            method.name, previous.start_pos.line
-                        )),
-                    );
-                }
-                method_names.push((method.name.clone(), method.getter, method.span));
-                methods.push(method);
-                self.skip_newlines();
-                continue;
-            }
-
-            let (name, name_span) =
-                self.expect_data_name("expected anonymous shape field or method")?;
-            let initializer = if self.match_token(TokenKind::Colon) {
-                self.parse_expr()?
-            } else if self.at(TokenKind::Comma)
-                || self.at(TokenKind::Newline)
-                || self.at(TokenKind::RBrace)
-            {
-                Expr::Identifier {
-                    name: name.clone(),
-                    span: name_span,
-                }
-            } else if self.can_start_type_ref() {
-                self.parse_type_ref()?;
-                if self.match_token(TokenKind::Colon) {
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "typed_literal_field_removed",
-                            format!(
-                                "construction field '{name}' cannot declare a type; use '{name}: value'"
-                            ),
-                            name_span.cover(self.previous_span()),
-                        )
-                        .with_help(
-                            "declare the shape type separately and construct its fields with 'field: value'",
-                        ),
-                    );
-                    self.parse_expr()?
-                } else {
-                    self.error_at_current(
-                        "unexpected_token",
-                        "expected ':' after anonymous shape field name",
-                    );
-                    return None;
-                }
-            } else {
-                self.error_at_current(
-                    "unexpected_token",
-                    "expected ': value' or a punned anonymous shape field",
-                );
-                return None;
-            };
-            let field_span = name_span.cover(initializer.span());
-            if let Some((_, previous)) = field_names.iter().find(|(member, _)| member == &name) {
-                self.diagnostics.push(
-                    Diagnostic::error(
-                        "duplicate_shape_member",
-                        format!("duplicate anonymous shape member '{}'", name),
-                        field_span,
-                    )
-                    .with_note(format!(
-                        "the first '{}' member is at line {}",
-                        name, previous.start_pos.line
-                    )),
-                );
-            } else if let Some((_, getter, previous)) =
-                method_names.iter().find(|(member, _, _)| member == &name)
-            {
-                self.diagnostics.push(
-                    Diagnostic::error(
-                        "member_name_collision",
-                        format!(
-                            "anonymous shape member '{}' is declared as both a {} and a stored field; stored fields, getters, and methods must use distinct names",
-                            name,
-                            if *getter { "getter" } else { "method" }
-                        ),
-                        field_span,
-                    )
-                    .with_note(format!(
-                        "the '{}' callable is at line {}",
-                        name, previous.start_pos.line
-                    )),
-                );
-            } else {
-                field_names.push((name.clone(), field_span));
-            }
-            fields.push(FieldDecl {
-                from_mixin: false,
-                annotations,
-                visibility,
-                mutable: false,
-                name,
-                ty: None,
-                initializer: Some(initializer),
-                span: field_span,
-            });
-
-            let separated_by_comma = self.match_token(TokenKind::Comma);
-            let separated_by_newline = if separated_by_comma {
-                false
-            } else {
-                self.match_token(TokenKind::Newline)
-            };
-            self.skip_newlines();
-            if self.at(TokenKind::RBrace) {
-                break;
-            }
-            if !separated_by_comma && !separated_by_newline && !self.at(TokenKind::Eof) {
-                self.error_at_current(
-                    "unexpected_token",
-                    "expected ',' or newline between anonymous shape members",
-                );
-                return None;
-            }
-        }
-
-        let end = self.consume(TokenKind::RBrace, "expected '}' after anonymous shape body")?;
-        Some(Expr::AnonymousObject {
-            kind: TypeKind::Record,
-            interfaces,
-            fields,
-            methods,
-            span: start.cover(end),
-        })
     }
 
     fn parse_contextual_new_expr(&mut self) -> Option<Expr> {
@@ -874,16 +677,6 @@ impl<'a> Parser<'a> {
             return Some(Expr::ContextualNew {
                 args,
                 span: start.cover(end),
-            });
-        }
-        if self.match_token(TokenKind::LBrace) {
-            self.diagnostics.push(Diagnostic::error(
-                "removed_new_braces",
-                "'new { ... }' was removed; use 'Type { ... }' or bare field braces in a directly typed declaration",
-                start,
-            ));
-            return self.with_trailing_block_calls_allowed(|parser| {
-                parser.finish_brace_record_literal_expr(start)
             });
         }
         self.error_at_current(
@@ -1239,7 +1032,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_comparison_expr(&mut self) -> Option<Expr> {
         self.parse_non_associative(
-            |parser| parser.parse_removed_shape_update_expr(),
+            |parser| parser.parse_term_expr(),
             &[
                 (TokenKind::Less, BinaryOp::Less),
                 (TokenKind::LessEq, BinaryOp::LessEq),
@@ -1249,21 +1042,6 @@ impl<'a> Parser<'a> {
             "non_associative_comparison",
             "comparison",
         )
-    }
-
-    fn parse_removed_shape_update_expr(&mut self) -> Option<Expr> {
-        let expr = self.parse_term_expr()?;
-        while self.match_keyword(Keyword::With) {
-            let start = self.previous_span();
-            self.skip_newlines();
-            let patch = self.parse_term_expr()?;
-            self.diagnostics.push(Diagnostic::error(
-                "removed_shape_update",
-                "shape update syntax 'value with { ... }' was removed; use '{ ...value, field: replacement }'",
-                start.cover(patch.span()),
-            ));
-        }
-        Some(expr)
     }
 
     pub(super) fn parse_term_expr(&mut self) -> Option<Expr> {
@@ -1389,24 +1167,11 @@ impl<'a> Parser<'a> {
             let start = self.previous_span();
             self.skip_newlines();
             let value = self.parse_unary_expr()?;
-            if self.at(TokenKind::Identifier) && self.current().lexeme == "catch" {
-                self.error_at_current(
-                    "removed_try_catch",
-                    "try catch syntax was removed; transform the source before try, for example 'try source.mapError { err => mappedFailure }'",
-                );
-            }
             let span = start.cover(value.span());
             return Some(Expr::Try {
                 value: Box::new(value),
                 span,
             });
-        }
-        if self.at_removed_lift_operator() {
-            self.error_at_current(
-                "lift_removed",
-                "lift operator was removed; use explicit try/let extraction and construct the value directly",
-            );
-            return None;
         }
         if self.match_token(TokenKind::Caret) {
             let start = self.previous_span();
@@ -1966,19 +1731,6 @@ impl<'a> Parser<'a> {
         self.match_token(TokenKind::FatArrow)
     }
 
-    fn at_removed_lift_operator(&self) -> bool {
-        if self.current_kind() != TokenKind::Identifier || self.current().lexeme != "lift" {
-            return false;
-        }
-        let Some(next) = self.tokens.get(self.index + 1) else {
-            return false;
-        };
-        if next.kind == TokenKind::LBrace {
-            return true;
-        }
-        next.kind == TokenKind::LParen && !spans_touch(self.current_span(), next.span)
-    }
-
     fn parse_member_name(&mut self, message: &'static str) -> Option<(String, Span)> {
         if self.at(TokenKind::Keyword(Keyword::Annotation))
             || self.at(TokenKind::Keyword(Keyword::Case))
@@ -2075,8 +1827,8 @@ impl<'a> Parser<'a> {
             return self
                 .with_trailing_block_calls_allowed(|parser| parser.parse_contextual_new_expr());
         }
-        if self.can_start_type_ref() && self.is_removed_interface_led_expr_start() {
-            return self.parse_removed_interface_led_expr();
+        if self.can_start_type_ref() && self.is_interface_led_expr_start() {
+            return self.parse_interface_led_expr();
         }
         match self.current_kind() {
             TokenKind::Identifier | TokenKind::Keyword(Keyword::Get) => {
@@ -2132,58 +1884,14 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Keyword(Keyword::Class) => {
                 let _ = self.consume_keyword(Keyword::Class, "expected 'class'")?;
-                let message = if self.at(TokenKind::LBrace) {
-                    "anonymous shape literals now use '{ ... }'; 'class { ... }' was removed"
-                } else {
-                    "anonymous shape literals use '{ ... }'; 'class(...)' is not supported"
-                };
-                self.error_at_current("unexpected_token", message);
+                self.error_at_current(
+                    "unexpected_token",
+                    "'class' is a declaration keyword, not an expression; write '{ field: value }' for an anonymous shape",
+                );
                 None
             }
             TokenKind::Keyword(Keyword::Shape) => {
-                let start = self.consume_keyword(Keyword::Shape, "expected 'shape'")?;
-                if self.match_keyword(Keyword::With) {
-                    let interfaces = self.parse_interface_ref_list_after_with()?;
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "removed_shape_expression",
-                            "expression-level 'shape with' has been removed; use 'object with Interface { ... }' for anonymous behavior",
-                            start.cover(self.current_span()),
-                        )
-                        .with_help(
-                            "keep 'shape' for named declarations and declared-union alternatives only",
-                        ),
-                    );
-                    return self.parse_anonymous_shape_body(start, interfaces);
-                }
-                if self.match_token(TokenKind::LParen) {
-                    let _args =
-                        self.with_trailing_block_calls_allowed(|parser| parser.parse_call_args())?;
-                    let end = self.consume(TokenKind::RParen, "expected ')' after shape values")?;
-                    self.diagnostics.push(Diagnostic::error(
-                        "removed_positional_shape_construction",
-                        "positional 'shape(...)' construction has been removed; use field braces or a named shape constructor",
-                        start.cover(end),
-                    ));
-                    return Some(Expr::Unit {
-                        span: start.cover(end),
-                    });
-                }
-                if self.match_token(TokenKind::LBrace) {
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "removed_shape_expression",
-                            "expression-level 'shape { ... }' has been removed; use field braces or a named shape constructor",
-                            start,
-                        )
-                        .with_help(
-                            "write '{ field: value }' for labeled fields, 'Type { field }' for punning, or specify an empty shape target",
-                        ),
-                    );
-                    return self.with_trailing_block_calls_allowed(|parser| {
-                        parser.finish_brace_record_literal_expr(start)
-                    });
-                }
+                let _ = self.consume_keyword(Keyword::Shape, "expected 'shape'")?;
                 self.error_at_current(
                     "unexpected_token",
                     "'shape' is a declaration/type keyword, not an expression; use '{ field: value }', 'Type { field }', or 'object with Interface { ... }'",
@@ -2391,8 +2099,8 @@ impl<'a> Parser<'a> {
         self.skip_newlines();
         if self.at(TokenKind::Colon) {
             self.error_at_current(
-                "removed_empty_map_literal",
-                "empty map literal '[:]' was removed; use '[]' with an expected map type",
+                "empty_map_literal",
+                "'[:]' is not a map literal; use '[]' with an expected map type",
             );
             while !self.at(TokenKind::RBracket) && !self.at(TokenKind::Eof) {
                 self.advance();

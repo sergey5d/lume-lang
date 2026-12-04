@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*'type Account = class \{ \.\.\. \}' has been removed; declare the class directly.*
+# .*'type Account = class \{ \.\.\. \}' does not declare a class; declare it directly.*
 
 type Account = class {
     name Str

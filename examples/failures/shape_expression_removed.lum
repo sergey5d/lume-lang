@@ -1,7 +1,0 @@
-# FAIL_REGEX:
-# .*expression-level 'shape \{ \.\.\. \}' has been removed.*
-
-fn main() {
-    value = shape { x: 1 }
-    println(value)
-}

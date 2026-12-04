@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*'\[:\]' is not a map literal; use '\[\]' with an expected map type.*
+
+fn main() {
+    values [Str: Int] = [: 5]
+}

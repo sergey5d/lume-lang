@@ -1,6 +1,0 @@
-# FAIL_REGEX:
-# .*remove 'reified'; Lume type parameters carry runtime type metadata automatically.*
-
-class Box[reified A] {
-    value A
-}

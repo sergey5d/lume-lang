@@ -70,19 +70,6 @@ impl<'a> Parser<'a> {
                 self.restore(checkpoint);
                 self.parse_let_stmt()
             }
-            TokenKind::Identifier
-                if self.current().lexeme == "guard"
-                    && matches!(
-                        self.next_significant_token().kind,
-                        TokenKind::Identifier | TokenKind::LBrace
-                    ) =>
-            {
-                self.error_at_current(
-                    "guard_removed",
-                    "guard binding syntax was removed; use 'let PATTERN = value else ...' for recoverable refutable bindings",
-                );
-                None
-            }
             TokenKind::Keyword(Keyword::Var) => {
                 let stmt = self.parse_binding_stmt_after_var()?;
                 Some(Stmt::Binding(stmt))
@@ -108,20 +95,6 @@ impl<'a> Parser<'a> {
                 if self.starts_local_callable_decl() {
                     let function = self.parse_function_decl(Vec::new(), Visibility::Default)?;
                     return Some(Stmt::LocalFunction(function));
-                }
-                if self.at_removed_assert_statement() {
-                    self.error_at_current(
-                        "removed_assert_statement",
-                        "assert statement syntax was removed; use assert(condition) or assert(condition, message)",
-                    );
-                    return None;
-                }
-                if self.at_removed_expect_statement() {
-                    self.error_at_current(
-                        "expect_removed",
-                        "expect binding syntax was removed; use 'let PATTERN = value else panic(...)' for assertive refutable bindings",
-                    );
-                    return None;
                 }
                 if let Some(binding) = self.try_parse_binding_stmt() {
                     return Some(Stmt::Binding(binding));
@@ -341,11 +314,12 @@ impl<'a> Parser<'a> {
                 )
             } else {
                 (
-                    "parallel_binding_removed",
+                    "parallel_binding",
                     "comma-separated declarations are not supported; declare each name separately or use 'let (...) = value' to unpack a tuple",
                 )
             };
-            self.diagnostics.push(Diagnostic::error(code, message, comma));
+            self.diagnostics
+                .push(Diagnostic::error(code, message, comma));
         } else if let Some(extra) = values.get(1) {
             self.diagnostics.push(Diagnostic::error(
                 "multiple_binding_initializers",
@@ -361,51 +335,6 @@ impl<'a> Parser<'a> {
             destructure: None,
             span: start.cover(end),
         })
-    }
-
-    fn at_removed_assert_statement(&self) -> bool {
-        self.current_kind() == TokenKind::Identifier
-            && self.current().lexeme == "assert"
-            && matches!(
-                self.tokens.get(self.index + 1).map(|token| token.kind),
-                Some(
-                    TokenKind::Identifier
-                        | TokenKind::Integer
-                        | TokenKind::Float
-                        | TokenKind::Decimal
-                        | TokenKind::String
-                        | TokenKind::Caret
-                        | TokenKind::Bang
-                        | TokenKind::Minus
-                        | TokenKind::LBracket
-                        | TokenKind::LBrace
-                        | TokenKind::Keyword(Keyword::True)
-                        | TokenKind::Keyword(Keyword::False)
-                )
-            )
-    }
-
-    fn at_removed_expect_statement(&self) -> bool {
-        self.current_kind() == TokenKind::Identifier
-            && self.current().lexeme == "expect"
-            && matches!(
-                self.tokens.get(self.index + 1).map(|token| token.kind),
-                Some(
-                    TokenKind::Identifier
-                        | TokenKind::Integer
-                        | TokenKind::Float
-                        | TokenKind::Decimal
-                        | TokenKind::String
-                        | TokenKind::Caret
-                        | TokenKind::Bang
-                        | TokenKind::Minus
-                        | TokenKind::LParen
-                        | TokenKind::LBracket
-                        | TokenKind::LBrace
-                        | TokenKind::Keyword(Keyword::True)
-                        | TokenKind::Keyword(Keyword::False)
-                )
-            )
     }
 
     pub(super) fn parse_binding(&mut self, mutable: bool) -> Option<Binding> {

@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*a construction entry needs a field name; construct a map with '\[key: value\]'.*
+
+fn main() {
+    values = Map {
+        "one": 1
+    }
+}

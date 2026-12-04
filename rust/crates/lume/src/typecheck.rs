@@ -8123,10 +8123,10 @@ impl<'a> Checker<'a> {
 
         self.infer_type_subst_from_generic_conditions(conditions, &mut subst);
         for (arg_span, actual, raw_expected) in checked_args {
-            let expected = materialize_type_with_scope(
-                &substitute_type(&raw_expected, &subst),
-                &|name| self.is_type_param(name),
-            );
+            let expected =
+                materialize_type_with_scope(&substitute_type(&raw_expected, &subst), &|name| {
+                    self.is_type_param(name)
+                });
             self.require_assignable(
                 &actual,
                 &expected,
@@ -8149,10 +8149,9 @@ impl<'a> Checker<'a> {
             );
         }
 
-        let ret = materialize_type_with_scope(
-            &substitute_type(ret, &subst),
-            &|name| self.is_type_param(name),
-        );
+        let ret = materialize_type_with_scope(&substitute_type(ret, &subst), &|name| {
+            self.is_type_param(name)
+        });
         (self.capture_wildcards(ret), subst, argument_shape_valid)
     }
 
@@ -11923,26 +11922,6 @@ impl<'a> Checker<'a> {
         if let Some((alias, member)) = crate::mixins::aliases::member_selector(name) {
             return format!("mixin alias '{alias}' has no method or getter '{member}'");
         }
-        if name == "getOr"
-            && !matches!(receiver_ty, Ty::Unknown)
-            && self.unwrap_known_lifted_type(receiver_ty).is_some()
-        {
-            return format!(
-                "method 'getOr' was removed from '{}'; use '<value> ?? fallback' for lazy fallback extraction",
-                receiver_ty.describe(),
-            );
-        }
-
-        if name == "orPanic"
-            && !matches!(receiver_ty, Ty::Unknown)
-            && self.unwrap_known_lifted_type(receiver_ty).is_some()
-        {
-            return format!(
-                "method 'orPanic' was removed from '{}'; use postfix '!' for unsafe extraction",
-                receiver_ty.describe(),
-            );
-        }
-
         if let Ty::Function(_, _) = receiver_ty {
             if let Expr::Member {
                 receiver: method_receiver,
@@ -16024,9 +16003,7 @@ fn materialize_type_with_scope(ty: &Ty, in_scope: &impl Fn(&str) -> bool) -> Ty 
         Ty::TypeParam(name) if in_scope(name) => ty.clone(),
         Ty::TypeParam(_) => Ty::Unknown,
         Ty::Never => Ty::Never,
-        Ty::Named(name, args) => {
-            Ty::Named(name.clone(), args.iter().map(materialize).collect())
-        }
+        Ty::Named(name, args) => Ty::Named(name.clone(), args.iter().map(materialize).collect()),
         Ty::Union(members) => Ty::union(members.iter().map(materialize)),
         Ty::Tuple(items) => Ty::Tuple(items.iter().map(materialize).collect()),
         Ty::Record(fields) => Ty::Record(
@@ -16605,15 +16582,22 @@ fn main() Int {
 
     #[test]
     fn mixin_aliases_do_not_capture_explicit_type_arguments() {
-        let accepted = check_path(
-            workspace_root().join("examples/issues/mixin_alias_type_arguments.lum"),
-        )
-        .unwrap();
-        assert!(accepted.diagnostics.is_empty(), "{:#?}", accepted.diagnostics);
+        let accepted =
+            check_path(workspace_root().join("examples/issues/mixin_alias_type_arguments.lum"))
+                .unwrap();
+        assert!(
+            accepted.diagnostics.is_empty(),
+            "{:#?}",
+            accepted.diagnostics
+        );
         let ordinary_name = check_program(&parse_inline(
             "fn main() {\n__lume_mixin_alias_value_Int = 42\nassert(__lume_mixin_alias_value_Int == 42)\n}",
         ));
-        assert!(ordinary_name.diagnostics.is_empty(), "{:#?}", ordinary_name.diagnostics);
+        assert!(
+            ordinary_name.diagnostics.is_empty(),
+            "{:#?}",
+            ordinary_name.diagnostics
+        );
     }
 
     #[test]
@@ -16645,7 +16629,11 @@ fn main() Int {
             workspace_root().join("examples/issues/mixin_alias_anonymous_object_members.lum"),
         )
         .unwrap();
-        assert!(accepted.diagnostics.is_empty(), "{:#?}", accepted.diagnostics);
+        assert!(
+            accepted.diagnostics.is_empty(),
+            "{:#?}",
+            accepted.diagnostics
+        );
 
         for source in [
             "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() Int {\nobj = object {\np Int = 40\ncopy Int = p + 2\nfn read() Int = copy\n}\nobj.read()\n}\n}",
@@ -19576,43 +19564,6 @@ fn main() {
         );
         let result = check_program(&program);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-    }
-
-    #[test]
-    fn rejects_removed_collection_aliases() {
-        let program = parse_inline(
-            r#"
-fn main() Unit {
-    values = Vector(1, 2, 3)
-    values.append(4)
-    println(values.head)
-    println(values.reduce(0, (acc, value) => acc + value))
-}
-"#,
-        );
-        let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "unknown_member" && diagnostic.message.contains("append")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
-        assert!(
-            result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "unknown_member" && diagnostic.message.contains("head")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
-        assert!(
-            result
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "invalid_argument_count"),
-            "{:#?}",
-            result.diagnostics
-        );
     }
 
     #[test]
@@ -24215,83 +24166,6 @@ type Second = First
             "{:#?}",
             result.diagnostics
         );
-    }
-
-    #[test]
-    fn rejects_removed_or_panic_methods_on_lifted_values() {
-        let program = parse_inline(
-            r#"
-fn fromOption(value Option[Int]) Int = value.orPanic()
-fn fromResult(value Result[Int, Str]) Int = value.orPanic()
-fn fromEither(value Either[Str, Int]) Int = value.orPanic()
-"#,
-        );
-        let result = check_program(&program);
-        let removed = result
-            .diagnostics
-            .iter()
-            .filter(|diag| {
-                diag.code == "unknown_member"
-                    && diag.message.contains("method 'orPanic' was removed")
-                    && diag.message.contains("postfix '!'")
-            })
-            .count();
-        assert_eq!(removed, 3, "{:#?}", result.diagnostics);
-    }
-
-    #[test]
-    fn rejects_removed_get_or_methods_on_lifted_values() {
-        let program = parse_inline(
-            r#"
-fn fromOption(value Option[Int]) Int = value.getOr(0)
-fn fromResult(value Result[Int, Str]) Int = value.getOr(0)
-fn fromEither(value Either[Str, Int]) Int = value.getOr(0)
-"#,
-        );
-        let result = check_program(&program);
-        let removed = result
-            .diagnostics
-            .iter()
-            .filter(|diag| {
-                diag.code == "unknown_member"
-                    && diag.message.contains("method 'getOr' was removed")
-                    && diag.message.contains("?? fallback")
-            })
-            .count();
-        assert_eq!(removed, 3, "{:#?}", result.diagnostics);
-    }
-
-    #[test]
-    fn rejects_legacy_rune_at() {
-        let program = parse_inline("fn oldAccess(text Str) Char? = text.runeAt(0)");
-        let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "unknown_member" && diagnostic.message.contains("runeAt")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
-    }
-
-    #[test]
-    fn rejects_removed_panic_only_helpers() {
-        let program = parse_inline(
-            r#"
-fn character(text Str) Char = text.expectCharAt(0)
-fn reflection(method Method, receiver Any) Any = method.invoke(receiver)
-"#,
-        );
-        let result = check_program(&program);
-        for removed in ["expectCharAt", "invoke"] {
-            assert!(
-                result.diagnostics.iter().any(|diagnostic| {
-                    diagnostic.code == "unknown_member" && diagnostic.message.contains(removed)
-                }),
-                "missing diagnostic for removed helper '{removed}': {:#?}",
-                result.diagnostics
-            );
-        }
     }
 
     #[test]
