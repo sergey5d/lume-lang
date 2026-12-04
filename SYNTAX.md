@@ -1396,64 +1396,48 @@ updated = account.withBalance(42)
 
 ## Construction
 
-This section defines target selection and brace interpretation for every
-construction expression. Class input contracts are defined once under
+This section defines how braces are classified and how a construction
+expression finds its target. Class input contracts are defined once under
 [Constructors](#constructors).
 
 ### Brace classification
 
-Braces carry several meanings. Classification is syntactic and uses the tokens
-before the braces and the first entry inside them:
+Classification is syntactic. It uses the tokens before the braces and the first
+entry inside them:
 
 ```txt
-{ field: value }                 # shape construction, or directly typed class initializer
-{ ...source }                    # same target rules; spread supplies named inputs
-{ expression }                   # block expression
-{}                               # empty construction; target required
-Type { field: value }            # named field construction or union payload
+call { x => ... }                # trailing lambda; an explicit lambda head wins
+{ field: value }                 # construction: a shape, or a class via declaration shorthand
+{ ...source }                    # construction; the spread supplies named inputs
+Type { field: value }            # named construction or union payload
 Type { field }                   # named construction with field punning
-call { x => ... }                # trailing lambda
-object { field Type = value; fn method() Type = value }
-object with Interface { field Type = value; fn method() Type = value }
-new(value, other)                # positional construction; class target comes from declaration type
+{ expression }                   # block
+{}                               # empty construction; a target is required
+object { ... }                   # anonymous object value, not a constructor call
+object with Interface { ... }
+new(value, other)                # positional construction; parentheses, not braces
 ```
 
-`new` accepts parentheses, not braces. Named-field construction uses bare
-braces in a directly typed declaration or an explicit `Type { ... }` target.
-
-A single-expression brace such as `{ value }` is a block, not an anonymous
-shape. Write `{ value: value }` or `Type { value }` for construction. Unit values use `()`.
-Braces required by declarations and control-flow constructs remain body
-delimiters:
-
-```txt
-class Marker {}
-fn noop() {}
-fn noop2() = ()
-fn invalid() = {}            # error: construction, not Unit
-fn make() EmptyUser = EmptyUser {} # explicit class construction
-```
-
-A leading labeled field or spread selects construction; otherwise bare braces
-select a block. An explicit lambda head after a callee takes precedence over
-field construction. Commas appearing later inside a block do not reclassify it:
+- A leading labeled field or spread selects construction; otherwise bare braces
+  are a block. `{ x }` is therefore a block, and punning requires a named
+  target: `Type { x }`. Commas appearing later inside a block do not
+  reclassify it.
+- The same rule applies after a callable-body `=`, lambda `=>`, match-case
+  `=>`, and `yield`.
+- Classification selects only the first expression; postfix and infix parsing
+  continue normally.
+- Braces never produce `Unit`; write `()`. A direct callable body such as
+  `fn noop() {}` is a body delimiter and produces Unit, but an `=` body with
+  empty braces is an empty construction without a target.
+- Braces required by declarations and control flow (`class Marker {}`,
+  `if ... {}`) remain body delimiters.
 
 ```txt
 result = {
-    left, right = 1, 2
+    left, right = 1, 2           # block: the first entry is not a labeled field
     left + right
 }
 
-consume { value =>
-    left, right = 1, 2
-    value + left + right
-}
-```
-
-The same rule applies after a callable-body `=`, lambda `=>`, match-case `=>`,
-and `yield`:
-
-```txt
 fn origin() Point = { x: 0, y: 0 }
 mapper = value => { x: value, y: 0 }
 
@@ -1466,152 +1450,138 @@ points = for value <- values yield {
     x: value
     y: 0
 }
+
+fn readX() Int = { x: 1 }.x      # construction, then member access
+fn answer() Int = { 40 } + 2     # block, then infix
+fn calculation() Int = { 40 }    # a bare block body stays a block
+
+fn noop() {}                     # Unit body
+fn noop2() = ()
+fn invalid() = {}                # error: empty construction has no target
 ```
 
 ### Target selection
 
-An explicitly typed binding or stored-field declaration may supply a class
-construction target to its direct initializer. This is declaration shorthand:
-`user User = { name: "Ada" }` invokes the same constructor as
-`user User = User { name: "Ada" }`. Constructor inputs, visibility, defaults,
-and execution are unchanged. Transparent parentheses do not change this rule.
+Shape targets and class targets are found differently.
 
-At other sites, a class construction must name the class. Bare fields can still
-use an expected named or anonymous shape schema, or infer an anonymous shape
-when their fields supply the schema:
+**Shape targets flow from context.** The expected type of a typed binding,
+stored field, return type, call parameter, indexed assignment, tuple element,
+`for ... yield` result, or generic callback supplies a named or anonymous shape
+schema. Expected types continue through parentheses. Once a `for ... yield`
+source has established its collection family, the expected result supplies the
+element type; context does not choose the source family. Without an expected
+type, non-empty field braces infer an anonymous shape from their fields.
 
 ```txt
-point Point = {
-    x: 10
-    y: 20
-}
+fn makePoint(x Int, y Int) Point = { x: x, y: y }
+rollups[key] := { count: 0, total: 0 }
+describe({ name: "Cara", age: 14 })        # parameter supplies the schema
+fn narrow() Rollup? = source().map(r => { ...r })
+pair (Point, Point) = ({ x: 1, y: 2 }, { x: 3, y: 4 })
+points [Point] = for value <- [1, 2] yield { x: value, y: 0 }
 
-user User = {
-    name: "Ada"
-    age: 42
-}
-
-anonymous = {
-    x: 10
-    y: 20
-}
-
+anonymous = { x: 10, y: 20 }                 # inferred anonymous shape
 copy = { ...source }
-
-nothing Unit = ()          # Unit value
-user EmptyUser = {}        # direct declaration; ordinary zero-input constructor
-names [Str] = []           # empty Vector literal
-
-empty = {}                 # error: no construction target
 ```
 
-Empty braces require a concrete target. A directly typed declaration may supply
-a class or concrete collection; other expression sites may supply a shape.
-The target's normal zero-input construction rules apply. Braces never produce
-`Unit`; write `()` for Unit. `Any`, an interface, a union, or no expected type
-does not identify an empty construction target:
+An inferred anonymous shape may widen to `Any`, but it does not implicitly
+implement an interface or choose a declared-union alternative:
 
 ```txt
-unknown Any = {}       # error: Any is not a concrete target
-nothing Unit = {}      # error: write () for Unit
-empty {} = {}          # explicit empty structural target
-point { x Int } = {}   # error: required field x is missing
-```
-
-An exact empty direct callable body produces `Unit` because the braces delimit
-the callable body rather than an expression. An `=` body must use `()` when it
-produces Unit:
-
-```txt
-fn noop() {}
-fn noop2() = ()
-fn invalid() = {} # error: empty construction has no target
-```
-
-An explicit return type supplies shape context, but does not select a class
-constructor. Name the class in a return expression:
-
-```txt
-fn createCache() Cache = Cache {} # construct Cache explicitly
-fn invalidCache() Cache = {}      # error: not a directly typed declaration
-fn createCache() Cache {}   # error: empty Unit body does not return Cache
-```
-
-Shape context flows from typed bindings, return types, indexed assignments, and
-known function parameters. Class targets do not flow through those expressions:
-
-```txt
-fn makePoint(x Int, y Int) Point = {
-    x: x
-    y: y
-}
-
-rollups[key] := {
-    count: 0
-    total: 0
-}
-
-save(User { name: "Ada", age: 42 })
-save({ name: "Ada", age: 42 }) # invalid when save expects a class
-```
-
-Expected input types still flow into nested shape construction. A nested class
-construction must name its own target, even inside a directly typed initializer:
-
-```txt
-class Person {
-    name Str
-    age Int
-}
-
-class Team {
-    leader Person
-}
-
-team Team = {
-    leader: Person {
-        name: "Ada"
-        age: 10
-    }
-}
-```
-
-Field punning is ambiguous inside bare braces because `{ x }` is a block.
-Write a named target to use punning. A punned field `x` means `x: x` and is
-matched by name, never by position:
-
-```txt
-point = Point { x, y }
-user = User { name, age }
-anonymous = { x: x, y: y }
-empty {} = {}
-```
-
-A nonempty construction without a target infers an anonymous shape from its
-fields. An inferred shape may widen to `Any`, but does not implicitly implement
-an interface or choose a nominal union alternative:
-
-```txt
-value Any = { x: x, y: y }                 # anonymous shape widened to Any
-value Printable = { x: x, y: y }           # invalid
+value Any = { x: x, y: y }                  # anonymous shape widened to Any
+value Printable = { x: x, y: y }            # invalid
 value Success | Failure = { message: text } # invalid: no nominal alternative is chosen
 ```
 
-Expected types continue through parentheses and into corresponding tuple
-elements. Once a `for ... yield` source has established its collection family,
-the expected result supplies the yielded element or success type. Context does
-not choose the source family:
+**Class targets must be named**, with one shorthand: a directly typed binding or
+stored-field declaration supplies its class to its immediate initializer, so
+`user User = { name: "Ada" }` invokes the same constructor as
+`user User = User { name: "Ada" }`. Inputs, visibility, defaults, and execution
+are unchanged, and transparent parentheses do not break the rule. At every
+other site, including return expressions, call arguments, nested inputs,
+indexed assignment, and `yield`, class construction names the class:
 
 ```txt
-grouped [Str] = ([])
-pair (Point, Point) = (new(1, 2), new(3, 4))
-points [Point] = for value <- [1, 2] yield new(value, 0)
-rows [[Int]] = for value <- [1, 2] yield []
+fn createCache() Cache = Cache {}          # name the class in a return
+fn invalidCache() Cache = {}               # error: not a directly typed declaration
+fn createCache() Cache {}                  # error: empty Unit body does not return Cache
+
+save(User { name: "Ada", age: 42 })
+save({ name: "Ada", age: 42 })             # invalid when save expects a class
+
+team Team = {                              # shorthand applies to the outer class only
+    leader: Person { name: "Ada", age: 10 }
+}
 ```
 
-Omitted construction inputs use their declared field or parameter defaults.
-Otherwise the input must be supplied explicitly; a primitive, optional, or
-collection field type does not implicitly supply a value:
+Overload resolution first uses argument count, argument names, and the ordinary
+types of independently typed argument expressions. Contextual shape construction
+may then use a parameter type only when one best overload remains; it never
+breaks a tie between concrete targets, and other arguments never make implicit
+class construction available:
+
+```txt
+class Saver {
+    fn save(user User) = ()
+    fn save(admin Admin) = ()
+}
+
+saver.save({ name: "Ada" })       # invalid: class target must be named
+saver.save(User { name: "Ada" })  # valid
+```
+
+Assigning an already constructed structural value is ordinary assignment and
+never invokes a class constructor:
+
+```txt
+data = { name: "Ada" }
+user User = data                  # invalid: a shape does not become a class
+```
+
+**Named construction** `Type { ... }` supports punning: a bare identifier `x`
+means `x: x`, matched by name, never by position. Only bare identifiers pun;
+member access and other expressions need a label. Only the final path segment
+names the type. Preceding segments may be lowercase module aliases, explicit
+generic arguments are allowed, and name resolution verifies that the complete
+target denotes a constructible type:
+
+```txt
+point = Point { x, y }
+point = Point { makeX() }         # invalid: arbitrary expressions need a field label
+rollup = Rollup { r.total }       # invalid: write `total: r.total`
+
+point = models.Point { x, y }
+box = Box[Int] { value }
+qualifiedBox = models.Box[Int] { value }
+```
+
+**Positional construction** `Type(...)` and `new(...)` fill inputs in a known
+order: explicit `new` inputs, visible class fields, or named-shape fields in
+declaration order, and an explicitly written anonymous schema in its written
+field order. `new(...)` needs a target with such an order: a class only through
+the direct-declaration shorthand, a shape through any expected type. It cannot
+invent field names or infer an anonymous shape, and it cannot target an
+interface, `Any`, a union, or an unconstrained type parameter. Tuples never
+construct shapes or classes:
+
+```txt
+user User = User("Ada", 10)
+worker Worker = new("Ada", 42)
+point { x Int, y Int } = new(10, 20)
+reversed { y Int, x Int } = new(1, 2)  # y = 1, x = 2
+pair (Point, Point) = (new(1, 2), new(3, 4))
+
+save(new("Ada", 42))              # invalid when save expects a class; use User("Ada", 42)
+unknown = new(1, 2)               # invalid: no concrete expected target
+user User = ("Ada", 10)           # invalid: tuple -> class
+```
+
+**Inputs.** Omitted inputs use their declared field or parameter defaults; every
+other input must be supplied, since primitive, optional, and collection types do
+not supply values implicitly. Every written entry must name an accepted field or
+constructor input, for named and anonymous targets alike, so misspellings are
+rejected. Entries may be separated by commas, newlines, or both, and an
+anonymous shape field infers its type from its initializer:
 
 ```txt
 shape Person {
@@ -1620,212 +1590,98 @@ shape Person {
     nickname Str?
 }
 
-person Person = { family: "", nickname: None } # preserves name == "Alex"
-missing Person = {} # invalid: family and nickname must be supplied
-```
+person Person = { family: "", nickname: None }  # preserves name == "Alex"
+missing Person = {}                             # invalid: family and nickname must be supplied
 
-Overload resolution first uses argument count, argument names, and the ordinary
-types of independently typed argument expressions. Contextual shape construction may
-then use a parameter type only when one best overload remains. It never breaks a
-remaining tie between concrete targets:
-
-```txt
-class Saver {
-    fn save(user User) = ()
-    fn save(admin Admin) = ()
-}
-
-saver.save({ name: "Ada" }) # invalid: class target must be named
-saver.save(User { name: "Ada" }) # explicit and valid
-```
-
-Other arguments select an overload, but do not make implicit class construction
-available:
-
-```txt
-class Saver {
-    fn save(tag Int, user User) = ()
-    fn save(tag Str, admin Admin) = ()
-}
-
-saver.save(1, User { name: "Ada" }) # valid: explicit class construction
-```
-
-The target can always be named explicitly. `Type { ... }` is named-field
-construction and supports punning:
-
-```txt
-point = Point { x, y }
-user = User { name, age }
-
-point = Point { x }          # valid: punned identifier means `x: x`
-point = Point { makeX() }    # invalid: arbitrary expressions need a field label
-```
-
-Qualification and explicit generic arguments do not change named-field
-construction. Only the final path segment names the type; preceding segments
-may be lowercase module aliases:
-
-```txt
-point = models.Point { x, y }
-nested = Outer.Point { x, y }
-box = Box[Int] { value }
-qualifiedBox = models.Box[Int] { value }
-aliased = ModelPoint { x, y }
-```
-
-Name resolution verifies that the complete target denotes a constructible type;
-qualification and explicit generic arguments do not alter that decision.
-
-Classifying leading braces selects the first expression; it does not terminate
-the surrounding expression body. In callable bodies, lambdas, and match cases,
-construction and ordinary block expressions continue through normal postfix and
-infix parsing:
-
-```txt
-fn readX() Int = { x: 1 }.x
-fn answer() Int = { 40 } + 2
-fn render() Str = { 42 }.toStr()
-
-fn choose(flag Bool) Int = match flag {
-    case true => { 40 } + 2
-    case false => 0
+point Point = {
+    x: 1
+    y: 2
+    yy: 3                         # invalid: no `yy` construction input
 }
 ```
 
-A bare block with no following operation remains a block body, and a direct
-callable body without `=` remains unchanged:
+**Empty braces** require a concrete target. A directly typed declaration may
+supply a class or concrete collection; other expression sites may supply a
+shape. The target's normal zero-input construction rules apply. `Any`, an
+interface, a union, or no expected type does not identify a target:
 
 ```txt
-fn calculation() Int = { 40 }
+user EmptyUser = {}       # direct declaration; ordinary zero-input constructor
+names [Str] = []          # empty Vector literal
+empty {} = {}             # explicit empty structural target
 
-fn procedure() {
-    println("done")
-}
+empty = {}                # error: no construction target
+unknown Any = {}          # error: Any is not a concrete target
+nothing Unit = {}         # error: write () for Unit
+point { x Int } = {}      # error: required field x is missing
 ```
 
-Class construction uses a named constructor or the direct-declaration shorthand
-defined above. Assigning an already-created structural value remains ordinary
-assignment and never invokes a class constructor:
+**Declared-union alternatives.** Single-payload alternatives conventionally use
+parenthesized construction, `Some(5)`; object alternatives are values, `None`,
+written bare or qualified. `shape` is not an expression keyword: `shape { ... }`
+and `shape with Interface { ... }` are invalid. Use field braces with a target,
+and `object with Interface { ... }` for anonymous behavior (see
+[Classes, Shapes, Objects, Interfaces, Declared Unions](#classes-shapes-objects-interfaces-declared-unions)).
+
+Summary:
 
 ```txt
-user User = { name: "Ada" }     # valid: directly typed declaration
-other = User { name: "Grace" }  # valid: target is named explicitly
+shape Point { x Int, y Int }
+class Pixel { x Int, y Int }
 
-data = { name: "Ada" }
-user User = data             # invalid: a shape does not become a class
+point Point = Point(1, 2)              # explicit named-shape positional construction
+contextual Point = new(1, 2)           # contextual named-shape positional construction
+named Point = { x: 1, y: 2 }           # contextual named-shape construction
+anon = { x: 1, y: 2 }                  # anonymous structural construction
+pixel = Pixel { x: 1, y: 2 }           # explicitly named class construction
+user User = { name: "Ada", age: 10 }   # directly typed class construction
+fromClass Point = { ...pixel }         # explicit class -> shape snapshot
+backToClass Pixel = Pixel { ...fromClass }
+emptyShape {} = {}                     # explicit empty anonymous shape
+nothing Unit = ()                      # explicit Unit value
 ```
-
-Parentheses are for positional construction and calls:
-
-```txt
-user User = User("Ada", 10)
-maybe = Some(5)
-```
-
-`new(...)` uses a known positional input order. A class target must come from
-the direct declaration's explicit type; a shape target may come from ordinary
-expected-type propagation:
-
-```txt
-worker Worker = new("Ada", 42)
-point { x Int, y Int } = new(10, 20)
-save(new("Ada", 42)) # invalid when save expects a class; use User("Ada", 42)
-```
-
-Positional `new(...)` cannot invent field names and does not infer an anonymous
-shape. A named shape uses declaration order; an explicit
-anonymous shape uses the schema's written field order. Positional `new(...)` is
-rejected without such a target and cannot target an interface, `Any`, union, or
-unconstrained type parameter.
-
-Single-payload declared-union alternatives conventionally use parenthesized
-construction:
-
-```txt
-maybe = Some(5)
-```
-
-Object alternatives are values, not calls. Their names may be bare or qualified:
-
-```txt
-none = None
-```
-
-`shape` is not an expression keyword. It remains available for named shape
-declarations and shape alternatives inside declared unions. Expression-level
-`shape { ... }`, `shape {}`, and
-`shape with Interface { ... }` are invalid. Use field braces with an appropriate
-target, and `object with Interface { ... }` for interface implementations.
 
 ### Shape conversion
 
-Construction can project a wider shape by visible field name. This includes
-expected types flowing through generic callbacks such as `Option.map`. Given
-`StoredRollup` with all `Rollup` fields plus additional fields, these forms all
-construct the same narrower `Rollup` value:
+Construction can project a wider shape by visible field name. Given
+`StoredRollup` with all `Rollup` fields plus additional fields, these forms
+construct the same narrower `Rollup` value: `Rollup { ...r }` names the target,
+and bare `{ ...r }` obtains `Rollup` from the expected type, including one
+flowing through a generic callback such as `Option.map`. Required target fields
+must exist with assignable types; extra source fields are discarded rather than
+copied.
 
-```txt
-fn named() Rollup? = source().map(r => Rollup { ...r })
-fn fieldBraces() Rollup? = source().map(r => { ...r })
-```
-
-`Rollup { ...r }` names the target directly. Bare field braces obtain `Rollup`
-from the callback's expected return type. In each case,
-required target fields must exist with assignable types; extra source fields
-are discarded rather than copied into the narrower result.
-
-Dropping fields from an existing shape requires explicit construction. Either
-name the target directly or supply it through an expected type:
-
-```txt
-stored = StoredRollup { total: 7, label: "week", internalId: 99 }
-implicit Rollup = stored        # error: assignment cannot discard internalId
-rollup = Rollup { ...stored }   # explicit target
-contextual Rollup = { ...stored } # expected target
-
-rollup.total       # valid
-rollup.internalId  # error: not present in Rollup
-rollup.runtimeType # Rollup
-```
-
-Projection is a shallow copy. Field bindings are copied into the new shape;
-nested classes and mutable collections retain their existing references. The
-source value itself is unchanged.
-
-Structural assignment requires the same complete field-name set, with assignable
-field types. Field order and shape declaration names may differ. It neither
-drops extra fields nor creates missing ones. A target field's construction
-default is used only during explicit construction:
+Dropping fields therefore requires explicit construction. Plain assignment,
+parameter passing, returns, and collection storage require the same complete
+field-name set with assignable field types; field order and shape declaration
+names may differ. Assignment neither drops extra fields nor creates missing
+ones, and a target field's construction default is used only during explicit
+construction:
 
 ```txt
 shape Small { x Int }
 shape Full { x Int, y Int = 42 }
 
 source = Small(1)
-target Full = source        # invalid: source does not provide y
-target = Full { ...source } # valid: construction supplies y = 42
+target Full = source              # invalid: source does not provide y
+target = Full { ...source }       # valid: construction supplies y = 42
+
+stored = StoredRollup { total: 7, label: "week", internalId: 99 }
+implicit Rollup = stored          # error: assignment cannot discard internalId
+rollup = Rollup { ...stored }     # explicit target
+contextual Rollup = { ...stored } # expected target
+rollup.internalId                 # error: not present in Rollup
 ```
 
-Class-to-shape conversion is also explicit: construct the target shape with
-`{ ...instance }`, using only visible class fields. Shape values satisfy only
-interfaces declared through their `with` bounds; conversion through an
-intermediate shape does not make a class implement that interface. A shape does
-not implicitly become a class, and tuples do not convert to shapes or classes.
-Use the target's ordinary construction syntax for those boundaries.
-
-An anonymous shape literal can still be supplied as an ordinary call argument,
-for example `describe({ name: "Cara", age: 14 })`, when the parameter provides
-the expected shape schema.
-
-Parameter passing, returns, and collection storage also reject implicit field
-dropping. Use explicit construction at each such boundary. A projected value has
-no hidden source shape and cannot later be narrowed back to it:
+Projection is a shallow copy: field bindings are copied, nested classes and
+mutable collections keep their references, and the source is unchanged. A
+projected value has no hidden source shape and cannot be narrowed back to it.
+Spreading a projected value sees only its retained fields:
 
 ```txt
 original = Point3D(1, 2, 3)
 point Point = { ...original }
-point.z # error: Point does not expose z
+point.z                           # error: Point does not expose z
 
 match point {
     case Point3D { z } => println(z) # does not match
@@ -1833,220 +1689,22 @@ match point {
 }
 ```
 
-Spreading a projected value sees only the fields retained by that value.
-Every explicit construction entry must name an accepted field or constructor
-input, so likely misspellings are rejected:
+A wider source supplied through a spread may carry extra fields that
+construction discards; the misspelling check applies only to explicitly written
+entries:
 
 ```txt
 larger = { x: 1, y: 2, yy: 3 }
 point Point = { ...larger }       # valid: `yy` is projected away
-
-point Point = {
-    x: 1
-    y: 2
-    yy: 3                         # invalid: no `yy` construction input
-}
-
-anonymous { x Int, y Int } = {
-    x: 1
-    y: 2
-    yy: 3                         # invalid for anonymous targets too
-}
 ```
 
-This restriction applies equally to named and anonymous target schemas. It
-checks only explicitly written construction entries. A wider source supplied
-through a spread may provide extra fields that construction discards; assigning
-the wider value directly is not a projection operation.
+Class-to-shape conversion is likewise explicit: construct the target shape with
+`{ ...instance }`, using only visible class fields. Shape values satisfy only
+interfaces declared through their own `with` bounds; conversion through an
+intermediate shape does not make a class implement an interface. A shape does
+not implicitly become a class, and tuples convert to neither.
 
-A member expression in a construction entry must have an explicit field label:
-
-```txt
-fn selected() Rollup? = source().map(r => Rollup {
-    total: r.total
-    label: r.label
-})
-```
-
-Only bare identifiers support field punning. Forms such as
-`Rollup { r.total }` is invalid;
-write `total: r.total`. This keeps the constructed field name explicit when the
-value comes from member access. Other unlabeled expressions also remain invalid
-inside construction braces.
-
-Anonymous behavior uses `object with`:
-
-```txt
-value = object with Printable {
-    x Int = 10
-
-    fn print() = println(x)
-}
-```
-
-`object { ... }` and `object with Interface { ... }` synthesize anonymous
-nominal object implementations. These forms determine their own concrete type;
-they are not constructor calls.
-
-Anonymous shape fields may infer their type from the initializer:
-
-```txt
-a = 1
-b = {
-    count: a
-}
-```
-
-Fields in construction braces may be separated by commas, newlines, or both:
-
-```txt
-user = { name: "Ada",
-    age: 10
-}
-```
-
-Anonymous shape type:
-
-```txt
-fn describe(user { name Str, age Int }) Str =
-    user.name + " is " + user.age
-
-fn project(user { name Str, age Int }) { name Str } =
-    { name: user.name }
-```
-
-Anonymous shape types in parameters, return types, fields, and local bindings
-use bare braces. The `shape` prefix is not valid in those inline type positions.
-
-Anonymous shape schemas cannot be named with `type`:
-
-```txt
-type Result = { x Str } # invalid
-```
-
-Use a named shape declaration when the schema needs a reusable name.
-
-A named shape uses a shape declaration:
-
-```txt
-shape Session {
-    start Int
-    end Int
-
-    fn duration() Int = this.end - this.start
-}
-
-session = Session(10, 20)
-```
-
-Every named declaration kind has one declaration form:
-
-```txt
-class A { ... }
-interface B { ... }
-shape C { ... }
-object D { ... }
-annotation E { ... }
-```
-
-Declaration-valued aliases are not supported. For example, these are invalid:
-
-```txt
-type A = class { ... }
-type B = interface { ... }
-type C = shape { ... }
-type D = object { ... }
-type E = annotation { ... }
-```
-
-Use `type` for transparent aliases such as `type UserId = Int`,
-`type Users = [User]`, and `type Handler = fn(Request) Response`.
-
-Declaration keywords may follow `=` only as named alternatives of a declared
-union, for example:
-
-```txt
-type Outcome =
-    class Success { value Str }
-    | shape Failure { message Str }
-    | object Cancelled {}
-```
-
-A declared union requires at least two alternatives. Each alternative supplies
-its own name; the union name does not stand in for an omitted alternative name.
-
-`shape` is not a construction expression. Anonymous structural values use
-labeled/spread field braces. Positional construction
-requires an existing concrete target, written as `Point(...)` or supplied by a
-unique expected type to `new(...)`.
-
-Tuples do not construct shapes or classes. Class construction follows the
-target-selection rules in [Construction](#construction): a directly typed
-declaration supplies the target, or construction names the class explicitly.
-
-```txt
-user User = { name: "Ada", age: 10 }
-person Person = Person("Ben", 12, "NYC")
-profile MixedProfile = {
-    name: "Liam"
-    age: 8
-}
-tail HiddenTail = new("Ada", 4)
-settings Settings = {}
-```
-
-Named shapes are data-only structural field views:
-- fields are read-only; they are public by default and may be `internal` or `private`
-- fields are declared in the `shape` body
-- methods are declared directly in the `shape` body
-- custom `new` constructors are not allowed
-- shapes may declare interface bounds with `shape Name with Interface`
-- brace field construction uses `ShapeName { field: value }`
-- positional construction uses `ShapeName(...)`
-
-Shapes are shallowly immutable: their field bindings cannot be replaced, but a
-value reached through a field keeps its own mutability rules. Read-only fields
-do not imply deeply immutable values or pure methods:
-
-```txt
-shape Batch {
-    items [Int]
-}
-
-batch Batch = Batch([1])
-otherItems = [2]
-
-batch.items := otherItems # error: `items` is a read-only field
-batch.items.add(42)        # valid: Vector remains mutable
-```
-
-```txt
-shape Point {
-    x Int
-    y Int
-    fn sum() Int = this.x + this.y
-}
-
-interface Named {
-    fn label() Str
-}
-
-shape NamedPoint with Named {
-    x Int
-    y Int
-    fn label() Str = this.x + "," + this.y
-}
-
-origin = Point(0, 0)
-named = Point { x: 3, y: 4 }
-positional Point = Point(5, 6)
-```
-
-Class and shape call sites use the expression model in
-[Construction](#construction). Runtime-backed collections such as `Vector`,
-`Map`, `Array`, `LinkedList`, and `Set` use ordinary class construction;
-`Range(...)` is a stdlib factory. Class input contracts are defined under
-[Constructors](#constructors).
+A class field may hold a shape; the usual call-site rules apply:
 
 ```txt
 class Holder {
@@ -2054,190 +1712,13 @@ class Holder {
 }
 
 payload = { x: 7 }
-fromValue = Holder(payload)     # one positional shape argument
-fromLiteral = Holder({ x: 7 }) # one positional shape argument
-named = Holder { payload }      # one named input using field punning
+fromValue = Holder(payload)       # one positional shape argument
+fromLiteral = Holder({ x: 7 })    # one positional shape argument
+named = Holder { payload }        # one named input using field punning
 ```
 
-### Shape equality
-
-Shape equality is structural across shape declarations:
-
-- a shape derives `Eq` only when every stored field is public and its type satisfies `Eq`
-- a shape with an `internal` or `private` field does not derive equality, even when that field's type satisfies `Eq`
-- a shape that cannot derive equality remains a valid data type; only operations requiring `Eq` are rejected
-- such a shape may declare `with Eq[ShapeName]` and implement `equals(other ShapeName)` explicitly
-- comparing two implicitly equality-capable shapes with `==`, `!=`, or `equals(...)` requires the same complete set of field names and normalized field types
-- field declaration order may differ
-- the right operand is converted to the left operand's shape by field name, then ordinary value equality is applied
-- neither equality nor ordinary assignment ignores extra fields
-- width-compatible shapes must first be projected through explicit construction, such as `Point { ...value }` or `point Point = { ...value }`
-- generated Java for implicit shape equality compares fields through their equality contracts; hash inputs are ordered by field name so declaration order does not change the hash
-
-```txt
-shape Point { x Int, y Int }
-shape Position { y Int, x Int }
-shape Point3D { x Int, y Int, z Int }
-
-Point(1, 2) == Position(2, 1) # true: fields match by name
-Point(1, 2) == Point3D(1, 2, 3) # error: schemas differ
-
-point3d = Point3D(1, 2, 3)
-point2d Point = { ...point3d }
-point2d.runtimeType.name ! # Point
-point2d == Point(1, 2)     # true
-point2d is Point3D         # false: z was discarded
-```
-
-Other equality domains are nominal. The operands must have the same normalized
-type. Classes may use equality only when they explicitly implement
-`Eq[ClassName]`; interface values require a compatible explicit `Eq` contract.
-Different classes are not directly comparable. Values widened to `Any` must be
-narrowed before comparison.
-
-| Operands | `==` / `!=` |
-| --- | --- |
-| same shape schema, with derived `Eq` on both sides | field equality |
-| different shape names, same schema | field equality by name |
-| width-compatible shape schemas | error; project to a common narrower shape first |
-| class and shape | error; project explicitly before erasure |
-| same class with `Eq[Class]` | declared class equality |
-| different classes | error |
-| `Any` and a typed value | error; narrow first |
-| `Any` and `Any` | error; narrow first |
-| interface values | requires an explicit compatible `Eq` domain |
-
-Every equality path uses the same contract recursively. Shape fields, tuple
-items, union payloads, `Set` membership and deduplication, and `Map` keys invoke
-the participating type's declared equality. Collections never replace a
-class's `equals` method with direct comparison of its stored fields.
-
-`Hashed[T]` extends `Eq[T]` and declares `hash() Int`. Equal values must return
-the same hash. A shape derives `Eq` structurally only under the public-field
-rule above, and derives `Hashed[Shape]` only when it derives `Eq` and every
-field type is hashable. A shape with an explicit `Eq` implementation must also
-implement `Hashed` explicitly if it is to be hashable, because a structural
-hash might not match its custom equality:
-
-```txt
-interface Eq[T] {
-    fn equals(other T) Bool
-}
-
-interface Hashed[T] with Eq[T] {
-    fn hash() Int
-}
-
-class Map[K with Hashed[K], V] {
-    # ...
-}
-```
-
-- primitives and singleton object values are intrinsically hashable
-- a tuple derives `Eq` when every item type satisfies `Eq`, and derives `Hashed` when every item type satisfies `Hashed`
-- a declared union derives `Hashed` only when every shared field and every payload field of every alternative is hashable; zero-payload object alternatives are always safe
-- nested shapes participate through their own derived or explicit equality contracts; the outer shape does not inspect class storage
-- nested shapes are hashable when their own fields are recursively hashable
-- a class is hashable only when it explicitly implements `Hashed[ClassName]`, including `equals` and `hash`
-- a type parameter is hashable only when it has a `Hashed[T]` bound
-- interfaces, functions, `Any`, and arbitrary classes do not implicitly satisfy `Hashed`
-
-Hash derivation is separate from shallow field immutability. It establishes
-that each field type supplies compatible equality and hashing operations; it
-does not freeze reachable values or guarantee that user-defined mutable hashed
-objects retain the same hash after mutation.
-
-```txt
-class StableId with Hashed[StableId] {
-    value Int
-
-    fn equals(other StableId) Bool = this.value == other.value
-    fn hash() Int = this.value
-}
-
-shape CacheKey {
-    id StableId
-    version Int
-}
-
-fn cache[T with Hashed[T]](key T) = ()
-
-cache(CacheKey(StableId(1), 2))
-
-pair = (StableId(1), 2)
-cache(pair)
-
-type LookupKey =
-    class Named { value Str }
-    | object Default {}
-
-keys [LookupKey: Int] = [LookupKey.Named("primary"): 1]
-```
-
-`Map[K, V]` (normally written `[K: V]`) requires `K` to satisfy `Hashed[K]`.
-This makes semantic equality and compatible hashing part of the key type's
-public contract, regardless of the storage strategy used by a particular
-runtime. `Map.size`, `Map.isEmpty`, and `Map.nonEmpty` are read-only getters.
-
-```txt
-shape Point {
-    x Int
-    label Str
-}
-
-shape ReorderedPoint {
-    label Str
-    x Int
-}
-
-same = Point(1, "one") == ReorderedPoint("one", 1) # true
-```
-
-Examples:
-
-```txt
-shape Point {
-    x Int
-    y Int
-}
-
-class Pixel {
-    x Int
-    y Int
-}
-
-point Point = Point(1, 2)              # explicit named-shape positional construction
-contextual Point = new(1, 2)           # contextual named-shape positional construction
-anon = { x: 1, y: 2 }                  # anonymous structural construction
-pixel = Pixel { x: 1, y: 2 }           # explicitly named class construction
-fromClass Point = { ...pixel }         # explicit class -> shape snapshot
-backToClass Pixel = Pixel { ...fromClass } # normal class construction
-named Point = { x: 1, y: 2 }           # contextual named-shape construction
-
-user User = ("Ada", 10)                # invalid: tuple -> class
-point Point = (1, 2)                   # invalid: tuple -> named shape
-anon { x Int, y Int } = new(1, 2)      # x = 1, y = 2 from schema order
-reversed { y Int, x Int } = new(1, 2)  # y = 1, x = 2
-unknown = new(1, 2)                    # invalid: no concrete expected target
-user User = { name: "Ada", age: 10 }     # directly typed class construction
-empty = {}                             # invalid: no construction target
-emptyShape {} = {}                     # explicit empty anonymous shape
-nothing Unit = ()                      # explicit Unit value
-```
-
-Anonymous shape field types come from the surrounding declaration:
-
-```txt
-user { name Str, age Int } = {
-    name: "Ada"
-    age: 42
-}
-```
-
-Explicitly labeled construction fields use `field: value`; a bare identifier
-uses field punning and means `field: field`. The combined `field Type: value`
-form is invalid. Put the anonymous shape type on the binding, parameter, or
-return value, or introduce a named `shape` declaration.
+Runtime-backed collections such as `Vector`, `Map`, `Array`, `LinkedList`, and
+`Set` use ordinary class construction; `Range(...)` is a stdlib factory.
 
 ## Functions and Methods
 
@@ -3443,6 +2924,75 @@ class Box[T] with Named {
 }
 ```
 
+Shape:
+
+```txt
+shape Point {
+    x Int
+    y Int
+    fn sum() Int = this.x + this.y
+}
+
+interface Named {
+    fn label() Str
+}
+
+shape NamedPoint with Named {
+    x Int
+    y Int
+    fn label() Str = this.x + "," + this.y
+}
+
+origin = Point(0, 0)
+named = Point { x: 3, y: 4 }
+```
+
+Named shapes are data-only structural field views:
+
+- fields are read-only; they are public by default and may be `internal` or `private`
+- fields and methods are declared directly in the `shape` body
+- custom `new` constructors are not allowed
+- shapes may declare interface bounds with `shape Name with Interface`
+- brace field construction uses `ShapeName { field: value }`; positional
+  construction uses `ShapeName(...)`; see [Construction](#construction)
+
+Shapes are shallowly immutable: their field bindings cannot be replaced, but a
+value reached through a field keeps its own mutability rules. Read-only fields
+do not imply deeply immutable values or pure methods:
+
+```txt
+shape Batch {
+    items [Int]
+}
+
+batch Batch = Batch([1])
+batch.items := [2]          # error: `items` is a read-only field
+batch.items.add(42)         # valid: Vector remains mutable
+```
+
+Anonymous shape schemas are written as bare braces in parameter, return, field,
+and local-binding type positions; the `shape` prefix is not valid there. A
+schema that needs a reusable name is declared with `shape Name { ... }`, since
+an anonymous schema cannot be a `type` alias target:
+
+```txt
+fn describe(user { name Str, age Int }) Str =
+    user.name + " is " + user.age
+
+fn project(user { name Str, age Int }) { name Str } =
+    { name: user.name }
+
+user { name Str, age Int } = {
+    name: "Ada"
+    age: 42
+}
+
+type Record = { x Str }     # invalid
+```
+
+Construction entries use `field: value` or punning (`field` meaning
+`field: field`); the combined `field Type: value` form is invalid. Put the
+schema on the binding, parameter, or return type instead.
 When a class, shape, or named object implements an interface method inside
 its body, it uses an ordinary `fn` method declaration.
 
@@ -3627,6 +3177,22 @@ payload fields; object alternatives are singleton values and therefore have no
 instance fields. Alternatives do not declare methods or custom constructors.
 Put behavior for the complete union in `ext UnionName` and distinguish
 alternatives with `match`.
+
+Every named declaration kind has exactly one declaration form: `class A { ... }`,
+`interface B { ... }`, `shape C { ... }`, `object D { ... }`, and
+`annotation E { ... }`. Declaration-valued aliases such as `type A = class { ... }`
+or `type C = shape { ... }` are invalid; `type` is for transparent aliases such
+as `type UserId = Int`, `type Users = [User]`, and
+`type Handler = fn(Request) Response`. Declaration keywords may follow `=` only
+as named alternatives of a declared union, which requires at least two
+alternatives, each supplying its own name:
+
+```txt
+type Outcome =
+    class Success { value Str }
+    | shape Failure { message Str }
+    | object Cancelled {}
+```
 
 ## Calls
 
@@ -5878,6 +5444,126 @@ power-of-ten alignment and exact-division expansion to 1,000,000 digits and
 report a resource-limit panic instead of silently rounding. This does not cap
 the stored coefficient precision or exponent: `1e1000001d` can be represented
 and printed without constructing a million zeroes.
+
+## Equality and Hashing
+
+Shape equality is structural across shape declarations:
+
+- a shape derives `Eq` only when every stored field is public and its type satisfies `Eq`
+- a shape with an `internal` or `private` field does not derive equality, even when that field's type satisfies `Eq`
+- a shape that cannot derive equality remains a valid data type; only operations requiring `Eq` are rejected
+- such a shape may declare `with Eq[ShapeName]` and implement `equals(other ShapeName)` explicitly
+- comparing two implicitly equality-capable shapes with `==`, `!=`, or `equals(...)` requires the same complete set of field names and normalized field types
+- field declaration order may differ
+- the right operand is converted to the left operand's shape by field name, then ordinary value equality is applied
+- neither equality nor ordinary assignment ignores extra fields
+- width-compatible shapes must first be projected through explicit construction, such as `Point { ...value }` or `point Point = { ...value }`
+- generated Java for implicit shape equality compares fields through their equality contracts; hash inputs are ordered by field name so declaration order does not change the hash
+
+```txt
+shape Point { x Int, y Int }
+shape Position { y Int, x Int }
+shape Point3D { x Int, y Int, z Int }
+
+Point(1, 2) == Position(2, 1) # true: fields match by name
+Point(1, 2) == Point3D(1, 2, 3) # error: schemas differ
+
+point3d = Point3D(1, 2, 3)
+point2d Point = { ...point3d }
+point2d.runtimeType.name ! # Point
+point2d == Point(1, 2)     # true
+point2d is Point3D         # false: z was discarded
+```
+
+Other equality domains are nominal. The operands must have the same normalized
+type. Classes may use equality only when they explicitly implement
+`Eq[ClassName]`; interface values require a compatible explicit `Eq` contract.
+Different classes are not directly comparable. Values widened to `Any` must be
+narrowed before comparison.
+
+| Operands | `==` / `!=` |
+| --- | --- |
+| same shape schema, with derived `Eq` on both sides | field equality |
+| different shape names, same schema | field equality by name |
+| width-compatible shape schemas | error; project to a common narrower shape first |
+| class and shape | error; project explicitly before erasure |
+| same class with `Eq[Class]` | declared class equality |
+| different classes | error |
+| `Any` and a typed value | error; narrow first |
+| `Any` and `Any` | error; narrow first |
+| interface values | requires an explicit compatible `Eq` domain |
+
+Every equality path uses the same contract recursively. Shape fields, tuple
+items, union payloads, `Set` membership and deduplication, and `Map` keys invoke
+the participating type's declared equality. Collections never replace a
+class's `equals` method with direct comparison of its stored fields.
+
+`Hashed[T]` extends `Eq[T]` and declares `hash() Int`. Equal values must return
+the same hash. A shape derives `Eq` structurally only under the public-field
+rule above, and derives `Hashed[Shape]` only when it derives `Eq` and every
+field type is hashable. A shape with an explicit `Eq` implementation must also
+implement `Hashed` explicitly if it is to be hashable, because a structural
+hash might not match its custom equality:
+
+```txt
+interface Eq[T] {
+    fn equals(other T) Bool
+}
+
+interface Hashed[T] with Eq[T] {
+    fn hash() Int
+}
+
+class Map[K with Hashed[K], V] {
+    # ...
+}
+```
+
+- primitives and singleton object values are intrinsically hashable
+- a tuple derives `Eq` when every item type satisfies `Eq`, and derives `Hashed` when every item type satisfies `Hashed`
+- a declared union derives `Hashed` only when every shared field and every payload field of every alternative is hashable; zero-payload object alternatives are always safe
+- nested shapes participate through their own derived or explicit equality contracts; the outer shape does not inspect class storage
+- nested shapes are hashable when their own fields are recursively hashable
+- a class is hashable only when it explicitly implements `Hashed[ClassName]`, including `equals` and `hash`
+- a type parameter is hashable only when it has a `Hashed[T]` bound
+- interfaces, functions, `Any`, and arbitrary classes do not implicitly satisfy `Hashed`
+
+Hash derivation is separate from shallow field immutability. It establishes
+that each field type supplies compatible equality and hashing operations; it
+does not freeze reachable values or guarantee that user-defined mutable hashed
+objects retain the same hash after mutation.
+
+```txt
+class StableId with Hashed[StableId] {
+    value Int
+
+    fn equals(other StableId) Bool = this.value == other.value
+    fn hash() Int = this.value
+}
+
+shape CacheKey {
+    id StableId
+    version Int
+}
+
+fn cache[T with Hashed[T]](key T) = ()
+
+cache(CacheKey(StableId(1), 2))
+
+pair = (StableId(1), 2)
+cache(pair)
+
+type LookupKey =
+    class Named { value Str }
+    | object Default {}
+
+keys [LookupKey: Int] = [LookupKey.Named("primary"): 1]
+```
+
+`Map[K, V]` (normally written `[K: V]`) requires `K` to satisfy `Hashed[K]`.
+This makes semantic equality and compatible hashing part of the key type's
+public contract, regardless of the storage strategy used by a particular
+runtime. `Map.size`, `Map.isEmpty`, and `Map.nonEmpty` are read-only getters.
 
 ## Operators
 
