@@ -6037,12 +6037,12 @@ fn make() Unit = values.forEach { value =>
 }
 
 #[test]
-fn parses_parallel_binding_inside_block_expression() {
+fn parses_tuple_unpacking_inside_block_expression() {
     let result = parse(
         r#"
 fn main() Unit {
     result = {
-        left, right = 1, 2
+        let (left, right) = (1, 2)
         left + right
     }
     println(result)
@@ -6053,17 +6053,72 @@ fn main() Unit {
 }
 
 #[test]
-fn parses_parallel_binding_inside_trailing_lambda() {
+fn parses_tuple_unpacking_inside_trailing_lambda() {
     let result = parse(
         r#"
 fn consume(block fn(Int) Int) Int = block(5)
 
 fn main() Unit {
     result = consume { value =>
-        left, right = 1, 2
+        let (left, right) = (1, 2)
         value + left + right
     }
     println(result)
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+}
+
+#[test]
+fn rejects_comma_separated_declarations() {
+    for source in [
+        "left, right = 1, 2",
+        "public left Int, right Int = 1, 2",
+        "fn main() { left, right = 1, 2 }",
+        "fn main() { var left Int, right Int = 1, 2 }",
+        "fn main() { left, = 1 }",
+    ] {
+        let result = parse(source);
+        assert_eq!(
+            result.diagnostics.len(),
+            1,
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        assert_eq!(
+            result.diagnostics[0].code, "parallel_binding_removed",
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn rejects_bare_multiple_initializers_for_one_binding() {
+    for source in ["pair = 1, 2", "fn main() { var pair = 1, 2 }"] {
+        let result = parse(source);
+        assert_eq!(
+            result.diagnostics.len(),
+            1,
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        assert_eq!(
+            result.diagnostics[0].code, "multiple_binding_initializers",
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn parses_parallel_reassignment_of_existing_bindings() {
+    let result = parse(
+        r#"
+fn main() {
+    var left = 1
+    var right = 2
+    left, right := right, left
+    println(left, right)
 }
 "#,
     );

@@ -1159,6 +1159,10 @@ var count = 0
 var total Int = 10
 ```
 
+Each declaration binds one name to one initializer. Declare independent
+values separately, and use `let (left, right) = pair` to unpack a tuple.
+This rule applies to both ordinary and `var` declarations.
+
 The compiler warns when a local binding is declared with `var` but is never
 reassigned. Use an ordinary immutable binding in that case. Mutating an object
 referenced by a binding does not reassign the binding itself:
@@ -1433,7 +1437,7 @@ new(value, other)                # positional construction; parentheses, not bra
 
 ```txt
 result = {
-    left, right = 1, 2           # block: the first entry is not a labeled field
+    let (left, right) = (1, 2)   # block: the first entry is not a labeled field
     left + right
 }
 

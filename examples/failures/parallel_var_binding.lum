@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*comma-separated declarations are not supported; declare each name separately.*
+
+fn main() {
+    var left, right = 1, 2
+}

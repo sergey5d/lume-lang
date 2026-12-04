@@ -185,24 +185,9 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_binding_stmt_after_var(&mut self) -> Option<BindingStmt> {
         let start = self.consume_keyword(Keyword::Var, "expected 'var'")?;
-        let bindings = self.parse_binding_list(true)?;
-        self.consume(TokenKind::Eq, "expected '=' after bindings")?;
-        let values = self.parse_expr_list()?;
-        if bindings.len() > 1 && values.len() == 1 {
-            self.error_at_current(
-                "unexpected_token",
-                "destructuring bindings require 'let (...) = value' or 'let { ... } = value'",
-            );
-            return None;
-        }
-        let end = values.last().map(Expr::span).unwrap_or(start);
-        Some(BindingStmt {
-            visibility: Visibility::Default,
-            bindings,
-            values,
-            destructure: None,
-            span: start.cover(end),
-        })
+        let (bindings, comma) = self.parse_declaration_head(true)?;
+        self.consume(TokenKind::Eq, "expected '=' after binding name")?;
+        self.parse_declaration_initializer(start, bindings, comma)
     }
 
     pub(super) fn parse_defer_stmt(&mut self) -> Option<DeferStmt> {
@@ -327,7 +312,7 @@ impl<'a> Parser<'a> {
             return None;
         }
         let checkpoint = self.checkpoint();
-        let Some(bindings) = self.parse_binding_list(false) else {
+        let Some((bindings, comma)) = self.parse_declaration_head(false) else {
             self.restore(checkpoint);
             return None;
         };
@@ -335,17 +320,39 @@ impl<'a> Parser<'a> {
             self.restore(checkpoint);
             return None;
         }
-        let Some(values) = self.parse_expr_list() else {
-            return None;
-        };
-        if bindings.len() > 1 && values.len() == 1 {
-            self.error_at_current(
-                "unexpected_token",
-                "destructuring bindings require 'let (...) = value' or 'let { ... } = value'",
-            );
-            return None;
-        }
         let start = bindings[0].span;
+        self.parse_declaration_initializer(start, bindings, comma)
+    }
+
+    fn parse_declaration_initializer(
+        &mut self,
+        start: Span,
+        bindings: Vec<Binding>,
+        comma: Option<Span>,
+    ) -> Option<BindingStmt> {
+        let values = self.parse_expr_list()?;
+        // Consume the whole invalid declaration so it does not fall through to
+        // assignment parsing or produce a second error at the next statement.
+        if let Some(comma) = comma {
+            let (code, message) = if bindings.len() > 1 && values.len() == 1 {
+                (
+                    "unexpected_token",
+                    "destructuring bindings require 'let (...) = value' or 'let { ... } = value'",
+                )
+            } else {
+                (
+                    "parallel_binding_removed",
+                    "comma-separated declarations are not supported; declare each name separately or use 'let (...) = value' to unpack a tuple",
+                )
+            };
+            self.diagnostics.push(Diagnostic::error(code, message, comma));
+        } else if let Some(extra) = values.get(1) {
+            self.diagnostics.push(Diagnostic::error(
+                "multiple_binding_initializers",
+                "a declaration takes one initializer; use parentheses to construct a tuple",
+                extra.span(),
+            ));
+        }
         let end = values.last().map(Expr::span).unwrap_or(start);
         Some(BindingStmt {
             visibility: Visibility::Default,
@@ -482,8 +489,9 @@ impl<'a> Parser<'a> {
         Some(bindings)
     }
 
-    pub(super) fn parse_binding_list(&mut self, mutable: bool) -> Option<Vec<Binding>> {
+    fn parse_declaration_head(&mut self, mutable: bool) -> Option<(Vec<Binding>, Option<Span>)> {
         let mut bindings = vec![self.parse_binding(mutable)?];
+        let comma = self.at(TokenKind::Comma).then(|| self.current_span());
         while self.match_token(TokenKind::Comma) {
             self.skip_newlines();
             if self.at(TokenKind::Eq) {
@@ -491,7 +499,7 @@ impl<'a> Parser<'a> {
             }
             bindings.push(self.parse_binding(mutable)?);
         }
-        Some(bindings)
+        Some((bindings, comma))
     }
 
     pub(super) fn parse_tuple_binding_list(&mut self, mutable: bool) -> Option<Vec<Binding>> {
