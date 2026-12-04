@@ -5,15 +5,15 @@
 # class pair 24 class-pair
 # class skip only class-only
 # class skip 16 class-skip
-# private named Sergey Tampa
-# for named plain Sergey Tampa
+# private named Mira Portland
+# for named plain Mira Portland
 # for named plain Ada London
-# named Sergey Tampa
-# for named Sergey Tampa
+# named Mira Portland
+# for named Mira Portland
 # for named Ada London
-# named same Sergey
-# named alias Tampa Sergey
-# partial Sergey
+# named same Mira
+# named alias Portland Mira
+# partial Mira
 # 0
 
 class Box {
@@ -64,11 +64,11 @@ fn main() Int {
     let { value Int as skippedClassLeft, label Str as skippedClassRight } = Crate(16, "drop", "class-skip")
     println("class skip", skippedClassLeft, skippedClassRight)
 
-    let { name as visibleName, location as visibleLocation } = SecretUser("Sergey", "secret", "Tampa")
+    let { name as visibleName, location as visibleLocation } = SecretUser("Mira", "secret", "Portland")
     println("private named", visibleName, visibleLocation)
 
     users = [
-        SecretUser("Sergey", "secret-1", "Tampa"),
+        SecretUser("Mira", "secret-1", "Portland"),
         SecretUser("Ada", "secret-2", "London")
     ]
     for user <- users {
@@ -76,7 +76,7 @@ fn main() Int {
         println("for named plain", userName, userLocation)
     }
 
-    user User = User { name: "Sergey", location: "Tampa", age: 37 }
+    user User = User { name: "Mira", location: "Portland", age: 29 }
 
     let { name, location } = user
     println("named", name, location)

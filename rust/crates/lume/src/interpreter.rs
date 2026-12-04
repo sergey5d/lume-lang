@@ -11119,7 +11119,7 @@ mod tests {
 
             fn main() Unit {
                 users = Vector(
-                    SecretUser("Sergey", "secret-1", "Tampa"),
+                    SecretUser("Mira", "secret-1", "Portland"),
                     SecretUser("Ada", "secret-2", "London")
                 )
 
@@ -11140,7 +11140,7 @@ mod tests {
         assert!(run.diagnostics.is_empty(), "{:#?}", run.diagnostics);
         assert_eq!(
             run.output,
-            "pos Sergey Tampa\npos Ada London\nnamed Sergey Tampa\nnamed Ada London\n"
+            "pos Mira Portland\npos Ada London\nnamed Mira Portland\nnamed Ada London\n"
         );
     }
 
@@ -11469,7 +11469,7 @@ $name
             }
 
             fn main() Unit {
-                user User = User { name: "Sergey", location: "Tampa", age: 37 }
+                user User = User { name: "Mira", location: "Portland", age: 29 }
 
                 let { name, location } = user
                 OS.println(name, location)
@@ -11488,7 +11488,7 @@ $name
 
         let run = run_program(&program);
         assert!(run.diagnostics.is_empty(), "{:#?}", run.diagnostics);
-        assert_eq!(run.output, "Sergey Tampa\nSergey\nSergey Tampa\nSergey\n");
+        assert_eq!(run.output, "Mira Portland\nMira\nMira Portland\nMira\n");
     }
 
     #[test]

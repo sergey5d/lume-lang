@@ -1,21 +1,21 @@
 # EXPECT:
-# Sergey Tampa
-# free paid order for Sergey
+# Mira Portland
+# free paid order for Mira
 # ready
 # database failed
-# adult Sergey
-# typed Sergey 37
-# if Sergey
-# loop Sergey
-# match Sergey
+# adult Mira
+# typed Mira 29
+# if Mira
+# loop Mira
+# match Mira
 # anonymous Ana
-# known class Sergey
-# known shape Tampa
+# known class Mira
+# known shape Portland
 # known union approved
-# let class Sergey 37
-# let shape Tampa
+# let class Mira 29
+# let shape Portland
 # let union approved
-# let refutable Sergey
+# let refutable Mira
 # 0
 
 shape Location {
@@ -83,9 +83,9 @@ fn typedLet(value Any) Str {
 }
 
 fn main() Int {
-    location = Location { city: "Tampa", country: "US" }
-    user = User { name: "Sergey", location: location, age: 37 }
-    adult = User { name: "Sergey", location: location, age: 18 }
+    location = Location { city: "Portland", country: "US" }
+    user = User { name: "Mira", location: location, age: 29 }
+    adult = User { name: "Mira", location: location, age: 18 }
     order = Order { status: OrderStatus.Paid, customer: user, amount: 0 }
 
     println(describeUser(user))
@@ -138,7 +138,7 @@ fn main() Int {
     let Approved { label as unionLabel } = review else return 1
     println("let union " + unionLabel)
 
-    let { name as adultName, age: 37 } = user else {
+    let { name as adultName, age: 29 } = user else {
         return 1
     }
     println("let refutable " + adultName)

@@ -20481,7 +20481,7 @@ class User {
 }
 
 fn main() Str {
-    user User = User { name: "Sergey", location: "Tampa", age: 37 }
+    user User = User { name: "Mira", location: "Portland", age: 29 }
     let { location Str as loc, name } = user
     return name + " from " + loc
 }
@@ -20501,7 +20501,7 @@ class User {
 }
 
 fn main() Str {
-    user User = User { name: "Sergey", location: "Tampa" }
+    user User = User { name: "Mira", location: "Portland" }
     let { location, name } = user
     return name + " from " + location
 }
@@ -20529,7 +20529,7 @@ class SecretUser {
 
 
 fn main() Str {
-    let { location, name } = SecretUser("Sergey", "secret", "Tampa")
+    let { location, name } = SecretUser("Mira", "secret", "Portland")
     return name + " from " + location
 }
 "#,
@@ -20548,7 +20548,7 @@ class User {
 }
 
 fn main() Unit {
-    user User = User { name: "Sergey", location: "Tampa" }
+    user User = User { name: "Mira", location: "Portland" }
     let { missing } = user
 }
 "#,
@@ -20574,7 +20574,7 @@ class User {
 }
 
 fn main() Str {
-    user User = User { name: "Sergey", location: "Tampa" }
+    user User = User { name: "Mira", location: "Portland" }
     let { location } = user
     return location
 }
