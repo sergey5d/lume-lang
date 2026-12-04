@@ -5584,8 +5584,7 @@ Boolean:
 
 Other operators / constructs:
 
-- `.` for member access; `..` has no combined meaning and is rejected rather
-  than being treated as one dot
+- `.` for member access
 - `is` and contextual `is not` for positive and negative runtime type checks
 - `<-` for `for` iteration and success-case extraction in `if let` and `let ... else`
 - `??` for extract-or-fallback through `Option`, `Result`, and `Either`
