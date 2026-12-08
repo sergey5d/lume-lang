@@ -2028,7 +2028,7 @@ class User {
 
 #[test]
 fn parses_variadic_function_parameter() {
-    let result = parse("fn collect(values [Str] vararg) Unit = ()");
+    let result = parse("fn collect(values [Str] vararg) Unit = {}");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.expect("program");
     let Item::Function(function) = &program.items[0] else {
@@ -2082,7 +2082,7 @@ class Path {
 fn rejects_prefix_variadic_parameter_marker() {
     let result = parse(
         r#"
-fn bad(vararg values [Str]) Unit = ()
+fn bad(vararg values [Str]) Unit = {}
 
 class Path {
     segments [Str]
@@ -2119,14 +2119,14 @@ class Path {
 #[test]
 fn rejects_by_name_parameters_in_every_callable_kind() {
     for source in [
-        "fn debug(message => Str) = ()",
-        "class Logger { fn write(message => Str) = () }",
+        "fn debug(message => Str) = {}",
+        "class Logger { fn write(message => Str) = {} }",
         "interface Logger { fn write(message => Str) }",
         "class Box { new(value => Int) {} }",
         "class Box { new { value => Int } {} }",
-        "fn main() { fn local(value => Int) = () }",
-        "mixin Logger { fn write(message => Str) = () }",
-        "fn bad(values => [Int] vararg) = ()",
+        "fn main() { fn local(value => Int) = {} }",
+        "mixin Logger { fn write(message => Str) = {} }",
+        "fn bad(values => [Int] vararg) = {}",
     ] {
         let result = parse(source);
         assert!(
@@ -2699,7 +2699,7 @@ fn main() Unit {
     }
     match new {
         case [only] => println(only)
-        case _ => ()
+        case _ => {}
     }
 }
 "#,
@@ -2732,7 +2732,7 @@ fn main() Unit {
 fn do_is_reserved_and_reports_a_keyword_diagnostic() {
     for source in [
         "fn main() Unit {\n    do = 1\n}\n",
-        "fn example(do Int) Unit = ()\n",
+        "fn example(do Int) Unit = {}\n",
         "class Example {\n    do Int\n}\n",
     ] {
         let result = parse(source);
@@ -3250,9 +3250,9 @@ fn allows_trailing_commas_in_delimited_forms() {
         "fn main() Unit { pair = (1, 2,) }",
         "fn main() Unit { mapper = (left, right,) => left + right }",
         "fn main() Unit { let (left, right,) = (1, 2) }",
-        "fn main(value Int?) Unit { match value { case Some { value as item, } => println(item) case None => () } }",
-        "fn main(values [Int]) Unit { match values { case [left, right,] => println(left + right) case _ => () } }",
-        "class User { name Str age Int }\nfn main(user User) Unit { match user { case User { name, } => println(name) case _ => () } }",
+        "fn main(value Int?) Unit { match value { case Some { value as item, } => println(item) case None => {} } }",
+        "fn main(values [Int]) Unit { match values { case [left, right,] => println(left + right) case _ => {} } }",
+        "class User { name Str age Int }\nfn main(user User) Unit { match user { case User { name, } => println(name) case _ => {} } }",
         "use app/models/{User, Account,}",
         "interface First {}\ninterface Second {}\nclass Both with First, Second, {}",
         "fn main() Unit { value { left Int, right Int, } = { left: 1, right: 2 } }",
@@ -4350,7 +4350,7 @@ fn parses_inline_let_else_return_body() {
     let result = parse(
         r#"
 fn run(value Option[Int]) Unit {
-    let Some { value as item } = value else return ()
+    let Some { value as item } = value else return {}
     OS.println(item)
 }
 "#,
@@ -4381,7 +4381,7 @@ fn parses_let_else_recoverable_binding() {
     let result = parse(
         r#"
 fn run(value Option[Int]) Unit {
-    let Some { value as item } = value else return ()
+    let Some { value as item } = value else return {}
     OS.println(item)
 }
 "#,
@@ -4476,7 +4476,7 @@ fn parses_option_extract_let_else_shorthand() {
     let result = parse(
         r#"
 fn run(value Option[Int]) Unit {
-    let item <- value else return ()
+    let item <- value else return {}
     OS.println(item)
 }
 "#,
@@ -4731,7 +4731,7 @@ fn rejects_parenthesized_named_unpacking_in_every_pattern_context() {
         "None()",
     ] {
         for body in [
-            format!("match input {{\ncase {pattern} => ()\ncase _ => ()\n}}"),
+            format!("match input {{\ncase {pattern} => {{}}\ncase _ => {{}}\n}}"),
             format!("let {pattern} = input else return"),
             format!("let {{\n{pattern} = input\n}} else return"),
             format!("if let {pattern} = input {{}}"),
@@ -4777,7 +4777,7 @@ fn parses_bare_cases_and_whole_pattern_aliases() {
         r#"
 fn run(status Status) Unit {
     match status {
-        case Pending => ()
+        case Pending => {}
         case User { name } as user => println(name, user)
         case _ as other => println(other)
     }
@@ -4921,7 +4921,7 @@ fn parses_list_pattern_binding_with_typed_elements_and_rest() {
     let result = parse(
         r#"
 fn run(values [Any]) Unit {
-    let [name Str, age Int, ...rest] = values else return ()
+    let [name Str, age Int, ...rest] = values else return {}
 }
 "#,
     );
@@ -4963,7 +4963,7 @@ fn parses_bare_list_pattern_rest_as_ignored() {
     let result = parse(
         r#"
 fn run(values [Int]) Unit {
-    let [first, second, ...] = values else return ()
+    let [first, second, ...] = values else return {}
 }
 "#,
     );
@@ -5271,7 +5271,7 @@ fn rejects_omitted_match_case_body() {
         r#"
 fn run(flag Bool) Unit = match flag {
     case true =>
-    case false => ()
+    case false => {}
 }
 "#,
     );
@@ -5994,7 +5994,7 @@ fn main() Unit {
 
     match boxes(Box { value: 1 })[0] {
         case Some { value as box } => println(box.value)
-        case None => ()
+        case None => {}
     }
 }
 "#,
@@ -6359,7 +6359,7 @@ fn nested(value Option[Int?]) Option[Int?] = value
 fn rejects_repeated_optional_type_shorthand() {
     let result = parse(
         r#"
-fn invalid(value Int??) Unit = ()
+fn invalid(value Int??) Unit = {}
 "#,
     );
     assert!(
@@ -7716,7 +7716,7 @@ fn main() Unit {
     named = identity(get = 6)
     match Some(value) {
         case Some { value as get } => println(get)
-        case None => ()
+        case None => {}
     }
 }
 "#,

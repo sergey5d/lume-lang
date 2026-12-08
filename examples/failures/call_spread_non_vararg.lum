@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*spread arguments are only valid as positional arguments for a vararg parameter.*
 
-fn fixed(value Int) = ()
+fn fixed(value Int) = {}
 
 fn main() {
     values = [1, 2]

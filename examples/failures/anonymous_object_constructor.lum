@@ -3,5 +3,5 @@
 
 value = object {
     count Int = 2
-    fn new() = ()
+    fn new() = {}
 }

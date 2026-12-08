@@ -1,6 +1,0 @@
-# FAIL_REGEX:
-# .*empty construction '\{\}' requires an expected concrete type.*
-
-fn main() {
-    value = {}
-}

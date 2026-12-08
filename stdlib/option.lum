@@ -5,7 +5,7 @@ public type Option[T] with Iterable[T] =
     class Some { value T }
     | object None {}
 
-ext Option[T] {
+ext T? {
     get isSet Bool = match this {
         case Some { value: _ } => true
         case None => false
@@ -13,7 +13,7 @@ ext Option[T] {
 
     get isEmpty Bool = !this.isSet
 
-    fn orElse(fallback fn() Option[T]) Option[T] = match this {
+    fn orElse(fallback fn() T?) T? = match this {
         case Some { value } => Some(value)
         case None => fallback()
     }
@@ -28,12 +28,12 @@ ext Option[T] {
         case None => Left(left())
     }
 
-    fn map[X](f fn(T) X) Option[X] = match this {
+    fn map[X](f fn(T) X) X? = match this {
         case Some { value } => Some(f(value))
         case None => None
     }
 
-    fn flatMap[X](f fn(T) Option[X]) Option[X] = match this {
+    fn flatMap[X](f fn(T) X?) X? = match this {
         case Some { value } => f(value)
         case None => None
     }

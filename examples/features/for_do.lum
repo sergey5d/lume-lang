@@ -17,7 +17,7 @@ fn main() {
             println("positive", item)
         }
 
-    for item <- [3] do {
+    for item <- [3] {
         println("block", item)
     }
 

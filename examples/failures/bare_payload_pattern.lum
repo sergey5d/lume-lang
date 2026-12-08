@@ -1,9 +1,9 @@
 # FAIL_REGEX:
 # .*bare case pattern 'Some' has a payload; use 'Some \{ value \}' to unpack it or 'Some \{ value: _ \}' to ignore it.*
 
-fn main(value Option[Int]) {
+fn main(value Int?) {
     match value {
-        case Some => ()
-        case None => ()
+        case Some => {}
+        case None => {}
     }
 }

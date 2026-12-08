@@ -75,16 +75,16 @@ fn main() {
             5,
             Some(TreeNode(6, None, None)),
             Some(TreeNode(
-                2,
-                Some(TreeNode(7, None, None)),
-                Some(TreeNode(4, None, None))
+            2,
+            Some(TreeNode(7, None, None)),
+            Some(TreeNode(4, None, None))
             ))
-        )),
+            )),
         Some(TreeNode(
             1,
             Some(TreeNode(0, None, None)),
             Some(TreeNode(8, None, None))
-        ))
+            ))
     )
 
     result = find(Some(root), 5, 1, None, None)

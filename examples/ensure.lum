@@ -11,7 +11,7 @@ fn makeError(message Str) Str {
 
 fn requireLarge(value Int) Result[Unit, Str] {
     try ensure(value > 10, { => makeError("too small") })
-    Ok(())
+    Ok({})
 }
 
 fn requireLargeInt(value Int) Result[Int, Str] {

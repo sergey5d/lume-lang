@@ -44,7 +44,7 @@ class Executor {
 }
 
 public fn loadCustomer(id Int) AppResult[Int] = Ok(id)
-public fn saveCustomer(id Int) AppResult[Unit] = Ok(())
+public fn saveCustomer(id Int) AppResult[Unit] = Ok({})
 fn keep[T](value AppResult[T]) AppResult[T] = value
 fn sameValue[X](value Identity[X]) Identity[X] = value
 fn echoRemote(value ImportedResult[Customer]) ImportedResult[Customer] = value

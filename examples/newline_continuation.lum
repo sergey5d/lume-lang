@@ -24,7 +24,7 @@
 
 fn helper() Int =
     3 +
-        4
+    4
 
 fn splitValue() Int =
     5
@@ -110,9 +110,9 @@ fn main() {
     mutation %=
         4
 
-    let extracted <-
-        Some(9)
-    else return
+    extracted =
+        Some(9) ??
+        return
 
     let {
         groupedExtracted <-
@@ -123,29 +123,29 @@ fn main() {
     var conditionalExtractedValue = 0
     if let conditionalExtracted <-
         Some(4) && conditionalExtracted > 0 {
-        conditionalExtractedValue := conditionalExtracted
-    }
+            conditionalExtractedValue := conditionalExtracted
+        }
 
     var conditionalChain = 0
     if true &&
         let chained <- Some(6) &&
         chained > 0 {
-        conditionalChain := chained
-    }
+            conditionalChain := chained
+        }
 
     var continuedFor = 0
     for value <-
         [1, 2, 3] {
-        continuedFor +=
-            value
-    }
+            continuedFor +=
+                value
+        }
 
     var continuedForLet = 0
     for let (left, right) <-
         [(2, 3)] {
-        continuedForLet +=
-            left + right
-    }
+            continuedForLet +=
+                left + right
+        }
 
     lambdaContinuation = [7, 8].map {
         value => value + 1

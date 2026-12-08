@@ -23,7 +23,7 @@ ext Result[T, E] {
         case Err { error: _ } => fallback()
     }
 
-    fn toOption() Option[T] = match this {
+    fn toOption() T? = match this {
         case Ok { value } => Some(value)
         case Err { error: _ } => None
     }

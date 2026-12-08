@@ -2,7 +2,7 @@
 #
 # Class declaration with storage, constructors, and behavior in one body.
 
-private class Person with Named, Aged {
+class Person with Named, Aged {
 
     firstName Str
     lastName Str

@@ -5328,6 +5328,9 @@ impl<'a> FunctionLowerer<'a> {
             ),
             Expr::ContextualNew { .. } => ir::Type::Unknown,
             Expr::RecordLiteral { fields, values, .. } => {
+                if fields.is_empty() && values.is_empty() {
+                    return ir::Type::Unit;
+                }
                 if fields.is_empty() && !values.is_empty() {
                     return ir::Type::Tuple(
                         values
@@ -7243,7 +7246,10 @@ impl<'a> FunctionLowerer<'a> {
                     Some(ir::Type::Record(fields)) => Some(fields.as_slice()),
                     _ => None,
                 };
-                if fields.is_empty() && !values.is_empty() {
+                if fields.is_empty() && values.is_empty() && expected_fields.is_none() {
+                    // Bare `{}` without a construction target is the Unit value.
+                    Some(ir::RValue::Use(ir::Operand::Const(ir::Constant::Unit)))
+                } else if fields.is_empty() && !values.is_empty() {
                     Some(ir::RValue::Tuple(
                         values.iter().map(|value| self.lower_expr(value)).collect(),
                     ))
@@ -12517,8 +12523,8 @@ mod tests {
             }
 
             fn run(runner Runner) Result[Unit, Str] {
-                try runner.perform { (value Int) => Ok(()) }
-                Ok(())
+                try runner.perform { (value Int) => Ok({}) }
+                Ok({})
             }
             "#,
         );

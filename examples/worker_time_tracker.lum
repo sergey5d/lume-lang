@@ -29,7 +29,7 @@ class WorkerTimeTracker {
     }
 
     fn register(workerId Str, timestamp Int) Bool {
-        let worker <- workers[workerId] else return false
+        worker = workers[workerId] ?? return false
 
         if worker.open is None {
             worker.open := Some(timestamp)

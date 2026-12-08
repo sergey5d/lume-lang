@@ -11,4 +11,4 @@ class Box[T with Callable] {
     value T
 }
 
-fn invalid(value Box[Plain]) = ()
+fn invalid(value Box[Plain]) = {}

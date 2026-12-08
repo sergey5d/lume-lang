@@ -40,7 +40,7 @@ fn main() {
     while (false) do panic("also unreachable")
 
     var pending Int? = ^5
-    while let item <- pending do {
+    while let item <- pending {
         assert(item == 5)
         pending := None
     }
@@ -65,7 +65,7 @@ fn main() {
 
     if true then if false then total += 100 else total += 1
     assert(total == 18)
-    if false then {
+    if false {
         if true then total += 100
     } else total += 2
     assert(total == 20)

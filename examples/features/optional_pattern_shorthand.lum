@@ -32,12 +32,12 @@ fn main() {
 
     match left {
         case ^d as present => println("match", d, present.value)
-        case None => ()
+        case None => {}
     }
 
     nested Option[Int?] = ^^7
     match nested {
         case ^^value => println("nested", value)
-        case _ => ()
+        case _ => {}
     }
 }

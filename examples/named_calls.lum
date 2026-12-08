@@ -9,25 +9,25 @@
 
 class Formatter {
 
-	fn format(prefix Str, value Int) Str {
-		return prefix + value
-	}
+    fn format(prefix Str, value Int) Str {
+        return prefix + value
+    }
 }
 
 
 fn format(prefix Str, value Int) Str {
-	return prefix + value
+    return prefix + value
 }
 
 fn main() Int {
-	formatter = Formatter {}
+    formatter = Formatter {}
 
-	println("plain function", format("regular-", 7))
-	println("mixed function", format("named-", value = 9))
-	println("regular method", formatter.format("method-", 11))
-	println("mixed method", formatter.format("method-", value = 13))
-	println("named function", format(value = 15, prefix = "named-"))
-	println("named method", formatter.format(value = 17, prefix = "method-"))
+    println("plain function", format("regular-", 7))
+    println("mixed function", format("named-", value = 9))
+    println("regular method", formatter.format("method-", 11))
+    println("mixed method", formatter.format("method-", value = 13))
+    println("named function", format(value = 15, prefix = "named-"))
+    println("named method", formatter.format(value = 17, prefix = "method-"))
 
-	0
+    0
 }

@@ -7,6 +7,6 @@ type MaybeInt =
 
 fn main() {
     value MaybeInt = MaybeInt.NoneX
-    let SomeX { value as item } = value else ()
+    let SomeX { value as item } = value else {}
     println(item)
 }

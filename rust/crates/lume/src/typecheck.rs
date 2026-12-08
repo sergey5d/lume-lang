@@ -2182,6 +2182,16 @@ impl<'a> Checker<'a> {
                 let explicit = binding.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
                 let inferred = slot_types.get(index).cloned().unwrap_or(Ty::Unknown);
                 let ty = explicit.clone().unwrap_or_else(|| inferred.clone());
+                if explicit.is_none() && is_unit_ty(&inferred) {
+                    self.add_error(
+                        "unit_binding",
+                        format!(
+                            "binding '{}' would hold a Unit value; call the expression as a statement, or declare it as '{} Unit' if the binding is intended",
+                            binding.name, binding.name
+                        ),
+                        binding.span,
+                    );
+                }
                 if let Some(expected) = explicit {
                     self.require_assignable(
                         &inferred,
@@ -4280,6 +4290,16 @@ impl<'a> Checker<'a> {
                     let explicit = binding.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
                     let inferred = slot_types.get(index).cloned().unwrap_or(Ty::Unknown);
                     let ty = explicit.clone().unwrap_or_else(|| inferred.clone());
+                    if explicit.is_none() && is_unit_ty(&inferred) {
+                        self.add_error(
+                            "unit_binding",
+                            format!(
+                                "binding '{}' would hold a Unit value; call the expression as a statement, or declare it as '{} Unit' if the binding is intended",
+                                binding.name, binding.name
+                            ),
+                            binding.span,
+                        );
+                    }
                     if let Some(expected) = explicit {
                         self.require_assignable(
                             &inferred,
@@ -6174,15 +6194,8 @@ impl<'a> Checker<'a> {
                     if matches!(expected, Ty::Record(_)) {
                         return Ty::Record(Vec::new());
                     }
-                    self.diagnostics.push(
-                        Diagnostic::error(
-                            "missing_empty_construction_target",
-                            "empty construction '{}' requires an expected concrete type",
-                            expr.span(),
-                        )
-                        .with_help("use '()' for Unit or specify the intended construction type"),
-                    );
-                    return Ty::Unknown;
+                    // Bare `{}` without a construction target is the Unit value.
+                    return Ty::unit();
                 }
                 if !fields.is_empty() {
                     let expected_fields = match expected {
@@ -6965,9 +6978,15 @@ impl<'a> Checker<'a> {
         let shapes = args
             .iter()
             .map(|arg| match &arg.value {
-                Expr::Spread { value, .. } => {
-                    self.shape_target_fields(&self.probe_shape_argument_source(value))
-                }
+                Expr::Spread { value, .. } => match value.as_ref() {
+                    // `...{}` spreads the Unit value, not an empty shape.
+                    Expr::RecordLiteral { fields, values, .. }
+                        if fields.is_empty() && values.is_empty() =>
+                    {
+                        None
+                    }
+                    _ => self.shape_target_fields(&self.probe_shape_argument_source(value)),
+                },
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -7558,6 +7577,14 @@ impl<'a> Checker<'a> {
             | Expr::Continue { .. }
             | Expr::Unit { .. }
             | Expr::ForYield { .. } => {}
+            Expr::RecordLiteral { fields, values, .. }
+                if fields.is_empty() && values.is_empty() => {}
+            // `call()!` performs the call and panics on failure; its Unit result may be dropped.
+            Expr::Unary {
+                op: crate::ast::UnaryOp::UnsafeExtract,
+                expr: inner,
+                ..
+            } => self.check_discarded_expr_in_statement(inner),
             Expr::Group { inner, .. } => self.check_discarded_expr_in_statement(inner),
             Expr::Block { body, .. } => self.check_discarded_block_tail_in_statement(body),
             Expr::If {
@@ -7598,6 +7625,11 @@ impl<'a> Checker<'a> {
             | Expr::ForYield { .. } => {}
             Expr::RecordLiteral { fields, values, .. }
                 if fields.is_empty() && values.is_empty() => {}
+            Expr::Unary {
+                op: crate::ast::UnaryOp::UnsafeExtract,
+                expr: inner,
+                ..
+            } => self.check_discarded_expr_in_statement(inner),
             Expr::Group { inner, .. } => self.check_discarded_expr_after_unit_expected(inner),
             Expr::Block { .. } => {}
             Expr::If {
@@ -12241,7 +12273,10 @@ impl<'a> Checker<'a> {
                     .map(|item| self.probe_expr_type_with_locals(item, locals))
                     .collect(),
             ),
-            Expr::RecordLiteral { fields, .. } => {
+            Expr::RecordLiteral { fields, values, .. } => {
+                if fields.is_empty() && values.is_empty() {
+                    return Ty::unit();
+                }
                 let explicit_names = fields
                     .iter()
                     .filter_map(|field| field.name.as_ref())
@@ -15463,6 +15498,10 @@ fn join_spread_map_types(expected: &Ty, spread_types: impl IntoIterator<Item = T
     Ty::Named("Map".to_string(), vec![key, value])
 }
 
+fn is_unit_ty(ty: &Ty) -> bool {
+    matches!(ty, Ty::Named(name, args) if name == "Unit" && args.is_empty())
+}
+
 fn is_unit_type_ref(reference: &TypeRef) -> bool {
     matches!(reference, TypeRef::Named { name, args, .. } if name == "Unit" && args.is_empty())
 }
@@ -15807,7 +15846,7 @@ fn format_help_expr(expr: &Expr) -> String {
         Expr::String { raw, .. } if raw.starts_with('"') || raw.starts_with("raw\"") => raw.clone(),
         Expr::String { raw, .. } => format!("{raw:?}"),
         Expr::Bool { value, .. } => value.to_string(),
-        Expr::Unit { .. } => "()".to_string(),
+        Expr::Unit { .. } => "{}".to_string(),
         _ => "...".to_string(),
     }
 }
@@ -16393,7 +16432,7 @@ fn main() Unit {}
     fn ordinary_stdlib_factories_preserve_context_and_named_arguments() {
         let program = parse_inline(
             r#"
-fn consume(values [[Int]]) Unit = ()
+fn consume(values [[Int]]) Unit = {}
 fn main() Unit {
     nested [[Int]] = Vector.fill(value = [], length = 2)
     generated Array[[Int]] = Array.generate(generator = (index => []), length = 2)
@@ -16747,8 +16786,8 @@ fn main() Unit {
     value ConnectionState = ConnectionState.Ready
     other = Ready
     match value {
-        case Ready => ()
-        case ConnectionState.Closed => ()
+        case Ready => {}
+        case ConnectionState.Closed => {}
     }
 }
 "#,
@@ -16770,8 +16809,8 @@ fn main() Unit {
     connection ConnectionState = ConnectionState.Ready
     job JobState = JobState.Ready
     match connection {
-        case ConnectionState.Ready => ()
-        case ConnectionState.Closed => ()
+        case ConnectionState.Ready => {}
+        case ConnectionState.Closed => {}
     }
 }
 "#,
@@ -17167,7 +17206,7 @@ fn main(flag Bool) Unit {
             fn inMatch(value Int) Int = value
             println(inMatch(1))
         }
-        case false => ()
+        case false => {}
     }
 
     println(direct(1))
@@ -17445,7 +17484,7 @@ shape Point {
     y Int
 }
 
-fn consume(value Any) Unit = ()
+fn consume(value Any) Unit = {}
 
 fn main() Unit {
     number Any = Any(42)
@@ -17571,8 +17610,8 @@ shape CacheKey {
     reference StableReference
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = ()
-fn requireHash[T with Hashed[T]](value T) Unit = ()
+fn requireEq[T with Eq[T]](value T) Unit = {}
+fn requireHash[T with Hashed[T]](value T) Unit = {}
 
 fn main() Unit {
     key = CacheKey(Coordinate(1, 2), State.Ready, Marker, StableReference(3))
@@ -17615,7 +17654,7 @@ shape InternalEntry {
     internal marker Int = 0
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = ()
+fn requireEq[T with Eq[T]](value T) Unit = {}
 
 fn main() Unit {
     entry = Entry(Token(1))
@@ -17669,7 +17708,7 @@ shape Entry with Eq[Entry] {
         this.token.referenceId == other.token.referenceId
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = ()
+fn requireEq[T with Eq[T]](value T) Unit = {}
 
 fn main() Unit {
     token = Token(1)
@@ -17715,7 +17754,7 @@ shape ExplicitKey with Hashed[ExplicitKey] {
     fn hash() Int = this.id
 }
 
-fn requireHash[T with Hashed[T]](value T) Unit = ()
+fn requireHash[T with Hashed[T]](value T) Unit = {}
 
 fn main() Unit {
     requireHash(PublicKey(1))
@@ -17746,8 +17785,8 @@ type LookupKey =
     class Number { value Int }
     | object Default {}
 
-fn requireEq[T with Eq[T]](value T) Unit = ()
-fn requireHash[T with Hashed[T]](value T) Unit = ()
+fn requireEq[T with Eq[T]](value T) Unit = {}
+fn requireHash[T with Hashed[T]](value T) Unit = {}
 
 fn main() Unit {
     pair = (10, "ten")
@@ -17778,7 +17817,7 @@ type UnsafeKey =
     class Wrapped { value MutableReference }
     | object Missing {}
 
-fn requireHash[T with Hashed[T]](value T) Unit = ()
+fn requireHash[T with Hashed[T]](value T) Unit = {}
 
 fn main() Unit {
     pair = (MutableReference(1), 2)
@@ -17819,8 +17858,8 @@ shape Snapshot {
     reference MutableReference
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = ()
-fn requireHash[T with Hashed[T]](value T) Unit = ()
+fn requireEq[T with Eq[T]](value T) Unit = {}
+fn requireHash[T with Hashed[T]](value T) Unit = {}
 
 fn main() Unit {
     snapshot = Snapshot(MutableReference(1))
@@ -18137,7 +18176,7 @@ fn main() {
             ("consume(...{ value: 1 }, 2)", "shape_spread_argument_order"),
             (
                 "consume(value = 1, ...{}, 2)",
-                "shape_spread_argument_order",
+                "invalid_shape_argument_spread",
             ),
             (
                 "consume(...{ value: 1 }, ...{ value: 2 })",
@@ -19046,8 +19085,8 @@ fn main() Unit {
 fn transactionally[T](work fn() Result[T, Str]) Result[T, Str] = work()
 
 fn run() Result[Unit, Str] {
-    try transactionally { () => Ok(()) }
-    Ok(())
+    try transactionally { () => Ok({}) }
+    Ok({})
 }
 "#,
         );
@@ -19148,7 +19187,7 @@ fn main() Unit {
     fn allows_option_when_static_helper() {
         let program = parse_inline(
             r#"
-fn consume(value [Int]?) Unit = ()
+fn consume(value [Int]?) Unit = {}
 
 fn main() Unit {
     number Option[Int] = Option.when(true, 7)
@@ -19241,7 +19280,7 @@ interface FakeStr with Str {}
 object FakeBool with Bool {}
 annotation FakeChar with Char {}
 
-fn invalid[T with Int](value T) Unit = ()
+fn invalid[T with Int](value T) Unit = {}
 
 fn main() Unit {
     fake = object with Str {}
@@ -19353,7 +19392,7 @@ fn main() Unit {
     fn allows_array_fill_static_helper() {
         let program = parse_inline(
             r#"
-fn consume(values Array[[Int]]) Unit = ()
+fn consume(values Array[[Int]]) Unit = {}
 
 fn main() Unit {
     values Array[Int] = Array.fill(3, 7)
@@ -19406,7 +19445,7 @@ fn main() Unit {
     fn allows_vector_fill_and_generate_static_helpers() {
         let program = parse_inline(
             r#"
-fn consume(values [[Int]]) Unit = ()
+fn consume(values [[Int]]) Unit = {}
 
 fn main() Unit {
     filled [Int] = Vector.fill(3, 7)
@@ -19843,7 +19882,7 @@ class Bad {
     fn rejects_multiple_variadic_function_parameters() {
         let program = parse_inline(
             r#"
-fn bad(left [Int] vararg, right [Int] vararg) Unit = ()
+fn bad(left [Int] vararg, right [Int] vararg) Unit = {}
 "#,
         );
         let result = check_program(&program);
@@ -20768,11 +20807,11 @@ class ExplicitEmpty {
 shape EmptyShape {}
 
 fn noop() Unit {}
-fn noop2() = ()
+fn noop2() = {}
 
 fn makeEmpty() EmptyClass = EmptyClass {}
 
-fn accept(value EmptyClass) Unit = ()
+fn accept(value EmptyClass) Unit = {}
 
 fn main() Unit {
     instance EmptyClass = {}
@@ -20782,14 +20821,14 @@ fn main() Unit {
     values Vector[Str] = {}
     lookup Map[Str, Int] = {}
     set Set[Str] = {}
-    nothing Unit = ()
+    nothing Unit = {}
     anonymous {} = {}
     structural {} = {}
     widened Any = anonymous
     accept(EmptyClass {})
     result Unit = noop2()
     methodResult Unit = defaulted.noop()
-    callback fn() Unit = () => ()
+    callback fn() Unit = () => {}
     shapeCallback fn() {} = () => {}
     callbackResult = { ...shapeCallback(), value: 1 }
 }
@@ -20800,7 +20839,7 @@ fn main() Unit {
     }
 
     #[test]
-    fn rejects_empty_braces_as_unit_expressions() {
+    fn accepts_empty_braces_as_the_unit_value() {
         let program = parse_inline(
             r#"
 class Legacy {
@@ -20811,60 +20850,71 @@ class Legacy {
 
 fn inferred() = {}
 fn explicit() Unit = {}
+fn returned() Unit {
+    return {}
+}
 
 fn main() Unit {
     nothing Unit = {}
     callback fn() Unit = () => {}
+    explicit()
+    returned()
+    callback()
 }
 "#,
         );
         let result = check_program(&program);
-        let diagnostics = result
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.code == "missing_empty_construction_target")
-            .collect::<Vec<_>>();
-        assert_eq!(diagnostics.len(), 6, "{:#?}", result.diagnostics);
-        assert!(diagnostics.iter().all(|diagnostic| {
-            diagnostic
-                .helps
-                .iter()
-                .any(|help| help.contains("use '()' for Unit"))
-        }));
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     }
 
     #[test]
-    fn rejects_empty_construction_without_a_concrete_target() {
+    fn empty_braces_without_a_target_are_unit_not_a_construction() {
         let program = parse_inline(
             r#"
 interface Marker {}
 
 fn main() Unit {
     untyped = {}
-    forced = {}
     widened Any = {}
-    forcedWidened Any = {}
     abstract Marker = {}
-    forcedAbstract Marker = {}
 }
 "#,
         );
         let result = check_program(&program);
-        let diagnostics = result
+        let codes = result
             .diagnostics
             .iter()
-            .filter(|diagnostic| diagnostic.code == "missing_empty_construction_target")
+            .map(|diagnostic| &*diagnostic.code)
             .collect::<Vec<_>>();
-        assert_eq!(diagnostics.len(), 6, "{:#?}", result.diagnostics);
-        assert!(diagnostics.iter().all(|diagnostic| {
-            diagnostic
-                .message
-                .contains("requires an expected concrete type")
-                && diagnostic
-                    .helps
-                    .iter()
-                    .any(|help| help.contains("use '()' for Unit"))
-        }));
+        assert_eq!(
+            codes,
+            vec!["unit_binding", "invalid_binding_type"],
+            "{:#?}",
+            result.diagnostics
+        );
+        assert!(result.diagnostics[1].message.contains("'Unit'"));
+    }
+
+    #[test]
+    fn rejects_binding_a_unit_value_without_an_explicit_type() {
+        let program = parse_inline(
+            r#"
+fn noop() {}
+
+fn main() Unit {
+    value = noop()
+    explicit Unit = noop()
+    println(explicit)
+}
+"#,
+        );
+        let result = check_program(&program);
+        let codes = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(codes, vec!["unit_binding"], "{:#?}", result.diagnostics);
     }
 
     #[test]
@@ -20930,7 +20980,7 @@ fn makePoint(x Int, y Int) Point = {
     y: y
 }
 
-fn save(user User) Unit = ()
+fn save(user User) Unit = {}
 
 fn main() Unit {
     x = 4
@@ -21262,7 +21312,7 @@ class Team {
 
 fn makeInvalid() User = { name: "Return" }
 
-fn accept(user User) Unit = ()
+fn accept(user User) Unit = {}
 
 fn main() Unit {
     profile Profile = { name: "Ada" }
@@ -21366,8 +21416,8 @@ shape User { name Str }
 shape Admin { name Str }
 
 class Saver {
-    fn save(user User) Unit = ()
-    fn save(admin Admin) Unit = ()
+    fn save(user User) Unit = {}
+    fn save(admin Admin) Unit = {}
 }
 
 fn main(ready Bool) Unit {
@@ -21408,8 +21458,8 @@ class User { name Str }
 class Admin { name Str }
 
 class Saver {
-    fn save(user User) Unit = ()
-    fn save(admin Admin) Unit = ()
+    fn save(user User) Unit = {}
+    fn save(admin Admin) Unit = {}
 }
 
 fn main(ready Bool) Unit {
@@ -21726,7 +21776,7 @@ fn main() Unit {
 fn main() Unit {
     value Option[Int] = Some(1)
     let Some { value as item } = value else {
-        ()
+        {}
     }
     OS.println(item)
 }
@@ -22403,23 +22453,23 @@ object Ready {}
 
 fn main(value Any, status Status, maybe Option[Int], payload Payload) Unit {
     match status {
-        case Pending => ()
-        case Complete => ()
+        case Pending => {}
+        case Complete => {}
     }
     match value {
         case User { name } as user => println(name, user.name)
         case _ as other => println(other)
     }
     match Ready {
-        case Ready => ()
+        case Ready => {}
     }
     match maybe {
         case Some { value as item } as some => println(item, some.value)
-        case None => ()
+        case None => {}
     }
     match payload {
         case Payload.Item { value as item } as whole => println(item, whole.value)
-        case Payload.Empty => ()
+        case Payload.Empty => {}
     }
 }
 "#,
@@ -22818,7 +22868,7 @@ fn main() Unit {
             r#"
 fn main() Unit {
     defer {
-        return ()
+        return {}
     }
 }
 "#,
@@ -23094,7 +23144,7 @@ fn main() Unit {
             r#"
 fn countMap(values [Str: Int]) Int = values.size
 fn countArray(values [Str]) Int = values.size
-fn consume(rows Iterable[[Int]]) Unit = ()
+fn consume(rows Iterable[[Int]]) Unit = {}
 fn emptyMap() [Str: Int] = []
 fn emptyArray() [Str] = []
 
@@ -23682,7 +23732,7 @@ interface Callable {
 }
 
 class Action with Callable {
-    fn call() Unit = ()
+    fn call() Unit = {}
 }
 
 fn invoke[T with Callable](value T) Unit = value.call()
@@ -23709,7 +23759,7 @@ interface Callable {
 }
 
 class Action with Callable {
-    fn call() Unit = ()
+    fn call() Unit = {}
 }
 
 class Plain {}
@@ -23724,9 +23774,9 @@ class Pair[L, R when L = R] {
 }
 
 fn valid(value Box[Action]) Unit = value.value.call()
-fn invalid(value Box[Plain]) Unit = ()
-fn validPair(value Pair[Int, Int]) Unit = ()
-fn invalidPair(value Pair[Int, Str]) Unit = ()
+fn invalid(value Box[Plain]) Unit = {}
+fn validPair(value Pair[Int, Int]) Unit = {}
+fn invalidPair(value Pair[Int, Str]) Unit = {}
 "#,
         );
         let result = check_program(&program);
@@ -23799,7 +23849,7 @@ interface Callable {
 }
 
 class Action with Callable {
-    fn call() Unit = ()
+    fn call() Unit = {}
 }
 
 class Context[L, R] {
@@ -24253,13 +24303,13 @@ interface InvalidAccessors {
 }
 
 class Worker {
-    get cleanup Unit = ()
+    get cleanup Unit = {}
 }
 
 shape Marker {
     value Int
 
-    get empty Nothing = ()
+    get empty Nothing = {}
 }
 "#,
         );

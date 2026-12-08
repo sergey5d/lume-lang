@@ -112,7 +112,7 @@ fn main() Int {
     anonymous { name Str, age Int } = { name: "Ana", age: 18 }
     match anonymous {
         case { name, age: 18 } => println("anonymous " + name)
-        case _ => ()
+        case _ => {}
     }
 
     match user {

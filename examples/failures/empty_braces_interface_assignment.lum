@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*empty construction '\{\}' requires an expected concrete type.*
+# .*cannot assign value of type 'Unit' to target of type 'Named'.*
 
 interface Named {
     get name Str

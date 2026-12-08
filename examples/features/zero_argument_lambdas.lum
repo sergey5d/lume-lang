@@ -82,7 +82,7 @@ fn main() {
     assert(recoveredMissing! == 7)
     assert(counter.calls == 7)
 
-    action fn() Unit = { => () }
+    action fn() Unit = { => {} }
     action()
     effects = Counter()
     tick fn() Unit = { => effects.tick() }

@@ -32,7 +32,7 @@ object Ready {}
 fn main() Int {
     missing Int? = None
     match missing {
-        case Some { value: _ } => ()
+        case Some { value: _ } => {}
         case None => println("none")
     }
 
@@ -48,23 +48,23 @@ fn main() Int {
     present Int? = Some(5)
     match present {
         case Some { value as x } => println("some", x)
-        case None => ()
+        case None => {}
     }
 
     match present {
         case Some { value as x } as val => println("some", val.value, x)
-        case None => ()
+        case None => {}
     }
 
     unknown Any = User { name: "Ada" }
     match unknown {
         case _ User => println("ignored user")
-        case _ => ()
+        case _ => {}
     }
 
     match unknown {
         case user User => println("bound user", user.name)
-        case _ => ()
+        case _ => {}
     }
 
     known = User { name: "Ada" }
@@ -82,7 +82,7 @@ fn main() Int {
 
     match 42 {
         case 42 => println("int", 42)
-        case _ => ()
+        case _ => {}
     }
 
     match 43 {
@@ -92,12 +92,12 @@ fn main() Int {
 
     match "str" {
         case "str" => println("string", "str")
-        case _ => ()
+        case _ => {}
     }
 
     match "str" {
         case "str" as s1 => println("string alias", s1)
-        case _ => ()
+        case _ => {}
     }
 
     match "string" {
@@ -107,40 +107,40 @@ fn main() Int {
 
     match 1.5 {
         case 1.5 as value => println("float", value)
-        case _ => ()
+        case _ => {}
     }
 
     match true {
         case true => println("bool", true)
-        case false => ()
+        case false => {}
     }
 
     match false {
-        case true => ()
+        case true => {}
         case false as value => println("bool alias", value)
     }
 
     empty [Int] = []
     match empty {
         case [] => println("empty list")
-        case _ => ()
+        case _ => {}
     }
 
     match [1, 2, 3] {
         case [1, 2, 3] => println("list values")
-        case _ => ()
+        case _ => {}
     }
 
     match [10, 20, 30] {
         case [first, second, third] => println("list fields", first, second, third)
-        case _ => ()
+        case _ => {}
     }
 
     numbers = [10, 20, 30, 40]
     match numbers {
         case [first, second, ...rest] as list =>
             println("list rest", first, second, rest.size, list.size)
-        case _ => ()
+        case _ => {}
     }
 
     0

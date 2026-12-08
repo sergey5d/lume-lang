@@ -2,5 +2,5 @@
 # .*getter 'cleanup' cannot return Unit.*
 
 class Worker {
-    get cleanup Unit = ()
+    get cleanup Unit = {}
 }

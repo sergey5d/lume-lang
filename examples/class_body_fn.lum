@@ -15,7 +15,7 @@ interface Aged {
     fn isAdult() Bool
 }
 
-private class Person with Named, Aged {
+class Person with Named, Aged {
     firstName Str
     lastName Str
     var age Int

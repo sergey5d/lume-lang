@@ -22,7 +22,7 @@ fn scalar(value Str?) Str {
 }
 
 fn arrow(value Str?) Str {
-    let item <- value else "fallback"
+    item = value ?? "fallback"
     item
 }
 
@@ -34,7 +34,7 @@ fn recordFallback(value Any) Str {
     field1 + " " + length
 }
 
-fn pairFallback(value Option[(Str, Str)]) Str {
+fn pairFallback(value (Str, Str)?) Str {
     let Some { value as pair } = value else ("positional1", "positional2")
     pair[0] + " " + pair[1]
 }

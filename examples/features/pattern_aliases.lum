@@ -56,7 +56,7 @@ fn main() {
 
     match unknown {
         case User { name as matchName } as matchUser =>
-            println("match", matchName, matchUser.name)
-        case _ => ()
+        println("match", matchName, matchUser.name)
+        case _ => {}
     }
 }

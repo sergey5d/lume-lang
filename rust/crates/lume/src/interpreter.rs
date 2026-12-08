@@ -1154,7 +1154,7 @@ impl Value {
 
     pub(crate) fn render(&self) -> String {
         match self {
-            Value::Unit => "()".to_string(),
+            Value::Unit => "{}".to_string(),
             Value::Bool(value) => value.to_string(),
             Value::Int(value) => value.to_string(),
             Value::Float(value) => render_float(*value),
@@ -10261,7 +10261,7 @@ mod tests {
             shape Marker {}
 
             fn noop() Unit {}
-            fn noop2() = ()
+            fn noop2() = {}
 
             fn main() Unit {
                 counter Counter = {}
@@ -10270,14 +10270,14 @@ mod tests {
                 values Vector[Str] = {}
                 lookup Map[Str, Int] = {}
                 set Set[Str] = {}
-                nothing Unit = ()
+                nothing Unit = {}
                 anonymous {} = {}
                 structural {} = {}
                 widened Any = anonymous
                 extended = { ...anonymous, value: 2 }
                 positional { x Int, y Int } = new(1, 2)
                 reversed { y Int, x Int } = new(3, 4)
-                callback fn() Unit = () => ()
+                callback fn() Unit = () => {}
                 shapeCallback fn() {} = () => {}
                 callbackResult = { ...shapeCallback(), value: 3 }
                 callback()
@@ -12635,9 +12635,9 @@ $name
         let program = lower_inline(
             r#"
             fn main() Unit {
-                sameLine fn() Unit = () => ()
+                sameLine fn() Unit = () => {}
                 nextLine fn() Unit = () =>
-                    ()
+                    {}
 
                 sameLine()
                 nextLine()
@@ -12801,8 +12801,8 @@ fn main() Unit {
                 OS.println(match pair {
                     case PairBox { left, right } => left + right
                 })
-                let Some { value as first } = mapped.at(0) else return ()
-                let Some { value as second } = mapped.at(1) else return ()
+                let Some { value as first } = mapped.at(0) else return {}
+                let Some { value as second } = mapped.at(1) else return {}
                 OS.println(first ?? 0)
                 OS.println(second.isEmpty)
             }

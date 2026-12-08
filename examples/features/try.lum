@@ -7,6 +7,6 @@ fn increment(value Int?) Int? {
 }
 
 fn main() {
-    let value <- increment(Some(2)) else panic("expected incremented value")
+    value = increment(Some(2)) ?? panic("expected incremented value")
     println("try", value)
 }

@@ -57,7 +57,7 @@ fn main() {
     let User { name as displayName } = candidate else "Unknown"
     assert(displayName == "Unknown")
 
-    maybePair Option[(Int, Int)] = None
+    maybePair (Int, Int)? = None
     let Some { value as pair } = maybePair else (1, 2)
     assert(pair[0] == 1 && pair[1] == 2)
 

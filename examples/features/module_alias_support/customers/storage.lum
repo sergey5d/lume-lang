@@ -17,5 +17,5 @@ public fn load(id Int) Str = prefix() + id.toStr()
 public fn literalPrefix(prefix Str) Str = prefix
 
 ext Str {
-    public fn moduleAliasLabel() Str = "customer " + this
+    fn moduleAliasLabel() Str = "customer " + this
 }

@@ -1,7 +1,7 @@
 # FAIL_REGEX:
-# .*empty construction.*requires an expected concrete type.*
+# .*call argument spread requires a statically known shape or a vector vararg value, got 'Unit'.*
 
 fn consume() {}
 fn main() {
-    consume(...{})
+    consume(... {})
 }

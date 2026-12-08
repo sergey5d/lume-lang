@@ -25,14 +25,14 @@ class OrderManager {
         buySell = arr[1]
         asset = arr[2]
 
-        let quantity <- Int.parse(arr[3]) else panic("expected quantity")
+        quantity = Int.parse(arr[3]) ?? panic("expected quantity")
 
         status = arr[4]
 
         Some(
             Order {
-                id: id, asset: asset, buySell: buySell, quantity: quantity, fills: [], status: status, lastUpdated: this.currentTick
-            }
+                    id: id, asset: asset, buySell: buySell, quantity: quantity, fills: [], status: status, lastUpdated: this.currentTick
+                }
         )
     }
 

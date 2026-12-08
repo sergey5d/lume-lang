@@ -44,7 +44,7 @@ Primitive types:
 - `Bool`
 - `Str`
 - `Char`
-- `Unit`
+- `Unit`, whose only value is written `{}`
 
 `Char` represents one Unicode scalar value: U+0000 through U+10FFFF, excluding
 the surrogate range U+D800 through U+DFFF. It is not a byte, a UTF-16 code
@@ -1046,6 +1046,15 @@ Each declaration binds one name to one initializer. Declare independent
 values separately, and use `let (left, right) = pair` to unpack a tuple.
 This rule applies to both ordinary and `var` declarations.
 
+A binding without an explicit type cannot hold a Unit value; call the
+expression as a statement instead. Declaring the type keeps the binding:
+
+```txt
+value = noop()        # error: binding 'value' would hold a Unit value
+noop()                # statement
+value Unit = noop()   # explicit, allowed
+```
+
 The compiler warns when a local binding is declared with `var` but is never
 reassigned. Use an ordinary immutable binding in that case. Mutating an object
 referenced by a binding does not reassign the binding itself:
@@ -1232,7 +1241,7 @@ call { x => ... }                # trailing lambda; an explicit lambda head wins
 Type { field: value }            # named construction or union payload
 Type { field }                   # named construction with field punning
 { expression }                   # block
-{}                               # empty construction; a target is required
+{}                               # Unit, or empty construction in a directly typed declaration
 object { ... }                   # anonymous object value, not a constructor call
 object with Interface { ... }
 new(value, other)                # positional construction; parentheses, not braces
@@ -1245,9 +1254,10 @@ new(value, other)                # positional construction; parentheses, not bra
   `=>`, and `yield`.
 - Classification selects only the first expression; postfix and infix parsing
   continue normally.
-- Braces never produce `Unit`; write `()`. A direct callable body such as
-  `fn noop() {}` is a body delimiter and produces Unit, but an `=` body with
-  empty braces is an empty construction without a target.
+- Bare `{}` is the Unit value, so `fn noop() {}`, `fn noop2() = {}`, `x => {}`,
+  and `return {}` all produce Unit. Only as the direct initializer of a typed
+  declaration do empty braces construct that type instead (`settings Settings = {}`).
+  `()` is call syntax, not a value.
 - Braces required by declarations and control flow (`class Marker {}`,
   `if ... {}`) remain body delimiters.
 
@@ -1275,8 +1285,7 @@ fn answer() Int = { 40 } + 2     # block, then infix
 fn calculation() Int = { 40 }    # a bare block body stays a block
 
 fn noop() {}                     # Unit body
-fn noop2() = ()
-fn invalid() = {}                # error: empty construction has no target
+fn noop2() = {}                  # Unit value
 ```
 
 ### Target selection
@@ -1401,18 +1410,20 @@ point Point = {
 }
 ```
 
-**Empty braces** require a concrete target. A directly typed declaration may
-supply a class or concrete collection; other expression sites may supply a
-shape. The target's normal zero-input construction rules apply. `Any`, an
-interface, a union, or no expected type does not identify a target:
+**Empty braces** construct only as the direct initializer of a typed
+declaration, where the declared class, named shape, anonymous schema, or
+concrete collection supplies the target and its normal zero-input construction
+rules apply. Everywhere else `{}` is the Unit value:
 
 ```txt
 user EmptyUser = {}       # direct declaration; ordinary zero-input constructor
+settings Settings = {}    # named shape; every field takes its default
 names [Str] = []          # empty Vector literal
 empty {} = {}             # explicit empty structural target
 
-empty = {}                # error: no construction target
-unknown Any = {}          # error: Any is not a concrete target
+fn noop() = {}            # Unit
+unknown Any = {}          # Unit widened to Any
+marker Marker = {}        # error when Marker is an interface: Unit is not a Marker
 ```
 
 **Declared-union alternatives.** Single-payload alternatives conventionally use
@@ -2677,7 +2688,7 @@ class Service with Readable, Writable {
 
 value = object with Readable, Writable {
     fn read() Str = "value"
-    fn write(value Str) = ()
+    fn write(value Str) = {}
 }
 ```
 
@@ -4215,7 +4226,7 @@ To perform work for only one case, cover the remaining values explicitly:
 ```txt
 match value {
     case SomeX { value as x } => println(x)
-    case _ => ()
+    case _ => {}
 }
 ```
 
@@ -4223,15 +4234,13 @@ match value {
 
 Every `match` branch must start with `case`.
 
-Every case must have an explicit body after `=>`: an expression, `()` for Unit,
-or a nonempty block. In an expression body, `{}` is empty construction and uses
-the match expression's expected type. Without a concrete target, use `()` for
-Unit.
+Every case must have an explicit body after `=>`: an expression, `{}` for Unit,
+or a nonempty block.
 
 ```txt
 match value {
-    case Skip => ()
-    case Empty => ()
+    case Skip => {}
+    case Empty => {}
     case Log { message } => {
         println(message)
     }
@@ -4327,7 +4336,7 @@ let { name, age: 18 } = user else {
 
 match profile {
     case { name, age: 18 } => println(name)
-    case _ => ()
+    case _ => {}
 }
 
 ```
@@ -4365,7 +4374,7 @@ if let ^value = maybeValue {
 
 match maybeValue {
     case ^value => println(value)
-    case None => ()
+    case None => {}
 }
 ```
 
@@ -4781,7 +4790,7 @@ shape CacheKey {
     version Int
 }
 
-fn cache[T with Hashed[T]](key T) = ()
+fn cache[T with Hashed[T]](key T) = {}
 
 cache(CacheKey(StableId(1), 2))
 

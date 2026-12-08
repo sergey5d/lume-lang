@@ -2,11 +2,11 @@
 module pubdemo
 
 prefix Str = "hello"
-private secret Str = "shh"
+secret Str = "shh"
 
-private class SecretBox {
+class SecretBox {
     value Str
 }
 
 fn greet(name Str) Str = prefix + ", " + name
-private fn whisper() Str = secret
+fn whisper() Str = secret

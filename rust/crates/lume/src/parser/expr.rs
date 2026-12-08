@@ -2273,9 +2273,13 @@ impl<'a> Parser<'a> {
         self.skip_newlines();
         if self.match_token(TokenKind::RParen) {
             let end = self.previous_span();
-            return Some(Expr::Unit {
-                span: start.cover(end),
-            });
+            let span = start.cover(end);
+            self.diagnostics.push(Diagnostic::error(
+                "unit_parentheses",
+                "the Unit value is written '{}'; '()' is not a value",
+                span,
+            ));
+            return Some(Expr::Unit { span });
         }
 
         let first = self.parse_expr()?;

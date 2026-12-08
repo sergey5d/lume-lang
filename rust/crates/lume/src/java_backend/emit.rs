@@ -2523,6 +2523,18 @@ impl<'a> SourceBodyEmitter<'a> {
                         }
                         continue;
                     }
+                    if is_java_void_type(&self.function.return_ty) {
+                        if let Some(value) = &statement.value
+                            && !is_unit_literal(value)
+                        {
+                            out.push_str(indent);
+                            out.push_str(&self.emit_expr(value, &bindings)?);
+                            out.push_str(";\n");
+                        }
+                        out.push_str(indent);
+                        out.push_str("return;\n");
+                        continue;
+                    }
                     out.push_str(indent);
                     out.push_str("return");
                     if let Some(value) = &statement.value {
@@ -2859,10 +2871,24 @@ impl<'a> SourceBodyEmitter<'a> {
                         &binding_types,
                     )?;
                 }
-                core::Stmt::Expr(statement)
-                    if matches!(statement.expr, core::Expr::Unit { .. }) => {}
+                core::Stmt::Expr(statement) if is_unit_literal(&statement.expr) => {}
                 core::Stmt::Expr(statement) => {
                     out.push_str(indent);
+                    // `value!` lowers to a cast, which Java does not accept as a statement.
+                    if matches!(
+                        statement.expr,
+                        core::Expr::Unary {
+                            op: ast::UnaryOp::UnsafeExtract,
+                            ..
+                        }
+                    ) {
+                        let ignored = self.synthetic_name(
+                            "unitResult",
+                            "ignored",
+                            statement.expr.span().start,
+                        );
+                        out.push_str(&format!("Object {ignored} = "));
+                    }
                     out.push_str(&self.emit_expr(&statement.expr, &bindings)?);
                     out.push_str(";\n");
                 }
@@ -4457,7 +4483,7 @@ impl<'a> SourceBodyEmitter<'a> {
                             &branch_bindings,
                             &branch_types,
                         )?,
-                    core::MatchCaseBody::Expr(core::Expr::Unit { .. }) => {}
+                    core::MatchCaseBody::Expr(expr) if is_unit_literal(expr) => {}
                     core::MatchCaseBody::Expr(expr) => {
                         out.push_str(&branch_indent);
                         out.push_str(&self.emit_expr(expr, &branch_bindings)?);
@@ -4549,7 +4575,7 @@ impl<'a> SourceBodyEmitter<'a> {
                     &branch_bindings,
                     &branch_types,
                 )?,
-                core::MatchCaseBody::Expr(core::Expr::Unit { .. }) => {}
+                core::MatchCaseBody::Expr(expr) if is_unit_literal(expr) => {}
                 core::MatchCaseBody::Expr(expr) => {
                     out.push_str(&branch_indent);
                     out.push_str(&self.emit_expr(expr, &branch_bindings)?);
@@ -4696,7 +4722,7 @@ impl<'a> SourceBodyEmitter<'a> {
             core::MatchCaseBody::Expr(expr) if branches_return => {
                 self.emit_returning_expr(out, expr, indent, &branch_bindings, &branch_types)
             }
-            core::MatchCaseBody::Expr(core::Expr::Unit { .. }) => Some(()),
+            core::MatchCaseBody::Expr(expr) if is_unit_literal(expr) => Some(()),
             core::MatchCaseBody::Expr(expr) => {
                 out.push_str(indent);
                 out.push_str(&self.emit_expr(expr, &branch_bindings)?);
@@ -5509,7 +5535,7 @@ impl<'a> SourceBodyEmitter<'a> {
         binding_types: &HashMap<String, ir::Type>,
     ) -> Option<()> {
         if self.lambda_returns_unit() {
-            if !matches!(expr, core::Expr::Unit { .. }) {
+            if !is_unit_literal(expr) {
                 let emitted = self.emit_expr(expr, bindings)?;
                 out.push_str(indent);
                 if !matches!(expr, core::Expr::Call { .. }) {
@@ -5542,6 +5568,10 @@ impl<'a> SourceBodyEmitter<'a> {
                 self.emit_match_return(out, value, cases, *span, indent, bindings, binding_types)
             }
             _ => {
+                if is_java_void_type(&self.function.return_ty) && is_unit_literal(expr) {
+                    // A bare Unit value in a void body emits no statement.
+                    return Some(());
+                }
                 out.push_str(indent);
                 let source_ty = self
                     .expr_type(expr, bindings)
@@ -5634,6 +5664,18 @@ impl<'a> SourceBodyEmitter<'a> {
                 self.emit_returning_expr(out, &statement.expr, indent, bindings, binding_types)
             }
             core::Stmt::Return(statement) => {
+                if is_java_void_type(&self.function.return_ty) {
+                    if let Some(value) = &statement.value
+                        && !is_unit_literal(value)
+                    {
+                        out.push_str(indent);
+                        out.push_str(&self.emit_expr(value, bindings)?);
+                        out.push_str(";\n");
+                    }
+                    out.push_str(indent);
+                    out.push_str("return;\n");
+                    return Some(());
+                }
                 out.push_str(indent);
                 out.push_str("return");
                 if let Some(value) = &statement.value {
@@ -6989,8 +7031,12 @@ impl<'a> SourceBodyEmitter<'a> {
                 };
                 self.emit_expr(&statement.expr, bindings)
             }
-            core::Expr::RecordLiteral { .. } => {
-                let ty = self.expr_type(expr, bindings)?;
+            core::Expr::RecordLiteral { fields, values, .. } => {
+                let ty = match self.expr_type(expr, bindings) {
+                    Some(ty) => ty,
+                    None if fields.is_empty() && values.is_empty() => ir::Type::Unit,
+                    None => return None,
+                };
                 self.emit_expr_against(expr, bindings, &ty)
             }
             core::Expr::TupleLiteral { items, .. } if (2..=8).contains(&items.len()) => {
@@ -8202,6 +8248,9 @@ impl<'a> SourceBodyEmitter<'a> {
                 values,
                 span,
             } => {
+                if fields.is_empty() && values.is_empty() && is_unit_ir_type(expected) {
+                    return Some("lume.core.LumeUnit.INSTANCE".to_string());
+                }
                 if fields.is_empty()
                     && values.is_empty()
                     && let ir::Type::Named { name, .. } = expected
@@ -13840,6 +13889,19 @@ fn find_source_call_arg(
             _ => None,
         }
     })
+}
+
+fn is_unit_ir_type(ty: &ir::Type) -> bool {
+    matches!(ty, ir::Type::Unit) || is_named_builtin(ty, "Unit")
+}
+
+/// `()` and a bare `{}` without a construction target both denote the Unit value.
+fn is_unit_literal(expr: &core::Expr) -> bool {
+    match expr {
+        core::Expr::Unit { .. } => true,
+        core::Expr::RecordLiteral { fields, values, .. } => fields.is_empty() && values.is_empty(),
+        _ => false,
+    }
 }
 
 fn is_named_builtin(ty: &ir::Type, expected: &str) -> bool {

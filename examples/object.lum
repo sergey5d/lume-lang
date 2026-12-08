@@ -17,13 +17,13 @@ object A {
     fn create(sizeValue Int) B = B { size: sizeValue }
     fn create(str Str) B = B { size: 1 }
 
-    fn test(a Int) Int = {
+    fn test(a Int) Int {
         return a + this.value()
     }
 }
 
 
-fn main() Int = {
+fn main() Int {
     b1 B = A.create(5)
     b2 B = A.create("string of strings")
 

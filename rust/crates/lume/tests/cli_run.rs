@@ -88,7 +88,7 @@ fn main() Unit {
     println(stream.path == path, stream.position, stream.closed)
     println(stream.read(5)!.size, stream.position)
     println(stream.seek(-5, SeekFrom.End)!, stream.readToEnd()!.size)
-    streamClosed = stream.close()!
+    stream.close()!
     println(stream.closed)
     match stream.read(1) {
         case Ok { value: _ } => println("open")
@@ -102,7 +102,7 @@ fn main() Unit {
     last = reader.readLine()!!
     end = reader.readLine()!
     println(first, blank.size, last, end.isEmpty)
-    readerClosed = reader.close()!
+    reader.close()!
 
     match File.readText(OS.args[1]) {
         case Err { error: InvalidEncoding { offset } } => println("invalid", offset)

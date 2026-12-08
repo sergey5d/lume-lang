@@ -2,12 +2,12 @@
 # JAVA_SKIP
 # INTERPRETER
 
-private interface ArrayApi[T] with Iterable[T] {
-    fn at(index Int) Option[T]
+interface ArrayApi[T] with Iterable[T] {
+    fn at(index Int) T?
     fn setAt(index Int, value T) Result[T, InvalidIndex]
 
-    get first Option[T]
-    get last Option[T]
+    get first T?
+    get last T?
 
     fn clone() Array[T]
 
@@ -20,9 +20,9 @@ private interface ArrayApi[T] with Iterable[T] {
     fn forAll(f fn(T) Bool) Bool
 
     fn contains(e T) Bool
-    fn find(e T) Option[T]
+    fn find(e T) T?
 
-    fn indexOf(value T) Option[Int]
+    fn indexOf(value T) Int?
 
     fn zip[X](other Array[X]) Array[(T, X)]
     fn zipWithIndex() Array[(T, Int)]

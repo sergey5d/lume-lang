@@ -7,19 +7,19 @@
 # 0
 
 fn main() Int {
-	items = for {
-		left <- [1, 2]
-		right <- [10, 20]
-		let (base, extra) = (left, right)
-		total = base + extra
-	} yield {
-		total
-	}
+    items = for {
+        left <- [1, 2]
+        right <- [10, 20]
+        let (base, extra) = (left, right)
+        total = base + extra
+    } yield {
+        total
+    }
 
-	for item <- items {
-		println("combo " + item)
-	}
+    for item <- items {
+        println("combo " + item)
+    }
 
-	println("size " + items.size)
-	0
+    println("size " + items.size)
+    0
 }

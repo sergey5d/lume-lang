@@ -12,7 +12,7 @@ shape Rollup {
     total Int
 }
 
-private class Record {
+class Record {
     recordId Str
     aggrKey Str
     timestamp Int
@@ -68,9 +68,9 @@ class RecordAggregator {
         true
     }
 
-    private fn getRollup(key Str, range IntRange?) Rollup? = {
-        fn outsideRange(record Record) Bool = {
-            let selected <- range else return false
+    private fn getRollup(key Str, range IntRange?) Rollup? {
+        fn outsideRange(record Record) Bool {
+            selected = range ?? return false
             record.timestamp < selected.start || record.timestamp >= selected.end
         }
 
@@ -125,7 +125,7 @@ class RecordAggregator {
     }
 
     fn voidRecord(recordId Str) Bool {
-        let record <- recordMap[recordId] else return false
+        record = recordMap[recordId] ?? return false
 
         if record.void {
             return false

@@ -55,7 +55,7 @@ fn doProcess() {
     min Int = 10
     max Int = 1000
 
-    control = TrafficControl{}
+    control = TrafficControl {}
 
     var tryTime = min
 

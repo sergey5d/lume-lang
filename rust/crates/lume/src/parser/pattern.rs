@@ -410,6 +410,11 @@ impl<'a> Parser<'a> {
                 if self.match_token(TokenKind::RParen) {
                     let end = self.previous_span();
                     let span = start.cover(end);
+                    self.diagnostics.push(Diagnostic::error(
+                        "unit_parentheses",
+                        "the Unit pattern is written '{}'; '()' is not a value",
+                        span,
+                    ));
                     return Some(Pattern::Literal {
                         span,
                         value: Expr::Unit { span },
@@ -458,6 +463,15 @@ impl<'a> Parser<'a> {
             TokenKind::LBracket => self.parse_list_pattern(depth),
             TokenKind::LBrace => {
                 let start = self.current_span();
+                if self.at_next(TokenKind::RBrace) {
+                    self.advance();
+                    self.advance();
+                    let span = start.cover(self.previous_span());
+                    return Some(Pattern::Literal {
+                        span,
+                        value: Expr::Unit { span },
+                    });
+                }
                 self.parse_record_pattern(Vec::new(), start, depth)
             }
             TokenKind::Identifier | TokenKind::Keyword(Keyword::Get) => {

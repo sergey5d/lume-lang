@@ -21,8 +21,8 @@ shape Point3D {
     z Int
 }
 
-fn requireEq[T with Eq[T]](value T) = ()
-fn requireHash[T with Hashed[T]](value T) = ()
+fn requireEq[T with Eq[T]](value T) = {}
+fn requireHash[T with Hashed[T]](value T) = {}
 
 fn main() {
     point = Point(1, 2)

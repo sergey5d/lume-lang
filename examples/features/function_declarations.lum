@@ -33,7 +33,7 @@ fn main() {
     assert(worker.callback() == 42)
     assert(processor.run(3) == 6)
 
-    normalize fn (Str) Str = trimLower
+    normalize fn(Str) Str = trimLower
     assert(normalize(" ADA ") == "ada")
     assert(transform(7, value => value.toStr()) == "7")
     add = makeAdder(5)

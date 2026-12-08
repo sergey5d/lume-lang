@@ -35,7 +35,7 @@ public class IntRange with Iterable[Int] {
     }
 }
 
-private class RangeIterator with Iterator[Int] {
+class RangeIterator with Iterator[Int] {
     var current Int
     var end Int
     var step Int

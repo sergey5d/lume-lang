@@ -40,7 +40,12 @@ pub fn format_source(file: &SourceFile) -> FormatResult {
     }
 
     let parsed = parse_program(&lexed.tokens);
-    if !parsed.diagnostics.is_empty() {
+    // `()` for Unit is rewritten to `{}` below, so it does not block formatting.
+    if parsed
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code != "unit_parentheses")
+    {
         return FormatResult {
             text: file.text.clone(),
             diagnostics: parsed.diagnostics,
@@ -1050,9 +1055,18 @@ fn collect_expr_rewrites(expr: &Expr, tokens: &[Token], rewrites: &mut SourceRew
         | Expr::Decimal { .. }
         | Expr::String { .. }
         | Expr::Bool { .. }
-        | Expr::Unit { .. }
         | Expr::Break { .. }
         | Expr::Continue { .. } => {}
+        Expr::Unit { span } => {
+            // The Unit value is written `{}`; rewrite the former `()` spelling.
+            if rewrites
+                .source
+                .get(span.start..span.end)
+                .is_some_and(|text| text.starts_with('('))
+            {
+                rewrites.replace(span.start, span.end, "{}");
+            }
+        }
         Expr::TypeOf { ty, .. } => collect_type_rewrites(ty, tokens, rewrites),
         Expr::Spread { value, .. } | Expr::Try { value, .. } => {
             collect_expr_rewrites(value, tokens, rewrites)
@@ -1515,7 +1529,8 @@ fn should_write_horizontal_space(
     }
 
     if current.kind == TokenKind::LParen && can_end_callee(previous.kind) {
-        return is_parenthesized_getter_return(tokens, current_index);
+        return is_parenthesized_getter_return(tokens, current_index)
+            || (had_space && is_declaration_tuple_type_start(tokens, current_index));
     }
 
     if current.kind == TokenKind::LBracket {
@@ -1573,6 +1588,24 @@ fn can_end_callee(kind: TokenKind) -> bool {
         kind,
         TokenKind::Identifier | TokenKind::RParen | TokenKind::RBracket | TokenKind::Bang
     )
+}
+
+/// `name (A, B)` in a binding, field, or parameter declaration is a tuple type,
+/// not a call; the parser tells them apart by the space, so the formatter keeps it.
+fn is_declaration_tuple_type_start(tokens: &[&Token], lparen_index: usize) -> bool {
+    lparen_index >= 1
+        && tokens[lparen_index - 1].kind == TokenKind::Identifier
+        && (lparen_index == 1
+            || matches!(
+                tokens[lparen_index - 2].kind,
+                TokenKind::LBrace
+                    | TokenKind::LParen
+                    | TokenKind::Comma
+                    | TokenKind::Keyword(Keyword::Var)
+                    | TokenKind::Keyword(Keyword::Private)
+                    | TokenKind::Keyword(Keyword::Internal)
+                    | TokenKind::Keyword(Keyword::Public)
+            ))
 }
 
 fn is_parenthesized_getter_return(tokens: &[&Token], lparen_index: usize) -> bool {
@@ -2426,12 +2459,12 @@ fn main() {
     #[test]
     fn canonicalizes_unit_returns_and_callable_block_bodies() {
         let result = format(
-            "interface Action {\nfn run() Unit\nget invalid Unit\n}\nclass Worker {\nfn run() Unit = {\nprintln(\"run\")\n}\nfn answer() Int = {\n42\n}\nget count Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback() fn() Unit = () => ()\nfn make() { x Int } = { x: 1 }\n",
+            "interface Action {\nfn run() Unit\nget invalid Unit\n}\nclass Worker {\nfn run() Unit = {\nprintln(\"run\")\n}\nfn answer() Int = {\n42\n}\nget count Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback() fn() Unit = () => {}\nfn make() { x Int } = { x: 1 }\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "interface Action {\n    fn run()\n    get invalid Unit\n}\nclass Worker {\n    fn run() {\n        println(\"run\")\n    }\n    fn answer() Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback() fn() Unit = () => ()\nfn make() { x Int } = { x: 1 }\n"
+            "interface Action {\n    fn run()\n    get invalid Unit\n}\nclass Worker {\n    fn run() {\n        println(\"run\")\n    }\n    fn answer() Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback() fn() Unit = () => {}\nfn make() { x Int } = { x: 1 }\n"
         );
     }
 

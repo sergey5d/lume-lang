@@ -27,7 +27,7 @@ fn main() Int {
     println(emptyLambda())
 
     lambda fn(Int) Int = x =>
-       adder.add(x)
+        adder.add(x)
 
     println(lambda(9))
 

@@ -10,8 +10,8 @@ shape Admin {
 }
 
 class Saver {
-    fn save(user User) = ()
-    fn save(admin Admin) = ()
+    fn save(user User) = {}
+    fn save(admin Admin) = {}
 }
 
 fn check(ready Bool) {
@@ -19,7 +19,7 @@ fn check(ready Bool) {
 
     saver.save(if ready {
         { name: "Ada" }
-    } else {
+        } else {
         { name: "Lin" }
     })
 

@@ -11,6 +11,6 @@ fn main() {
 
     match new {
         case [only] => println(only)
-        case _ => ()
+        case _ => {}
     }
 }

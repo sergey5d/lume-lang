@@ -6,7 +6,7 @@ public interface Spec {
 }
 
 ext Bool {
-    fn shouldBe(expected Bool) Unit {
+    fn shouldBe(expected Bool) {
         if this != expected {
             panic("expected " + expected.toStr() + ", got " + this.toStr())
         }
@@ -14,7 +14,7 @@ ext Bool {
 }
 
 ext Int {
-    fn shouldBe(expected Int) Unit {
+    fn shouldBe(expected Int) {
         if this != expected {
             panic("expected " + expected.toStr() + ", got " + this.toStr())
         }
@@ -22,7 +22,7 @@ ext Int {
 }
 
 ext Float {
-    fn shouldBe(expected Float) Unit {
+    fn shouldBe(expected Float) {
         if this != expected {
             panic("expected " + expected.toStr() + ", got " + this.toStr())
         }
@@ -30,7 +30,7 @@ ext Float {
 }
 
 ext Char {
-    fn shouldBe(expected Char) Unit {
+    fn shouldBe(expected Char) {
         if this != expected {
             panic("expected " + expected.toStr() + ", got " + this.toStr())
         }
@@ -38,7 +38,7 @@ ext Char {
 }
 
 ext Str {
-    fn shouldBe(expected Str) Unit {
+    fn shouldBe(expected Str) {
         if this != expected {
             panic("expected " + expected + ", got " + this)
         }

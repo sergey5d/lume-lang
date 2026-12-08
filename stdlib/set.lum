@@ -2,7 +2,7 @@
 # JAVA_SKIP
 # INTERPRETER
 
-private interface SetApi[T] with Iterable[T] {
+interface SetApi[T] with Iterable[T] {
     fn add(value T) Set[T]
     fn addAll(values Iterable[T]) Set[T]
     fn iterator() Iterator[T]
@@ -10,7 +10,7 @@ private interface SetApi[T] with Iterable[T] {
     fn flatMap[X](f fn(T) Iterable[X]) Set[X]
     fn filter(f fn(T) Bool) Set[T]
     fn fold[X](initial X, f fn(X, T) X) X
-    fn reduce(f fn(T, T) T) Option[T]
+    fn reduce(f fn(T, T) T) T?
     fn exists(f fn(T) Bool) Bool
     fn forAll(f fn(T) Bool) Bool
     fn forEach(f fn(T) Unit)
@@ -22,7 +22,7 @@ private interface SetApi[T] with Iterable[T] {
     fn makeStr(separator Str, render fn(T) Str) Str
 }
 
-private mixin SetParts[T] with SetApi[T] {
+mixin SetParts[T] with SetApi[T] {
     get nonEmpty Bool = !this.isEmpty
 
     fn makeStr(separator Str) Str {

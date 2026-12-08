@@ -3,7 +3,7 @@
 
 fn main() {
     values [Int] = [1, 2, 3]
-    let [head, tail, ...tail] = values else return ()
+    let [head, tail, ...tail] = values else return {}
 
     println(head + tail)
 }

@@ -18,11 +18,11 @@ fn main() {
     vectorIndexed = items.zipWithIndex()
 
     let Some { value as firstPair } = vectorPairs.at(0) else {
-        return ()
+        return {}
     }
-    let Some { value as secondPair } = vectorPairs.at(1) else return ()
+    let Some { value as secondPair } = vectorPairs.at(1) else return {}
 
-    let Some { value as indexedPair } = vectorIndexed.at(2) else return ()
+    let Some { value as indexedPair } = vectorIndexed.at(2) else return {}
 
     let (firstLeft, firstRight) = firstPair
     let (secondLeft, secondRight) = secondPair
@@ -47,10 +47,10 @@ fn main() {
     rangeIndexed = Range(7, 9).zipWithIndex()
 
     let Some { value as rangePair } = rangePairs.at(1) else {
-        return ()
+        return {}
     }
     let Some { value as rangeIndexedPair } = rangeIndexed.at(1) else {
-        return ()
+        return {}
     }
     let (rangeLeft, rangeRight) = rangePair
     let (rangeIndexedValue, rangeIndexedPos) = rangeIndexedPair

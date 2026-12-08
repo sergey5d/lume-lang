@@ -8,6 +8,6 @@ public final class LumeUnit {
 
     @Override
     public String toString() {
-        return "()";
+        return "{}";
     }
 }

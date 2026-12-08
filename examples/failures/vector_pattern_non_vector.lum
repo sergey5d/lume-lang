@@ -3,7 +3,7 @@
 
 fn main() {
     pair = (1, 2)
-    let [left, right] = pair else return ()
+    let [left, right] = pair else return {}
 
     println(left + right)
 }

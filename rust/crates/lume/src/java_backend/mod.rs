@@ -2892,7 +2892,7 @@ fn main() Unit {
     println(stream.path == path, stream.position, stream.closed)
     println(stream.read(5)!.size, stream.position)
     println(stream.seek(-5, SeekFrom.End)!, stream.readToEnd()!.size)
-    streamClosed = stream.close()!
+    stream.close()!
     println(stream.closed)
     match stream.read(1) {
         case Ok { value: _ } => println("open")
@@ -2906,7 +2906,7 @@ fn main() Unit {
     last = reader.readLine()!!
     end = reader.readLine()!
     println(first, blank.size, last, end.isEmpty)
-    readerClosed = reader.close()!
+    reader.close()!
 
     match File.readText(OS.args[1]) {
         case Err { error: InvalidEncoding { offset } } => println("invalid", offset)
@@ -5040,8 +5040,8 @@ fn main() Unit {
     reversed { y Int, x Int } = new(3, 4)
     emptyWorker EmptyWorker = {}
     emptySet Set[Str] = {}
-    nothing Unit = ()
-    callback fn() Unit = () => ()
+    nothing Unit = {}
+    callback fn() Unit = () => {}
     shapeCallback fn() {} = () => {}
     callbackResult = { ...shapeCallback(), value: 4 }
     callback()
@@ -5813,8 +5813,8 @@ fn choiceValue(choice Choice) Int = match choice {
 
 fn observe(value Option[Int]) Unit = {
     match value {
-        case Some { value: _ } => ()
-        case None => ()
+        case Some { value: _ } => {}
+        case None => {}
     }
 }
 
@@ -9517,7 +9517,7 @@ fn main() Unit {
             println(error.index)
             println(error.size)
         }
-        case Ok { value: _ } => ()
+        case Ok { value: _ } => {}
     }
 
     array Array[Int] = Array.fill(2, 5)

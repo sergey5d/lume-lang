@@ -6,7 +6,7 @@ class User {
 }
 
 fn typeLabel[A](value A) Str {
-    let name <- typeOf[A].name else panic("expected type name")
+    name = typeOf[A].name ?? panic("expected type name")
     name
 }
 

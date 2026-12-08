@@ -6,8 +6,8 @@ type LookupKey =
     class Number { value Int }
     | object Default {}
 
-fn requireEq[T with Eq[T]](value T) = ()
-fn requireHash[T with Hashed[T]](value T) = ()
+fn requireEq[T with Eq[T]](value T) = {}
+fn requireHash[T with Hashed[T]](value T) = {}
 
 fn main() {
     position = (10, 20)

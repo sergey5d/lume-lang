@@ -5,7 +5,7 @@
 fn keywordFunction() Str =
     "function"
 
-fn blockWithEquals() Str = {
+fn blockWithEquals() Str {
     "block"
 }
 

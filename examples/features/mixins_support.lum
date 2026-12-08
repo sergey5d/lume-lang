@@ -10,7 +10,7 @@ public mixin CountParts with Counted {
     fn summary() Str = this.count.toStr() + suffix()
 }
 
-private mixin PrivateParts {
+mixin PrivateParts {
     get label Str = "private implementation"
 }
 

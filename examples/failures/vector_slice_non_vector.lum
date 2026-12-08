@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # unknown_member.*Array.*slice.*
 
-fn main() = {
+fn main() {
     values Array[Int] = Array(1, 2, 3)
-    println(values[:2])
+    println(values[: 2])
 }

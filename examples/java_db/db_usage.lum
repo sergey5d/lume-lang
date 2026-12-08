@@ -60,6 +60,6 @@ fn replaceUser(db Database, id Int, name Str) Result[Unit, DbError] {
         deleted Int = try tx.exec("delete from users where id = ?", id)
         inserted Int = try tx.exec("insert into users(id, name, active) values (?, ?, ?)", id, name, true)
 
-        Ok(())
+        Ok({})
     })
 }

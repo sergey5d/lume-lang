@@ -10,7 +10,7 @@ class Cache {
 
 fn noop() {}
 
-fn noop2() = ()
+fn noop2() = {}
 
 fn createCache() Cache = Cache {}
 
@@ -21,8 +21,8 @@ fn main() {
     marker Marker = {}
     structural {} = {}
     forced {} = {}
-    nothing Unit = ()
-    explicitUnit = ()
+    nothing Unit = {}
+    explicitUnit Unit = {}
     widened Any = forced
 
     noop()

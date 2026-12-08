@@ -42,8 +42,8 @@ class ArrayList[T] with Iterable[T] {
         if index < 0 || index >= this.count {
             None
         } else {
-            Some(this.items[index])
-        }
+        Some(this.items[index])
+    }
 
     fn size() Int = this.count
 

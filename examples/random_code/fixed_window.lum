@@ -12,19 +12,19 @@ class FixedWindowRateLimiter {
     private windowSize Int
     private limit Int
 
-    new(windowSize Int, limit Int) = {
+    new(windowSize Int, limit Int) {
         this.windowSize = windowSize
         this.limit = limit
     }
 
-    fn allow(now Int, id Str) Bool = {
+    fn allow(now Int, id Str) Bool {
 
         windowStart = now / windowSize
 
         if let window <- map[id] && window.start == windowStart {
             if window.count <= limit {
                 window.count += 1
-            }                    
+            }
             return window.count <= limit
         }
         map[id] := Window { count: 1, start: windowStart }
@@ -32,12 +32,12 @@ class FixedWindowRateLimiter {
         true
     }
 
-    fn reset() = {
+    fn reset() {
         map.clear()
     }
 }
 
-fn main() = {
+fn main() {
 
     limiter = FixedWindowRateLimiter { windowSize: 5, limit: 5 }
 

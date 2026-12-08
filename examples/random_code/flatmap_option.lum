@@ -27,8 +27,8 @@ fn expandPage(page [MaybeInt]) [Int] {
 
 fn main() {
     pages [[MaybeInt]] = [
-        [ MaybeInt.SomeX(1), MaybeInt.NoneX, MaybeInt.SomeX(3) ],
-        [ MaybeInt.NoneX, MaybeInt.SomeX(5) ]
+        [MaybeInt.SomeX(1), MaybeInt.NoneX, MaybeInt.SomeX(3)],
+        [MaybeInt.NoneX, MaybeInt.SomeX(5)]
     ]
 
     extracted [Int] = pages.flatMap(page => expandPage(page))

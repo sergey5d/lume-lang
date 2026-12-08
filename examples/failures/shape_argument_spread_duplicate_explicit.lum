@@ -4,5 +4,5 @@
 fn consume(value Int) {}
 
 fn main() {
-    consume(value = 1, ...{ value: 2 }, value = 3)
+    consume(value = 1, ... { value: 2 }, value = 3)
 }

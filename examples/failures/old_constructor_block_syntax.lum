@@ -12,4 +12,4 @@ class User {
 }
 
 
-fn main() = ()
+fn main() = {}

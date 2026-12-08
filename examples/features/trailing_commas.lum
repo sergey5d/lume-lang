@@ -36,9 +36,9 @@ fn main() {
     println(
         describe(
             User {
-                name,
-                scores: user.scores,
-            },
-        ),
+                    name,
+                    scores: user.scores,
+                },
+            ),
     )
 }

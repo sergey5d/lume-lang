@@ -35,7 +35,7 @@ fn deleteDuplicates2(head ListNode?) ListNode? {
             tail := current
         }
 
-        let next <- current.next else {
+        next = current.next ?? {
             break
         }
         current := next

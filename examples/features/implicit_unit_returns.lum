@@ -2,13 +2,13 @@
 # first
 # second
 
-private fn addLine(lines [Str], value Str?) {
+fn addLine(lines [Str], value Str?) {
     if let text <- value {
         lines.add(text)
     }
 }
 
-private fn printLines(lines [Str]) = {
+fn printLines(lines [Str]) {
     lines.forEach(line => println(line))
 }
 

@@ -9,7 +9,7 @@ shape Snapshot {
     reference MutableReference
 }
 
-fn requireHash[T with Hashed[T]](value T) = ()
+fn requireHash[T with Hashed[T]](value T) = {}
 
 fn main() {
     requireHash(Snapshot(MutableReference(1)))

@@ -48,7 +48,7 @@ ext Either[L, R] {
         case Right { value } => value
     }
 
-    fn toOption() Option[R] = match this {
+    fn toOption() R? = match this {
         case Left { value: _ } => None
         case Right { value } => Some(value)
     }

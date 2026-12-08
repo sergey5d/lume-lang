@@ -25,7 +25,7 @@ fn main() {
     println(resultValue()!)
     println(eitherValue()!)
 
-    nested Option[Option[Int]] = ^^11
+    nested Option[Int?] = ^^11
     println(nested!!)
 
     println(choose(true)!)

@@ -1,4 +1,4 @@
 # FAIL_REGEX:
 # .*optional wrapping value has type 'Str' but the expected Option payload type is 'Int'.*
 
-fn value() Option[Int] = ^"five"
+fn value() Int? = ^"five"

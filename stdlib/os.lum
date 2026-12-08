@@ -9,7 +9,7 @@ public object OS with Printer {
     get args [Str] = []
     get env [Str: Str] = []
 
-    fn print(value [Str] vararg) Unit = ()
-    fn println(value [Str] vararg) Unit = ()
-    fn printf(format Str, value [Str] vararg) Unit = ()
+    fn print(value [Str] vararg) = {}
+    fn println(value [Str] vararg) = {}
+    fn printf(format Str, value [Str] vararg) = {}
 }

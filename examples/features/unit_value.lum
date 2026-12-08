@@ -1,0 +1,23 @@
+# EXPECT:
+# {}
+# Ok({})
+# true
+# done
+
+fn noop() = {}
+
+fn finish() Result[Unit, Str] = Ok({})
+
+fn report(value Int?) Unit = match value {
+    case Some { value as number } => println(number)
+    case None => {}
+}
+
+fn main() {
+    println(noop())
+    println(finish())
+    report(None)
+    explicit Unit = noop()
+    println(explicit == noop())
+    println("done")
+}

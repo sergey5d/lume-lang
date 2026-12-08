@@ -19,9 +19,9 @@ fn main() {
         case NoneX => None
     })
 
-    first = extracted.at(0) ?? return ()
-    second = extracted.at(1) ?? return ()
-    third = extracted.at(2) ?? return ()
+    first = extracted.at(0) ?? return {}
+    second = extracted.at(1) ?? return {}
+    third = extracted.at(2) ?? return {}
 
     println("first " + (first ?? 0))
     println("second " + second.isEmpty)

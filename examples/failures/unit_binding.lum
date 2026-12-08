@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*binding 'value' would hold a Unit value; call the expression as a statement.*
+
+fn main() {
+    value = {}
+}

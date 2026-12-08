@@ -10,8 +10,8 @@ shape Admin {
 }
 
 class Saver {
-    fn save(user User) = ()
-    fn save(admin Admin) = ()
+    fn save(user User) = {}
+    fn save(admin Admin) = {}
 }
 
 fn main() {

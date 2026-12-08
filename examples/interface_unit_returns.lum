@@ -12,7 +12,7 @@ interface ImplicitPrinter {
 
 class Printer with ExplicitPrinter, ImplicitPrinter {
     # An explicit Unit annotation is valid and matches the interface.
-    fn printExplicit() Unit {
+    fn printExplicit() {
         println("explicit")
     }
 

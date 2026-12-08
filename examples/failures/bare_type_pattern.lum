@@ -7,6 +7,6 @@ class User {
 
 fn main(user User) {
     match user {
-        case User => ()
+        case User => {}
     }
 }

@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*the Unit value is written '\{\}'; '\(\)' is not a value.*
+
+fn noop() = ()
+
+fn main() {
+    noop()
+}

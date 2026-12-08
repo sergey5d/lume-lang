@@ -3,7 +3,7 @@
 
 fn main() {
     values Iterable[Int] = [1, 2]
-    let [first, second] = values else return ()
+    let [first, second] = values else return {}
 
     println(first + second)
 }

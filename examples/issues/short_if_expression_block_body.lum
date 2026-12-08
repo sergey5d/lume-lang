@@ -54,8 +54,8 @@ fn main() {
     assert(contextualBlock(false).items[0] == 1)
 
     # Statement bodies still allow declarations, mutation, and empty blocks.
-    if true then {}
-    if false then {} else {}
+    if true {}
+    if false {} else {}
     if true then temporary = 1
     var total = 0
     for value <- [0, 1, 2] do

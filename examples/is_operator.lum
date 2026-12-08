@@ -16,11 +16,11 @@ interface Breaker {
 }
 
 fn main() Int {
-	counter = Counter {}
-	println("value is Counter? " + (counter is Counter))
-	println("counter is CounterPrecursor? " + (counter is CounterPrecursor))
-	println("string is Str? " + ("hello" is Str))
-	println("value is Str? " + (counter is Str))
-	println("counter is Breaker? " + (counter is Breaker))
-	0
+    counter = Counter {}
+    println("value is Counter? " + (counter is Counter))
+    println("counter is CounterPrecursor? " + (counter is CounterPrecursor))
+    println("string is Str? " + ("hello" is Str))
+    println("value is Str? " + (counter is Str))
+    println("counter is Breaker? " + (counter is Breaker))
+    0
 }

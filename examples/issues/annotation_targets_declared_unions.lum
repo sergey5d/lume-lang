@@ -9,7 +9,7 @@ annotation Payload {}
 @Serializable
 type Outcome =
     @Payload
-    class Success { value Str }
+class Success { value Str }
     | @Payload object Cancelled {}
 
 fn main() {

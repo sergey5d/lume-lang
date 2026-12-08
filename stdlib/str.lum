@@ -8,7 +8,7 @@ public interface Str with Comparable[Str] {
     get nonEmpty Bool
     get isBlank Bool
     fn compareTo(other Str) Int
-    fn charAt(index Int) Option[Char]
+    fn charAt(index Int) Char?
     fn slice() Str
     fn slice(start Int) Str
     fn slice(start Int, end Int) Str
@@ -22,8 +22,8 @@ public interface Str with Comparable[Str] {
     fn contains(part Str) Bool
     fn startsWith(prefix Str) Bool
     fn endsWith(suffix Str) Bool
-    fn indexOf(part Str) Option[Int]
-    fn lastIndexOf(part Str) Option[Int]
+    fn indexOf(part Str) Int?
+    fn lastIndexOf(part Str) Int?
     fn lines() Vector[Str]
     fn repeat(count Int) Str
     fn replaceFirst(target Str, replacement Str) Str

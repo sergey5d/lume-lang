@@ -15,17 +15,17 @@
 # visibleExtractWithFallback 124
 
 fn letElseOption(value Int?) Int {
-    let item <- value else return 0
+    item = value ?? return 0
     item + 10
 }
 
 fn letElseResult(value Result[Int, Str]) Int {
-    let item <- value else return -2
+    item = value ?? return -2
     item + 20
 }
 
 fn letElseEither(value Either[Str, Int]) Int {
-    let item <- value else return -3
+    item = value ?? return -3
     item + 30
 }
 
@@ -39,17 +39,17 @@ fn letElseGroup(left Int?, middle Result[Int, Str], right Either[Str, Int]) Int 
 }
 
 fn panicOption(value Int?) Int {
-    let item <- value else panic("expected option")
+    item = value ?? panic("expected option")
     item
 }
 
 fn panicResult(value Result[Int, Str]) Int {
-    let item <- value else panic("expected result")
+    item = value ?? panic("expected result")
     item
 }
 
 fn panicEither(value Either[Str, Int]) Int {
-    let item <- value else panic("expected either")
+    item = value ?? panic("expected either")
     item
 }
 
@@ -70,7 +70,7 @@ fn ifLetValue(value Int?) Int {
 }
 
 fn visibleExtractWithFallback(value Int) Int {
-    let item <- Some(value) else panic("expected visible value")
+    item = Some(value) ?? panic("expected visible value")
     item + 1
 }
 

@@ -78,17 +78,17 @@ type Tagged =
 fn showSome(value Int?) {
     match value {
         case Some { value as item } => println("some", item)
-        case None => ()
+        case None => {}
     }
 }
 
 fn showResult(ok Result[Str, Str], err Result[Str, Str]) {
     match ok {
         case Ok { value } => println("ok", value)
-        case Err { error: _ } => ()
+        case Err { error: _ } => {}
     }
     match err {
-        case Ok { value: _ } => ()
+        case Ok { value: _ } => {}
         case Err { error } => println("err", error)
     }
 }
@@ -111,36 +111,36 @@ fn main() Int {
 
     match Some(0) {
         case Some { value: 0 } => println("zero")
-        case Some { value: _ } => ()
-        case None => ()
+        case Some { value: _ } => {}
+        case None => {}
     }
 
     match Some(1) {
         case Some { value: _ } => println("wildcard")
-        case None => ()
+        case None => {}
     }
 
     maybeUser User? = Some(User { name: "Ada" })
     match maybeUser {
         case Some { value: User { name } } => println("nested", name)
-        case None => ()
+        case None => {}
     }
 
     boxedMaybe Box[Int?] = Box(Some(8))
     match boxedMaybe {
         case Box { value: Some { value as item } } => println("box some", item)
-        case _ => ()
+        case _ => {}
     }
 
     workerResult Result[Any, Str] = Ok(Worker { name: "Wren" })
     match workerResult {
         case Ok { value: value Worker } => println("worker", value.name)
-        case _ => ()
+        case _ => {}
     }
 
     match Some(9) {
         case Some { value as item } => println("brace", item)
-        case None => ()
+        case None => {}
     }
 
     match SecretBox(11, "secret") {
@@ -150,48 +150,48 @@ fn main() Int {
     tagged Tagged = Tagged.Named(13)
     match tagged {
         case Tagged.Named { value } => println("tagged", value)
-        case Unnamed => ()
+        case Unnamed => {}
     }
 
     marker = Marker {}
     unknownMarker Any = marker
     match unknownMarker {
         case _ Marker => println("marker ignored")
-        case _ => ()
+        case _ => {}
     }
 
     match unknownMarker {
         case matched Marker => println("marker bound")
-        case _ => ()
+        case _ => {}
     }
     let boundMarker Marker = marker
 
     openUser Any = User { name: "ignored" }
     match openUser {
         case _ User => println("type user")
-        case _ => ()
+        case _ => {}
     }
 
     match Some(100) {
         case Some { value: _ } => println("ignored some")
-        case None => ()
+        case None => {}
     }
 
     exactNone Int? = None
     match exactNone {
-        case Some { value: _ } => ()
+        case Some { value: _ } => {}
         case None => println("none")
     }
 
     pending Status = Status.Pending
     match pending {
         case Status.Pending => println("pending")
-        case Status.Complete => ()
+        case Status.Complete => {}
     }
 
     complete Status = Status.Complete
     match complete {
-        case Status.Pending => ()
+        case Status.Pending => {}
         case Status.Complete => println("complete")
     }
 

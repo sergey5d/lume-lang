@@ -8,14 +8,14 @@ type Token =
     | class Word { value Str }
     | class Number { value Str }
 
-fn describe(token Token) Str = {
+fn describe(token Token) Str {
     match token {
         case Token.Start | Token.Stop => "edge"
         case Word { value } | Number { value } => "number " + value
     }
 }
 
-fn main() = {
+fn main() {
     println("token", describe(Token.Start))
     println(describe(Token.Number("42")))
 }
