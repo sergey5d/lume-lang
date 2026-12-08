@@ -46,7 +46,6 @@ fn main() {
         fn read() Str = "hello"
     }
     anonymous = { x: x, y: y }
-    empty {} = {}
     positional { x Int, y Int } = new(1, 2)
     reversed { y Int, x Int } = new(3, 4)
     widened Any = { x: x, y: y }

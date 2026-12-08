@@ -175,7 +175,7 @@ fn interfaces_reject_storage_but_allow_getter_and_method_signatures() {
 fn interfaces_reject_all_nested_declaration_kinds() {
     for declaration in [
         "class Nested {}",
-        "shape Nested {}",
+        "shape Nested { value Int }",
         "interface Nested {}",
         "object Nested {}",
         "annotation Nested {}",
@@ -1140,7 +1140,7 @@ fn rejects_def_as_a_function_declaration_keyword() {
         "def run (value Int) Int = value",
         "def run[T] (value T) T = value",
         "class Worker { def run() {} }",
-        "shape Worker { private def run() {} }",
+        "shape Worker { value Int\nprivate def run() {} }",
         "object Worker { def run() {} }",
         "mixin Worker { def run() {} }",
         "interface Worker { def run()\nfn stop() }",
@@ -1844,7 +1844,13 @@ class Namespace {
 fn allows_named_declarations_in_concrete_declaration_bodies() {
     for owner_kind in ["class", "shape", "object", "annotation"] {
         for nested_kind in ["class", "shape", "interface", "object", "annotation"] {
-            let source = format!("{owner_kind} Outer {{\n    {nested_kind} Inner {{}}\n}}");
+            // Shapes must declare a field; the other kinds may be empty.
+            let field = |kind: &str| if kind == "shape" { "value Int" } else { "" };
+            let source = format!(
+                "{owner_kind} Outer {{\n    {}\n    {nested_kind} Inner {{ {} }}\n}}",
+                field(owner_kind),
+                field(nested_kind)
+            );
             let result = parse(&source);
             assert!(
                 result.diagnostics.is_empty(),
@@ -1860,9 +1866,14 @@ fn allows_named_declarations_in_concrete_declaration_bodies() {
             );
         }
 
+        let field = if owner_kind == "shape" {
+            "value Int\n"
+        } else {
+            ""
+        };
         let source = format!(
             r#"{owner_kind} Outer {{
-    type Alias = Str
+    {field}type Alias = Str
     type Outcome =
         class Present {{ value Alias }}
         | object Missing {{}}
@@ -1893,7 +1904,7 @@ fn rejects_named_declarations_inside_callable_bodies() {
         "type Local = Str",
         "type Local = class Present {} | object Missing {}",
         "class Local {}",
-        "shape Local {}",
+        "shape Local { value Int }",
         "interface Local {}",
         "object Local {}",
         "annotation Local {}",

@@ -1,8 +1,7 @@
 # EXPECT:
 # 7
 # 7
-
-shape Marker {}
+# {}
 
 class Cache {
     value Int = 7
@@ -18,15 +17,12 @@ fn accept(cache Cache) Int = cache.value
 
 fn main() {
     cache Cache = {}
-    marker Marker = {}
-    structural {} = {}
-    forced {} = {}
     nothing Unit = {}
-    explicitUnit Unit = {}
-    widened Any = forced
+    widened Any = nothing
 
     noop()
     noop2()
     println(cache.value)
     println(accept(Cache {}))
+    println(widened)
 }

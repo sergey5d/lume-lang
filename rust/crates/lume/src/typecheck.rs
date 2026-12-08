@@ -6191,9 +6191,6 @@ impl<'a> Checker<'a> {
                     }
                 }
                 if fields.is_empty() && values.is_empty() {
-                    if matches!(expected, Ty::Record(_)) {
-                        return Ty::Record(Vec::new());
-                    }
                     // Bare `{}` without a construction target is the Unit value.
                     return Ty::unit();
                 }
@@ -18069,8 +18066,9 @@ fn main() Unit {
                 ("fn id() Int", "get id Int = 1", "missing_interface_member"),
                 ("fn id() Int", "id Int = 1", "missing_interface_member"),
             ] {
+                let field = if owner == "shape" { "value Int\n" } else { "" };
                 let source = format!(
-                    "interface Contract {{ {requirement} }}\n{owner} Implementation with Contract {{ {implementation} }}"
+                    "interface Contract {{ {requirement} }}\n{owner} Implementation with Contract {{ {field}{implementation} }}"
                 );
                 let checked = check_program(&parse_inline(&source));
                 assert!(
@@ -19275,7 +19273,7 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 class FakeInt with Int {}
-shape FakeFloat with Float {}
+shape FakeFloat with Float { value Int }
 interface FakeStr with Str {}
 object FakeBool with Bool {}
 annotation FakeChar with Char {}
@@ -20750,7 +20748,6 @@ fn main() Unit {
     }
     overridden Settings = { ...settings, label: "changed" }
     anonymous { enabled Bool, files [Str] } = { enabled: false, files: [] }
-    empty {} = {}
     point Point = { x: 1, y: 2 }
 }
 "#,
@@ -20804,8 +20801,6 @@ class ExplicitEmpty {
     new() {}
 }
 
-shape EmptyShape {}
-
 fn noop() Unit {}
 fn noop2() = {}
 
@@ -20817,20 +20812,15 @@ fn main() Unit {
     instance EmptyClass = {}
     defaulted DefaultedClass = {}
     explicit = ExplicitEmpty()
-    marker EmptyShape = {}
     values Vector[Str] = {}
     lookup Map[Str, Int] = {}
     set Set[Str] = {}
     nothing Unit = {}
-    anonymous {} = {}
-    structural {} = {}
-    widened Any = anonymous
+    widened Any = nothing
     accept(EmptyClass {})
     result Unit = noop2()
     methodResult Unit = defaulted.noop()
     callback fn() Unit = () => {}
-    shapeCallback fn() {} = () => {}
-    callbackResult = { ...shapeCallback(), value: 1 }
 }
 "#,
         );
@@ -21170,7 +21160,6 @@ fn main() {{
     typed Point = {{ ...original }}
     forced Point = {{ ...original }}
     anonymous {{ x Int, y Int }} = {{ ...original }}
-    empty {{}} = {{ ...original }}
     identical Point = Position(2, 1)
     anonymousSource = {{ y: 2, x: 1 }}
     anonymousSame {{ x Int, y Int }} = anonymousSource

@@ -906,6 +906,19 @@ impl<'a> Parser<'a> {
         }
 
         let end = self.consume(TokenKind::RBrace, "expected '}' after type body")?;
+        if kind == TypeKind::Record
+            && !members
+                .iter()
+                .any(|member| matches!(member, TypeMember::Field(_)))
+        {
+            self.diagnostics.push(Diagnostic::error(
+                "empty_shape",
+                format!(
+                    "shape '{name}' declares no fields; fieldless data is Unit, and a nominal marker is a class or object"
+                ),
+                start.cover(end),
+            ));
+        }
         Some(TypeDecl {
             annotations,
             visibility,

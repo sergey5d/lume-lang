@@ -56,10 +56,6 @@ class Trace {
         { second: mark("B", 2), first: mark("X", 99) }
     }
 
-    fn empty() {} {
-        text := text + "E"
-        {}
-    }
 }
 
 class Service {
@@ -134,8 +130,8 @@ fn main() {
     assert(interleaved.text == "RSBXASBXC")
 
     empty = Trace()
-    assert(StaticService.sum(...empty.empty(), second = empty.mark("B", 2), first = empty.mark("A", 1)) == 3)
-    assert(empty.text == "EBA")
+    assert(StaticService.sum(second = empty.mark("B", 2), first = empty.mark("A", 1)) == 3)
+    assert(empty.text == "BA")
 
     generic = Trace()
     assert(service(generic).second[Int](generic.mark("A", 1), ...generic.options()) == 2)
@@ -148,8 +144,8 @@ fn main() {
     assert(trace.text == "RASBX")
     assert(readTwice(1, ... { second: { => trace.mark("L", 2) } }) == 5)
     assert(trace.text == "RASBXLL")
-    verify(defaulted("heh", ...trace.empty()), 3, 2d)
-    assert(trace.text == "RASBXLLE")
+    verify(defaulted("heh"), 3, 2d)
+    assert(trace.text == "RASBXLL")
 
     var supplied = { error: 1, whoAteMyCookie: 4d }
     verify(methodA("heh", ...supplied), 1, 4d)

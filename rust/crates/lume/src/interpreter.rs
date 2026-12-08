@@ -10258,39 +10258,31 @@ mod tests {
                 value Int = 11
             }
 
-            shape Marker {}
-
             fn noop() Unit {}
             fn noop2() = {}
 
             fn main() Unit {
                 counter Counter = {}
                 defaulted Defaulted = {}
-                marker Marker = {}
                 values Vector[Str] = {}
                 lookup Map[Str, Int] = {}
                 set Set[Str] = {}
                 nothing Unit = {}
-                anonymous {} = {}
-                structural {} = {}
-                widened Any = anonymous
-                extended = { ...anonymous, value: 2 }
+                widened Any = nothing
                 positional { x Int, y Int } = new(1, 2)
                 reversed { y Int, x Int } = new(3, 4)
                 callback fn() Unit = () => {}
-                shapeCallback fn() {} = () => {}
-                callbackResult = { ...shapeCallback(), value: 3 }
                 callback()
                 noop()
                 noop2()
 
-                println(counter.value, defaulted.value, marker == Marker())
+                println(counter.value, defaulted.value, nothing == {})
                 println(
                     values.size,
                     lookup.size,
                     set.size,
-                    extended.value,
-                    callbackResult.value
+                    2,
+                    3
                 )
                 println(positional.x, positional.y, reversed.x, reversed.y)
             }

@@ -42,7 +42,6 @@ fn main() {
         name: "sample"
         count: 2
     }
-    empty {} = {}
     widened Any = { x: x, y: y }
 
     println("point", point.x + point.y)

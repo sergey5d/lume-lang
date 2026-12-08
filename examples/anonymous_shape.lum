@@ -33,7 +33,6 @@ fn main() {
         name: "Ben"
         age: 12
     }
-    empty {} = {}
     a = 1
     inferred = {
         count: a

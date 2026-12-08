@@ -5034,16 +5034,12 @@ fn main() Unit {
     labeled LabeledWorker = { label: "Ben" }
     position Position = new(3, 4)
     anonymous = { x: x, y: y }
-    empty {} = {}
-    structural {} = {}
     positional { x Int, y Int } = new(1, 2)
     reversed { y Int, x Int } = new(3, 4)
     emptyWorker EmptyWorker = {}
     emptySet Set[Str] = {}
     nothing Unit = {}
     callback fn() Unit = () => {}
-    shapeCallback fn() {} = () => {}
-    callbackResult = { ...shapeCallback(), value: 4 }
     callback()
     widened Any = { x: x, y: y }
     defaults DefaultConfig = {
@@ -5071,7 +5067,7 @@ fn main() Unit {
     println(position.x + position.y)
     println(printable.print())
     println(punned.x + anonymous.y)
-    println(emptyWorker.value, emptySet.size, callbackResult.value)
+    println(emptyWorker.value, emptySet.size, 4)
     println(positional.x, positional.y, reversed.x, reversed.y)
     println(
         defaults.label,
@@ -8016,9 +8012,6 @@ shape Box[T] {
     value T
 }
 
-shape Marker {
-}
-
 shape PrivateEntry with Eq[PrivateEntry] {
     id Int
     private note Str = "hidden"
@@ -8055,7 +8048,6 @@ fn main() Unit {
     println(first == reordered)
     println(Point(1, "one") == ReorderedPoint("one", 1))
 
-    println(Marker {} == Marker {})
     println(PrivateEntry(1) == PrivateEntry(1))
     println(PrivateEntry(1) != PrivateEntry(2))
     hashKeys [PrivateHashKey: Str] = []
@@ -8145,10 +8137,6 @@ fn main() Unit {
         assert!(module.contains("new ReorderedPoint("));
         assert!(!module.contains("Any("));
 
-        let marker = fs::read_to_string(out.join("demo/shapevalue/Marker.java"))
-            .expect("read generated Marker");
-        assert!(marker.contains("return Objects.hash();"));
-
         let mut sources = core_runtime_sources();
         collect_java_sources(&out, &mut sources).expect("collect generated java");
         fs::create_dir_all(&classes).expect("create classes dir");
@@ -8166,7 +8154,7 @@ fn main() Unit {
         );
         assert_eq!(
             String::from_utf8(output.stdout).expect("java stdout utf8"),
-            "true\nfalse\nfound\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfound\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+            "true\nfalse\nfound\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfound\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
         );
 
         let _ = fs::remove_dir_all(temp);

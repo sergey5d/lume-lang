@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*shape 'Marker' declares no fields; fieldless data is Unit.*
+
+shape Marker {}
+
+fn main() {
+    marker Marker = {}
+}

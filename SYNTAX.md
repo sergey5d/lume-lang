@@ -1419,7 +1419,6 @@ rules apply. Everywhere else `{}` is the Unit value:
 user EmptyUser = {}       # direct declaration; ordinary zero-input constructor
 settings Settings = {}    # named shape; every field takes its default
 names [Str] = []          # empty Vector literal
-empty {} = {}             # explicit empty structural target
 
 fn noop() = {}            # Unit
 unknown Any = {}          # Unit widened to Any
@@ -2547,6 +2546,7 @@ named = Point { x: 3, y: 4 }
 
 Named shapes are data-only structural field views:
 
+- a shape declares at least one field; there is no empty shape, since fieldless data is Unit
 - fields are read-only; they are public by default and may be `internal` or `private`
 - custom `new` constructors are not allowed
 

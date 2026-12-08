@@ -492,6 +492,13 @@ impl<'a> Parser<'a> {
             }
         }
         let end = self.consume(TokenKind::RBrace, "expected '}' after anonymous shape type")?;
+        if fields.is_empty() {
+            self.diagnostics.push(Diagnostic::error(
+                "empty_shape_type",
+                "anonymous shape type '{}' declares no fields; fieldless data is Unit",
+                start.cover(end),
+            ));
+        }
         Some(TypeRef::Record {
             fields,
             span: start.cover(end),

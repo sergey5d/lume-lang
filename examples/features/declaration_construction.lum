@@ -50,7 +50,6 @@ fn main() {
     name = "punned"
     punned = User { rawName: name }
     anonymous = { name: name }
-    explicitEmpty {} = {}
 
     assert(user.name == "ADA")
     assert(named.name == "LIN")

@@ -27,7 +27,6 @@ fn main() {
         retries: RetrySettings()
     }
     flags { active Bool, tags [Str] } = { active: false, tags: [] }
-    empty {} = {}
 
     println(
         person.name,

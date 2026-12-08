@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*anonymous shape type '\{\}' declares no fields; fieldless data is Unit.*
+
+fn main() {
+    empty {} = {}
+}
