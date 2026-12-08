@@ -206,11 +206,9 @@ Inline union rules:
       | object None {}
   ```
 
-- generic parameters belong to the union and are available to every alternative,
-  for example `type Option[T] with Iterable[T] = class Some { value T } | object None {}`
+- generic parameters belong to the union and are available to every alternative
 - payload alternatives use their normal construction syntax, while object
   alternatives are referenced by name
-- `match` over a declared union is exhaustive over its alternatives
 
 ### Union alternative names
 
@@ -406,23 +404,6 @@ equal = match unknown {
 }
 ```
 
-Reference identity is explicit instance metadata rather than an equality
-operator:
-
-```txt
-first = DatabaseRecord(7)
-alias = first
-separate = DatabaseRecord(7)
-
-first.referenceId == alias.referenceId    # true
-first.referenceId == separate.referenceId # false, even when `first == separate`
-```
-
-`referenceId` returns an opaque `ReferenceId`. Two such values compare equal if
-and only if they identify the same instance. `ReferenceId` has built-in stable
-equality and hashing, so it may be used in sets and as a map key. The token
-retains a strong reference to its instance.
-
 ## Wildcard Capture
 
 `_` inside a type argument is an existential capture, not a normal concrete type.
@@ -459,17 +440,12 @@ arbitrary concrete value:
 ```txt
 a.size                # allowed
 a.add(7)              # rejected; add expects the captured element type, not Int
-
-value Any = a[0]      # allowed
 value SomeType = a[0] # rejected; captured element type is not SomeType
 ```
 
 Tuple types:
 
 - `(Int, Str)`
-
-Singleton tuple types are not supported. `(Int,)` is invalid; use `Int`
-directly.
 
 Function types:
 
@@ -528,8 +504,13 @@ separate = User(7)
 
 id ReferenceId = first.referenceId
 first.referenceId == alias.referenceId    # true
-first.referenceId == separate.referenceId # false
+first.referenceId == separate.referenceId # false, even when `first == separate`
 ```
+
+`referenceId` returns an opaque `ReferenceId`. Two such values compare equal if
+and only if they identify the same instance. `ReferenceId` has built-in stable
+equality and hashing, so it may be used in sets and as a map key. The token
+retains a strong reference to its instance.
 
 `referenceId` is available on classes, objects, and concrete identity-bearing
 collections. It is not available on primitives, tuples, shapes, declared-union
@@ -553,9 +534,6 @@ concrete statically known value type `A`. If the value is statically `Any` or
 otherwise not known precisely, the represented type is captured and may be
 written at use sites as `Type[_]`. This is still `Type[T]` with wildcard
 capture, not a separate metadata type.
-
-Closed declared unions use `UnionType`, `UnionAlternative`, `TypeKind.Union`,
-and `asUnion()` in the reflection API.
 
 Common metadata operations:
 
@@ -597,16 +575,13 @@ greeting Any = greetMethod.call(user) !
 Rules:
 
 - `typeOf[T]` is a built-in type metadata operator, not an index operation
-- `runtimeType` is available as a read-only synthetic field on values
 - `TypeKind` includes `Class`, `Shape`, `Union`, `Interface`, `Object`, `Annotation`, `Primitive`, `Tuple`, `Function`, and `AnonymousShape`
 - field, method, parameter, and declared-union alternative metadata are runtime
   values; their read-only metadata uses getters such as `name`, `fieldType`,
   `isPrivate`, `params`, and `returnType`
 - annotation lookup is typed: use `metadata.hasAnnotation[Route]()` and `metadata.annotation[Route]()`
-- reflective construction is supported for class and named shape metadata through `construct(args...)`
-- reflective declared-union alternative construction is supported through `UnionAlternative.construct(args...)`
+- reflective construction is supported for class and named shape metadata, and for declared-union alternatives (`UnionAlternative`), through `construct(args...)`
 - annotations are metadata only; they cannot be constructed as runtime values in source code or through reflection
-- reflective field reads use `Field.get(receiver)` and reflective safe method calls use `Method.call(receiver, args...)`
 
 ## Strings
 
@@ -645,8 +620,7 @@ raw"""$name
 \n"""
 ```
 
-Multiline strings use triple quotes and preserve their line breaks. Use
-`raw"""..."""` when `$` and `\` should remain literal.
+Multiline strings use triple quotes and preserve their line breaks.
 Ordinary `"..."` and `raw"..."` strings cannot cross a physical newline; use
 the `\n` escape for a line break inside an ordinary string or triple quotes for
 multiline source text.
@@ -770,9 +744,8 @@ up Float = 2.25.ceil()
 nearest Float = 2.5.round()
 ```
 
-`Int.pow(exponent)` requires a non-negative `Int` exponent and panics on
-overflow; use `checkedPow` to handle overflow as `None`. `Float.pow` accepts an `Int` or
-`Float` exponent and follows IEEE-754 behavior. `floor`, `ceil`, and `round`
+`Int.pow(exponent)` requires a non-negative `Int` exponent. `Float.pow` accepts
+an `Int` or `Float` exponent and follows IEEE-754 behavior. `floor`, `ceil`, and `round`
 return integral-valued `Float`s; halfway values round away from zero.
 
 Explicit numeric conversion uses member methods:
@@ -852,7 +825,7 @@ Meaning:
 - `use module/sub as localName`
   qualified access through a local module alias, for example `localName.A`
 - `use module/sub/*`
-  use all visible symbols unqualified; extension methods declared by that module are also available as receiver methods in this file
+  use all visible symbols unqualified
 - `use module/sub/A`
   use one symbol unqualified
 - `use module/sub/A as B`
@@ -963,9 +936,6 @@ fn health2() Str = "ok"
 fn richMetadata() Str = "ok"
 ```
 
-`object Routes { ... }` declares one shared value named `Routes`, so `Routes.HEALTH`
-is ordinary field access on that stable object value.
-
 Annotation arguments are compile-time metadata values. They may only be literals, stable constants, aggregate literals made from allowed values, or constant expressions composed from allowed values:
 
 - immutable top-level constants, including constants brought in with `use`
@@ -974,7 +944,7 @@ Annotation arguments are compile-time metadata values. They may only be literals
 - declared-union object alternatives, such as `RouteVisibility.External`
 - arithmetic, comparison, boolean, and string-concatenation expressions whose operands are also annotation-safe
 
-Calls, constructors, indexing, mutable object fields, ordinary instance field reads, `try`, `for ... yield`, `match`, `if`, lambdas, and blocks are rejected in annotation arguments. Top-level mutable bindings are not allowed at all, so they are rejected before annotation argument checking.
+Calls, constructors, indexing, mutable object fields, ordinary instance field reads, `try`, `for ... yield`, `match`, `if`, lambdas, and blocks are rejected in annotation arguments.
 
 Supported annotation targets:
 
@@ -1025,20 +995,13 @@ Top-level forms (EBNF outline; square brackets mark optional parts):
 ```
 
 Omitted visibility defaults to `private`. Extension blocks do not accept
-visibility modifiers. Annotation placement follows the target rules above.
+visibility modifiers.
 
 Examples:
 
 ```txt
-fn greet(name Str) Str = "hello, " + name
-
 interface Named {
     fn label() Str
-}
-
-annotation Route {
-    path Str
-    method Str = "GET"
 }
 
 class Box[T] {
@@ -1063,20 +1026,14 @@ class Amount {
     value Int
     label Str
 }
-
-type OptionX[T] =
-    class SomeX { value T }
-    | object NoneX {}
 ```
 
 ### Nested Declarations
 
 Named `class`, `shape`, `interface`, `mixin`, `object`, and `annotation`
 declarations, as well as `type` aliases and declared unions, may appear inside
-named classes, shapes, objects, or annotations. Interfaces contain only `get`
-and `fn` signatures; mixin bodies may contain stored fields, constructors, getters,
-and method implementations.
-Neither supports nested declarations:
+named classes, shapes, objects, or annotations. Interfaces and mixins do not
+support nested declarations:
 
 ```txt
 class Parser {
@@ -1215,8 +1172,8 @@ Reassignment:
 count := count + 1
 ```
 
-`=` is for bindings and initialization, including field initialization inside a
-constructor; `:=` is for statement-level reassignment.
+`=` is for bindings and initialization; `:=` is for statement-level
+reassignment.
 
 Each assignment takes one target and one value. To swap two mutable
 bindings, save one of the values first:
@@ -1250,10 +1207,7 @@ this.value = value
 Inside `new`, direct writes to fields use `=` even for `var` fields or fields
 that already have defaults. Constructor initialization should use `this.field`
 because a bare `name = value` statement is a local binding. `:=` and compound
-assignment are for post-construction mutation. Field reads and reassignments may
-be bare when no local binding with the same name is in scope; use `this.field`
-when a parameter/local shadows the field or when explicit receiver access reads
-better.
+assignment are for post-construction mutation.
 
 Receiver field scope rules:
 
@@ -1268,7 +1222,6 @@ Receiver field scope rules:
 Member reassignment:
 
 ```txt
-count := count + 1
 this.count := this.count + 1
 ```
 
@@ -1343,8 +1296,7 @@ cleared Batch = {
 ```
 
 Here `items` is checked as `[Int]` and `position` receives the concrete `Point`
-target from `Batch`. Without an expected shape target, spread construction
-infers a fresh anonymous shape from the resulting fields.
+target from `Batch`.
 
 The first spread never implicitly selects the result type. Name the target when
 the result must retain a named shape; omit it when a fresh anonymous schema is
@@ -1356,8 +1308,6 @@ anonymous = { ...event, gender: 5 }  # inferred anonymous shape
 ```
 
 ```txt
-copy = { ...value }
-
 extended = {
     ...value
     location: "New York"
@@ -1373,14 +1323,6 @@ selected = {
     ...dot
     x: point.x
 }
-
-layered = {
-    ...defaults
-    ...environment
-    ...commandLine
-    host: commandLine.host
-    port: commandLine.port
-}
 ```
 
 Spread entries copy fields from a class, shape, or anonymous-shape value.
@@ -1394,10 +1336,6 @@ An explicit field resolves that field regardless of whether it appears before
 or after the colliding spreads. Duplicate explicit fields remain invalid. This
 strict rule prevents newly added source fields from silently changing an
 existing merge: a new overlap requires another explicitly named winner.
-
-For example, `{ ...point, ...dot }` is invalid when both values provide `x`.
-Use `{ ...point, ...dot, x: point.x }` or
-`{ ...point, ...dot, x: dot.x }` to select the intended value.
 
 Classes are not copy-updated implicitly. A class that needs copy-style behavior
 should expose an explicit method:
@@ -1431,9 +1369,8 @@ new(value, other)                # positional construction; parentheses, not bra
 ```
 
 - A leading labeled field or spread selects construction; otherwise bare braces
-  are a block. `{ x }` is therefore a block, and punning requires a named
-  target: `Type { x }`. Commas appearing later inside a block do not
-  reclassify it.
+  are a block, so `{ x }` is a block. Commas appearing later inside a block do
+  not reclassify it.
 - The same rule applies after a callable-body `=`, lambda `=>`, match-case
   `=>`, and `yield`.
 - Classification selects only the first expression; postfix and infix parsing
@@ -1530,25 +1467,7 @@ Overload resolution first uses argument count, argument names, and the ordinary
 types of independently typed argument expressions. Contextual shape construction
 may then use a parameter type only when one best overload remains; it never
 breaks a tie between concrete targets, and other arguments never make implicit
-class construction available:
-
-```txt
-class Saver {
-    fn save(user User) = ()
-    fn save(admin Admin) = ()
-}
-
-saver.save({ name: "Ada" })       # invalid: class target must be named
-saver.save(User { name: "Ada" })  # valid
-```
-
-Assigning an already constructed structural value is ordinary assignment and
-never invokes a class constructor:
-
-```txt
-data = { name: "Ada" }
-user User = data                  # invalid: a shape does not become a class
-```
+class construction available.
 
 **Named construction** `Type { ... }` supports punning: a bare identifier `x`
 means `x: x`, matched by name, never by position. Only bare identifiers pun;
@@ -1624,8 +1543,6 @@ empty {} = {}             # explicit empty structural target
 
 empty = {}                # error: no construction target
 unknown Any = {}          # error: Any is not a concrete target
-nothing Unit = {}         # error: write () for Unit
-point { x Int } = {}      # error: required field x is missing
 ```
 
 **Declared-union alternatives.** Single-payload alternatives conventionally use
@@ -1680,7 +1597,6 @@ stored = StoredRollup { total: 7, label: "week", internalId: 99 }
 implicit Rollup = stored          # error: assignment cannot discard internalId
 rollup = Rollup { ...stored }     # explicit target
 contextual Rollup = { ...stored } # expected target
-rollup.internalId                 # error: not present in Rollup
 ```
 
 Projection is a shallow copy: field bindings are copied, nested classes and
@@ -1699,20 +1615,11 @@ match point {
 }
 ```
 
-A wider source supplied through a spread may carry extra fields that
-construction discards; the misspelling check applies only to explicitly written
-entries:
-
-```txt
-larger = { x: 1, y: 2, yy: 3 }
-point Point = { ...larger }       # valid: `yy` is projected away
-```
-
 Class-to-shape conversion is likewise explicit: construct the target shape with
 `{ ...instance }`, using only visible class fields. Shape values satisfy only
 interfaces declared through their own `with` bounds; conversion through an
 intermediate shape does not make a class implement an interface. A shape does
-not implicitly become a class, and tuples convert to neither.
+not implicitly become a class.
 
 A class field may hold a shape; the usual call-site rules apply:
 
@@ -1752,15 +1659,7 @@ fn greet(name Str) Str = "hello, " + name
 ```
 
 Function-valued bindings carry the explicit `fn` type marker, as in
-`mapper fn(Int) Int`. Whitespace between `fn` and the parameter list is
-insignificant, so `fn (Int) Int` is equivalent; `fn(Int) Int` is the canonical
-spelling.
-
-Expression-bodied function:
-
-```txt
-fn greet(name Str) Str = "hello, " + name
-```
+`mapper fn(Int) Int`.
 
 Block-bodied function:
 
@@ -1773,9 +1672,6 @@ fn addWithEquals(left Int, right Int) Int = {
     return left + right
 }
 ```
-
-Callable block bodies may include `=` or omit it. Expression-bodied callables
-still use `=`.
 
 When the return type is omitted, the callable returns `Unit` regardless of its
 body spelling:
@@ -1797,8 +1693,7 @@ fn isMissing(value Int?) Bool = value is None
 ```
 
 The compiler does not infer a named function or method's return type from its
-body. A missing annotation always means `Unit`; any callable that produces a
-different value must declare that return type. This keeps signatures stable
+body; any callable that produces a value must declare that return type. This keeps signatures stable
 when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
 
@@ -1851,12 +1746,7 @@ interface Positioned {
 
 The keyword makes bracket-leading return types unambiguous. A bracket touching
 a method name begins a generic clause; after a getter name it is the return
-type:
-
-```txt
-fn map[T](value T) T = value          # generic method
-get values [Int] = items               # getter returning Vector[Int]
-```
+type.
 
 Horizontal whitespace before a function or method parameter list is
 insignificant. The formatter removes it and uses the touching form as canonical
@@ -1899,21 +1789,16 @@ get summary Str = displayName + ": " + this.balance.toStr()
 
 Getter rules:
 
-- getters are declared with `get`; `fn` always declares a method
 - getters require an explicit return type
 - getters cannot return `Unit`; use a method for behavior that does not produce
   a value
-- getters have no parameter list and are accessed without parentheses
 - getters cannot declare type parameters or generic conditions
 - getters may declare local bindings
 - direct mutation of class or shape fields is rejected, including indexed
   mutation rooted in a field
-- a non-function getter value cannot be called; `value.getter()` is valid only
-  when `getter` returns a function, in which case member access reads the getter
-  and `()` invokes that returned function
 
 Getters may be declared by classes, shapes, interfaces, mixins, objects, and
-extension blocks. The current compiler enforces direct read-only field access. Proving
+extension blocks. Proving
 that a getter is transitively read-only requires following aliases, called
 methods, callbacks, interface dispatch, and foreign calls. That is a separate
 effect-analysis subsystem, not a local scan for assignment statements. Effect
@@ -1929,12 +1814,6 @@ class Factory {
 }
 
 answer = Factory().creator() # read `creator`, then call the returned function
-```
-
-Generic function:
-
-```txt
-fn id[T](value T) T = value
 ```
 
 Generic clauses:
@@ -1961,17 +1840,12 @@ class Context[GlobalT, GlobalR] {
 }
 ```
 
-A direct bound stays attached to a type parameter declared by that clause:
-`T with Callable`. Conditions involving multiple parameters or an enclosing
-type parameter follow one `when`, inside the same brackets.
-
 Rules:
 
 - ordinary local type parameters use `T`
 - a local parameter may carry a direct interface bound: `T with Callable`
 - `when` introduces broader bound and exact-type equality conditions
 - a clause contains at most one `when`; separate its conditions with commas
-- write `[when L with Callable, L = R]`, not multiple `when` keywords
 - a bound condition's left side must be a local or enclosing type parameter
 - bounds must name interfaces
 - `L = R` requires both sides to resolve to exactly the same type
@@ -1996,8 +1870,6 @@ merge[when L = R]() L
 left Either[Str, Str] = Left("problem")
 value Str = left.merge()
 ```
-
-`merge` is unavailable when the left and right types differ.
 
 ### Generic Runtime Metadata
 
@@ -2063,8 +1935,6 @@ box Box[Str] = Box("hello")            # Str agrees with the argument and contex
 
 explicitSet = Set[Str]()
 explicitMap = Map[Str, User]()
-explicitNames = [Str]()                  # equivalent to Vector[Str]()
-explicitCounts = [Str: Int]()           # equivalent to Map[Str, Int]()
 inferredBox = Box("hello")
 contextualBox Box[Str] = new("hello")  # new infers the complete target type
 contextualSet Set[Str] = new()
@@ -2115,9 +1985,6 @@ integers [Int] = [1]
 values Iterable[Any] = integers # valid: Iterable cannot insert values
 ```
 
-An existential `_` remains a safe erasure target, such as `Vector[_]`, because
-its captured element type cannot be used to write a concrete value.
-
 Construction requires all generic arguments or none. Partial application and
 existential placeholders are not constructor inference syntax:
 
@@ -2128,19 +1995,11 @@ Set[]()        # invalid: an explicit type-argument list cannot be empty
 value = Set()  # invalid: neither arguments nor an expected type determine T
 ```
 
-An empty generic constructor therefore needs either explicit arguments or an
-expected type. Lume does not infer `Any` as a fallback:
-
-```txt
-names Set[Str] = Set()
-names = Set[Str]()
-anything Set[Any] = Set()
-```
+Lume does not infer `Any` as a fallback.
 
 ### Callable parameters
 
-Function and method parameters may end with one variadic vector parameter. `vararg`
-is written after the parameter type:
+Function and method parameters may end with one variadic vector parameter:
 
 ```txt
 println(value [Str] vararg)
@@ -2151,8 +2010,7 @@ The parameter is available as `[T]` inside the body, and call sites pass the
 extra values positionally.
 
 ```txt
-callable-parameter    = name Type [vararg] [= default]
-constructor-parameter = name Type [vararg] [= default]
+callable-parameter = name Type [vararg] [= default]
 ```
 
 Rules:
@@ -2160,12 +2018,10 @@ Rules:
 - `vararg` is postfix-only: write `values [T] vararg`; `vararg values [T]` is invalid.
 - A variadic parameter must have an explicit vector type `[T]`.
 - Only the final parameter may be variadic.
-- A parameter list may contain at most one variadic parameter.
 - Defaults may appear anywhere in a parameter list.
 - Positional arguments bind a contiguous declaration-order prefix.
 - A positional call may stop only when every remaining parameter has a default.
 - Named calls may omit defaulted parameters anywhere.
-- Positional arguments never skip a parameter.
 - A variadic parameter may have a default vector value, written after `vararg`.
 
 The minimum positional arity is the position of the last required parameter.
@@ -2188,12 +2044,6 @@ connect(host = "example.com", port = 8443)
 
 # Invalid: the argument initializes protocol, leaving host unset.
 # connect("example.com")
-```
-
-```txt
-new(segments [Str] vararg = ["tmp"]) {
-    this.segments = segments
-}
 ```
 
 Call sites may spread an existing vector into a variadic tail with `...`:
@@ -2224,17 +2074,10 @@ For calls containing shape spreads:
 
 - Write positional inputs first. After the first named input or shape spread, explicit named inputs and shape spreads may be interleaved; no further positional inputs are allowed.
 - Explicit inputs take precedence over fields supplied by any spread. Duplicate explicit inputs are errors.
-- Two spreads supplying the same input conflict unless an explicit input chooses its value. Spread order never chooses a winner.
+- Two spreads supplying the same input conflict unless an explicit input, wherever it appears, chooses its value. Spread order never chooses a winner.
 - Every expanded field must name an accepted parameter. Ordinary defaults fill omitted parameters; missing required inputs remain errors.
 - Only named and anonymous shapes expand into named inputs, not classes, maps, `Any`, or unions. A function value without parameter names cannot accept named expansion.
 - Known parameter types supply context to fresh inline shape fields, including empty collections and shape constructors. Class construction still requires an explicit class name at the call site.
-
-An explicit input resolves overlapping spreads regardless of where it appears:
-
-```txt
-report("ready", ...options, ...{ error: 8 }, error = 5)
-# Without the explicit error argument, the overlapping spreads are an error.
-```
 
 This expands function and method arguments, not positional constructor inputs.
 Named construction retains its existing spread syntax, such as `User { ...data }`.
@@ -2297,27 +2140,17 @@ can perform control flow in the enclosing callable or loop:
 value = maybe ?? expensiveDefault()
 user = maybeUser ?? return None
 result = maybe.toResult { => makeError() }
-next = result.orElse { => recover() }
-mapped = maybe.map(value => value + 1)
-leftMapped = either.mapLeft(error => error.toStr())
-```
-
-Classes, shapes, and named objects declare methods directly in their declaration
-bodies. Canonical member ordering is described under
-[Constructors](#constructors). Declared unions put shared behavior in an
-extension block:
-
-```txt
-class Counter {
-    value Int
-    fn inc() Int = this.value + 1
-}
 ```
 
 Extension methods attach receiver-call syntax from outside the target type's
 own implementation:
 
 ```txt
+class Counter {
+    value Int
+    fn inc() Int = this.value + 1
+}
+
 ext Counter {
     fn doubled() Int = this.value * 2
 }
@@ -2328,13 +2161,10 @@ println(counter.doubled())
 
 Extension rules:
 
-- extension blocks use `ext TypeName { fn method(...) ... }`
 - extension targets may be classes, shapes, declared unions, interfaces, or built-in primitive types such as `Int`, `Float`, `Bool`, `Str`, and `Char`
 - extension targets cannot be named objects, annotations, or individual union alternatives
 - extension blocks cannot declare constructors
 - a module may declare multiple `ext` blocks for the same target type
-- extension methods use the same call syntax as regular methods
-- `this` is the extended receiver
 - extension methods can access only the visible members available from the extension module
 - extension methods are visible in their declaring module and in files that use that module with `use module/*`
 - extension visibility is file-local; using a module that itself uses extensions does not re-export those extension methods
@@ -2387,14 +2217,10 @@ class Bag with Sized {
 - Mixins may have type parameters, for example `mix ValueParts[Int]`. Their
   methods may have their own type parameters; getters follow normal getter rules.
 - Mixin bodies may contain stored fields and `new` constructors, as well as
-  implemented methods and getters. They cannot contain nested declarations.
-  Without an explicit constructor, public fields are constructor inputs and
-  non-public fields require initializers, as for classes. With an explicit
-  constructor, its parameters define the inputs.
+  implemented methods and getters. Constructor inputs are determined as for
+  classes.
 - Adoption uses ordinary constructor visibility, overload selection, parameter
-  defaults, and positional-prefix rules. Bare `mix MixinName` is valid whenever
-  an accessible constructor accepts zero supplied arguments, including when
-  all its parameters have defaults. Adoption arguments currently support
+  defaults, and positional-prefix rules. Adoption arguments currently support
   individual positional or named inputs, not spreads.
 - Each class instance owns its mixin storage. Mixin fields do not become inputs
   to the class's implicit constructor. Stored field names must not collide
@@ -2405,8 +2231,6 @@ class Bag with Sized {
   expressions once in source order. Constructor delegation does not initialize
   mixins again. Adoption arguments may read initialized class fields or earlier
   mixin state, but not fields assigned only by the class constructor body.
-- Supplied implicit-constructor inputs suppress their field defaults. Omitted
-  inputs retain their declared defaults, evaluated separately for each instance.
 - Supplied members become ordinary members of the consuming class and may
   satisfy its interface requirements. There is one receiver: `this` is always
   the consuming class instance, including inside nested calls and callbacks.
@@ -2417,27 +2241,20 @@ class Bag with Sized {
   satisfy getters in the mixin's required interfaces.
 - Competing mixin implementations of the same signature require a compatible
   declaration in the class. There is no first- or last-mixin winner, so
-  adoption order does not choose an implementation. Initialization still follows
-  written adoption order. Distinct method overloads may coexist.
-- Internal calls use the class's final members. In the example,
-  `bag.describe()` calls `Bag.nonEmpty`, not a separate mixin receiver.
+  adoption order does not choose an implementation. Distinct method overloads
+  may coexist.
 - An adoption may end with `as alias`, including after constructor arguments.
   Inside the consuming class, `alias.method(...)` or `alias.getter` selects that
   mixin's original implementation, even when the class replaces it. Method
-  references and generic methods work through the alias too. Calls through
-  `this` inside the selected implementation still use the class's final members.
-  Aliases are class-local selectors for methods and getters, not stored fields,
+  references and generic methods work through the alias too. Aliases are class-local selectors for methods and getters, not stored fields,
   values, or separate objects. They must be unique and cannot share a member name.
-  Parameters and local bindings may shadow them normally. Aliases do not resolve
-  conflicts by themselves: the class must still declare a compatible replacement.
+  Parameters and local bindings may shadow them normally.
 - Only classes adopt mixins. There is no mixin-to-mixin adoption or `super`
   chain. A mixin has no instance identity or runtime type metadata, and mixin
   declarations cannot be annotated.
 
-Interfaces contain only public `get` and `fn` signatures, not stored fields,
-constructors, nested declarations, or mixin adoption. Shared implementations
-belong in explicitly adopted mixins, or in extensions for helpers that do not
-supply class members.
+Shared implementations belong in explicitly adopted mixins, or in extensions
+for helpers that do not supply class members.
 Implementing an interface does not implicitly adopt a mixin. Extension visibility
 is independent of mixin adoption.
 For stateful adoption:
@@ -2496,9 +2313,7 @@ cannot declare constructors.
 Explicit and contextual call-site syntax, target selection, and named versus
 positional construction are defined in [Construction](#construction).
 
-Inside a constructor, `this` is the instance receiver. Instance fields on
-classes and named objects may be accessed bare when they are not shadowed; use
-`this.field` when a parameter or local has the same name.
+Inside a constructor, `this` is the instance receiver:
 
 ```txt
 class Person {
@@ -2519,27 +2334,6 @@ class Person {
 }
 ```
 
-Defaults do not need to form a trailing suffix. Named construction can omit a
-defaulted input anywhere, while positional construction still fills one
-contiguous prefix:
-
-```txt
-class Article {
-    body Str
-    title Str
-
-    new(body Str = "body", title Str) {
-        this.body = body
-        this.title = title
-    }
-}
-
-full = Article("custom body", "Intro")
-named = Article { title: "Intro" }
-custom = Article { body: "custom body", title: "Intro" }
-Article("Intro") # invalid: initializes body and leaves title unset
-```
-
 When a class declares no explicit `new`, the compiler synthesizes one stable
 contract from its public fields:
 
@@ -2547,8 +2341,6 @@ contract from its public fields:
 - Public fields with initializers are optional inputs and may appear anywhere in the declaration.
 - `private` and `internal` fields are never constructor inputs and must have initializers; otherwise the class must declare an explicit constructor.
 - The contract is identical in every module and at every call site.
-- Named construction checks the public-field names and may omit initialized fields.
-- Positional construction follows public-field declaration order and may stop only when every remaining public field has an initializer.
 - Initialized non-public fields do not affect positional order.
 - Field mutability does not affect explicit spread construction.
 - Named class values do not structurally convert to other named class values.
@@ -2561,7 +2353,7 @@ class Account {
     private cache Cache = Cache()
 }
 
-account = Account("Ada", 100) # same public contract in every module
+account = Account("Ada", 100)
 
 class SecuredAccount {
     owner Str
@@ -2627,38 +2419,6 @@ option.orElse { => recover() }
 `items.map { _ => 42 }` to explicitly ignore that parameter. A braced lambda may
 contain multiple statements after its arrow, and they execute only when invoked.
 
-Single-parameter lambda:
-
-```txt
-x => x + 1
-```
-
-Explicitly typed lambda:
-
-```txt
-(x Int) => x + 1
-```
-
-Multi-parameter lambda:
-
-```txt
-(left Int, right Int) => left + right
-```
-
-Tuple-destructuring inside a one-argument lambda:
-
-```txt
-pairs.map(pair => {
-    let (key, value) = pair
-    key + value
-})
-
-pairs.map(pair => {
-    let (key, _) = pair
-    key
-})
-```
-
 Class or anonymous-shape destructuring inside a lambda:
 
 ```txt
@@ -2694,9 +2454,6 @@ Rules:
 
 - `_` inside an explicit lambda parameter list means "ignore this parameter slot"
 - `_` is not a readable value, so `(_, value) => _ + value` is invalid
-- `_ => expr` is valid as a one-parameter lambda whose parameter is ignored
-- tuple, class, and anonymous-shape values are destructured inside the lambda body with normal `let`
-- `let` destructuring is not allowed in lambda parameter lists
 
 Callable references can be passed where a function value is expected. They are
 eta-expanded to the same forwarding lambda you would otherwise write:
@@ -2718,13 +2475,6 @@ dtos = users.map(this.mapUser)
 dtos = users.map(User.toDto)
 # named object method reference
 ```
-
-Supported callable references:
-
-- top-level function name
-- bound instance method, such as `mapper.mapUser`
-- bound `this` method, such as `this.mapUser`
-- named object method, such as `User.toDto`
 
 Stored fields, computed getters, and methods share one member-name namespace.
 A type cannot reuse a name across those categories, including through an
@@ -2765,15 +2515,6 @@ renderText fn(Str) Str = formatter.render  # selects render(Str)
 untyped = formatter.render                 # error: ambiguous callable reference
 ```
 
-Block lambda:
-
-```txt
-(x Int) => {
-    next = x + 1
-    next
-}
-```
-
 After `=>`, a standalone lambda accepts exactly one body unit: an expression, a
 statement, or a `{ ... }` block. If the body is an expression, normal multiline
 expression continuation rules apply:
@@ -2782,14 +2523,6 @@ expression continuation rules apply:
 mapper = item =>
     item +
         1
-```
-
-Exact empty braces follow the same construction rule as other expression-body
-positions. They do not become an empty Unit block; use `()` for a Unit callback:
-
-```txt
-callback fn() Unit = () => () # valid
-callback fn() Unit = () => {} # error: empty construction has no shape target
 ```
 
 To put multiple statements inside the lambda, use an explicit block. Lambda
@@ -2820,10 +2553,6 @@ items.map {
     x => x + 1
 }
 
-items.repeat { => 5 }
-
-runner.zero { => 26 }
-
 items.zipMap { (left, right) => left + right }
 
 items.forEach { x =>
@@ -2837,18 +2566,6 @@ items.map { (x Int) =>
 
 items.zipMap { (left,
     right) => left + right }
-```
-
-Headless trailing blocks are rejected. Write the zero-argument lambda head explicitly:
-
-```txt
-# invalid
-runner.zero {
-    26
-}
-
-# valid
-runner.zero { => 26 }
 ```
 
 If a callback is passed alongside ordinary arguments, include it in the same
@@ -2879,14 +2596,6 @@ if (check { () => true }) {
 The same nesting rule applies to `while` conditions, `for` iterables, and
 `match` scrutinees.
 
-Trailing brace call syntax on non-constructor calls is only for lambda arguments.
-Constructor braces fill constructor inputs by field name. Unary payloads use
-the concise parenthesized form:
-
-```txt
-maybeOrder = Some(Order { id: 7 })
-```
-
 Use an explicit lambda when mapping with a `match`:
 
 ```txt
@@ -2896,28 +2605,11 @@ options.map(value => match value {
 })
 ```
 
-Nested blocks are also valid expressions:
+Block expression rules:
 
-```txt
-a1 = {
-    1 + 7
-}
-
-v := {
-    a = 5
-    {
-        a + 1
-    }
-}
-```
-
-Rules:
-
-- braced blocks may appear as standalone statements or as expressions
 - block expressions evaluate to the value of their last statement
 - successive statements in a braced block must be separated by a newline; a
   closing `}` may immediately follow the final statement
-- named function and method block bodies may be written as `fn name(...) { ... }` or `fn name(...) = { ... }`; without an explicit return type, either form returns `Unit`
 - if you want a block value, the last statement must be value-producing
 - value-producing tail forms include ordinary expressions, `if / else`, `match`, and `for ... yield`
 - blocks can nest arbitrarily
@@ -2959,11 +2651,7 @@ named = Point { x: 3, y: 4 }
 Named shapes are data-only structural field views:
 
 - fields are read-only; they are public by default and may be `internal` or `private`
-- fields and methods are declared directly in the `shape` body
 - custom `new` constructors are not allowed
-- shapes may declare interface bounds with `shape Name with Interface`
-- brace field construction uses `ShapeName { field: value }`; positional
-  construction uses `ShapeName(...)`; see [Construction](#construction)
 
 Shapes are shallowly immutable: their field bindings cannot be replaced, but a
 value reached through a field keeps its own mutability rules. Read-only fields
@@ -2980,9 +2668,7 @@ batch.items.add(42)         # valid: Vector remains mutable
 ```
 
 Anonymous shape schemas are written as bare braces in parameter, return, field,
-and local-binding type positions; the `shape` prefix is not valid there. A
-schema that needs a reusable name is declared with `shape Name { ... }`, since
-an anonymous schema cannot be a `type` alias target:
+and local-binding type positions; the `shape` prefix is not valid there:
 
 ```txt
 fn describe(user { name Str, age Int }) Str =
@@ -2995,15 +2681,11 @@ user { name Str, age Int } = {
     name: "Ada"
     age: 42
 }
-
-type Record = { x Str }     # invalid
 ```
 
 Construction entries use `field: value` or punning (`field` meaning
 `field: field`); the combined `field Type: value` form is invalid. Put the
 schema on the binding, parameter, or return type instead.
-When a class, shape, or named object implements an interface method inside
-its body, it uses an ordinary `fn` method declaration.
 
 Named object:
 
@@ -3067,32 +2749,12 @@ implementing or constructing the primitive type.
 An interface name followed directly by braces is not anonymous implementation
 syntax. `Greeter { ... }` is rejected because interfaces cannot be constructed.
 
-Another class example:
-
-```txt
-class Amount with Named {
-    value Int
-    labelText Str
-
-    fn label() Str = this.labelText
-}
-```
-
-The stored field uses a distinct name because fields and methods share the
-member-name namespace described in [Functions and Methods](#functions-and-methods).
-
 Interfaces:
 
 Interface instance members are method (`fn`) and read-only getter (`get`)
 signatures only. Interfaces cannot declare stored fields, field initializers,
 constructors, or member bodies. Nested type declarations remain declaration-scope
 organization, not instance storage.
-
-```txt
-interface Named {
-    fn label() Str
-}
-```
 
 A public stored field, whether immutable or `var`, satisfies a read-only interface
 getter with the same name when the field type is assignable to the getter's
@@ -3133,75 +2795,18 @@ value = object with Readable, Writable {
 }
 ```
 
-Anonymous implementations start with `object with`. Repeating `with`, such as
-`object with Readable with Writable`, is invalid; write `object with Readable,
-Writable` instead.
-
 Shared method and getter bodies live in a mixin that a class adopts
-explicitly (see [Mixins](#mixins)):
+explicitly; see [Mixins](#mixins).
 
-```txt
-interface Named {
-    fn label() Str
-    fn greeting() Str
-}
-
-mixin Greetings with Named {
-    fn greeting() Str = "Hello " + this.label()
-}
-
-class Box with Named {
-    mix Greetings
-
-    fn label() Str = "box"
-}
-```
-
-Anonymous interface implementation expressions:
-
-```txt
-handler = object with Reader, Closer {
-    fn read() Str = "x"
-    fn close() = ()
-}
-```
-
-Declared unions:
-
-```txt
-type OptionX[T] =
-    class SomeX { value T }
-    | object NoneX {}
-
-ext OptionX[T] {
-    fn isSet() Bool = match this {
-        case SomeX { value: _ } => true
-        case NoneX => false
-    }
-}
-```
-
-Declared alternatives are data-only. Class and shape alternatives may declare
-payload fields; object alternatives are singleton values and therefore have no
-instance fields. Alternatives do not declare methods or custom constructors.
-Put behavior for the complete union in `ext UnionName` and distinguish
-alternatives with `match`.
+Declared unions are described under [Union Types](#union-types). Alternatives
+do not declare methods or custom constructors.
 
 Every named declaration kind has exactly one declaration form: `class A { ... }`,
 `interface B { ... }`, `shape C { ... }`, `object D { ... }`, and
 `annotation E { ... }`. Declaration-valued aliases such as `type A = class { ... }`
-or `type C = shape { ... }` are invalid; `type` is for transparent aliases such
-as `type UserId = Int`, `type Users = [User]`, and
-`type Handler = fn(Request) Response`. Declaration keywords may follow `=` only
-as named alternatives of a declared union, which requires at least two
-alternatives, each supplying its own name:
-
-```txt
-type Outcome =
-    class Success { value Str }
-    | shape Failure { message Str }
-    | object Cancelled {}
-```
+or `type C = shape { ... }` are invalid; `type` is for transparent aliases.
+Declaration keywords may follow `=` only as named alternatives of a declared
+union, each alternative supplying its own name.
 
 ## Calls
 
@@ -3233,20 +2838,13 @@ Named class construction, contextual `new` construction, and shape construction
 follow the same evaluation-order rule: supplied field expressions evaluate in
 written order, even though their values are placed into constructor inputs or
 shape fields in declaration order. Defaults are supplied after explicit
-arguments have been evaluated. Passing a callback constructs a function value;
-its body executes only when that function is explicitly invoked.
+arguments have been evaluated.
 
 Methods are called explicitly:
 
 ```txt
 adder Adder = Adder(5)
 adder.add(7)
-```
-
-Range construction is explicit:
-
-```txt
-Range(10, 0, -1)
 ```
 
 ## Vectors, Arrays, Maps, Tuples
@@ -3266,10 +2864,6 @@ is new. Multiple spreads may appear in one literal. A map is not a vector-spread
 source; use `map.entries()` when a vector of `(key, value)` tuples is wanted:
 
 ```txt
-parts = [1, 2]
-more = [3, 4]
-combined = [0, ...parts, ...more, 5]
-
 entryVector [(Str, Int)] = [...map.entries()]
 ```
 
@@ -3305,9 +2899,7 @@ inserted Result[Unit, InvalidIndex] = queue.insertAt(1, 30)
 removedAt Result[Int, InvalidIndex] = queue.removeAt(0)
 ```
 
-`LinkedList {}` is named empty construction and `LinkedList()` is its positional
-equivalent; non-empty values use `LinkedList(...)`. Indexed access uses `at`,
-and removal uses `removeFirst`; `get` and `remove` are not collection methods.
+`get` and `remove` are not collection methods.
 
 Array construction:
 
@@ -3341,8 +2933,7 @@ takeArray(Array(4, 5, 6))
 ```
 
 Vectors expose the optional `first` and `last` getters plus `at`, `setAt`,
-`insertAt`, and `removeAt` with the same safe return types as LinkedList. Vector
-and Array bracket access remains available as the explicit unsafe alternative:
+`insertAt`, and `removeAt` with the same safe return types as LinkedList:
 
 ```txt
 first = values.first ?? fallback
@@ -3424,12 +3015,8 @@ merged = [...defaults, "retries": 3, ...overrides]
 ```
 
 Indexed map compound assignment updates an existing entry and supports the same
-`+=`, `-=`, `*=`, `/=`, and `%=` operators as ordinary mutable numeric targets.
-It panics when the key is absent; use `map[key] := initial` when insertion is
-intended.
-
-`[K: V]` is the concise map type syntax and is equivalent to `Map[K, V]`.
-The colon belongs to type grammar here; it does not construct a pair value.
+compound operators as ordinary mutable numeric targets. It panics when the key
+is absent; use `map[key] := initial` when insertion is intended.
 
 Non-empty map literals use `[key: value, ...]`. Keys are expressions, so
 computed and tuple keys do not need a separate marker:
@@ -3444,11 +3031,8 @@ Map entries and spreads are comma-separated and may be interleaved. Spreading
 a map copies its entries into a fresh map. Parts are evaluated from left to
 right, and a later entry or spread replaces an earlier value with the same key.
 
-Map entries cannot be mixed with vector items. The spread source determines the
-collection family when a literal contains only spreads: `[...vector]` is a vector
-and `[...map]` is a map. Multiple spread sources must belong to the same family.
-A map cannot be spread directly into a vector, and an iterable/vector cannot be
-spread into a map.
+Map entries cannot be mixed with vector items. Multiple spread sources must
+belong to the same family, and an iterable/vector cannot be spread into a map.
 
 Collection literals are distinguished by their contents and spread sources:
 
@@ -3491,11 +3075,6 @@ Box[Int,]
 let (left, right,) = pair
 ```
 
-Lume has no singleton tuples. `(value,)`, `(Type,)`, and singleton tuple
-patterns such as `(value,)` are errors. Remove the comma for ordinary grouping
-or add a second tuple element. Trailing commas remain valid in unambiguous
-parenthesized lists such as calls, callable parameter lists, and function types.
-
 An empty `[]` literal contains no elements that identify its collection family
 or type arguments. It therefore requires an immediate expected vector or map
 type:
@@ -3517,8 +3096,7 @@ The compiler does not default `[]` to a vector, infer `[Any]` or `[Any: Any]`,
 or infer its type from later mutations. Only `[T]` and `[K: V]` provide valid
 contexts; `Set[T]`, `Array[T]`, and custom collection types retain their own
 construction syntax. If overloaded vector and map parameters both match `[]`,
-the call is ambiguous and requires an intermediate typed binding. `[:]` is not
-a map literal; use `[]` with an expected map type.
+the call is ambiguous and requires an intermediate typed binding.
 
 Tuple literal:
 
@@ -3596,9 +3174,6 @@ guarantee.
 `defer` is not block-bound. A `defer` inside an inner `{ ... }` block still runs
 when the enclosing callable exits.
 
-A lambda has its own defer queue. A `defer` inside a lambda runs when that
-lambda returns, not when the outer function returns.
-
 Supported forms:
 
 ```txt
@@ -3652,14 +3227,6 @@ own `else` around a nested conditional.
 Short bodies keep ordinary block scope and control flow. Local declarations
 remain inside the body; `return`, `break`, and `continue` target the enclosing
 callable or loop, not a synthetic lambda. Colon is not a control-body marker.
-
-The same one-statement body rule applies to loops:
-
-```txt
-while pending do processNext()
-for item <- items do process(item)
-for { item <- items } do process(item)
-```
 
 ### Brace Bodies
 
@@ -3783,25 +3350,6 @@ if let Some { value as pair } = maybePair {
 }
 ```
 
-Statement form may omit `else`:
-
-```txt
-if value > 0 {
-    println("positive")
-}
-```
-
-Expression form must include `else`, because it has to produce a value on both
-paths:
-
-```txt
-result = if value > 0 {
-    1
-} else {
-    0
-}
-```
-
 The body after `else` may begin on the next line without changing its scope:
 
 ```txt
@@ -3865,7 +3413,7 @@ available to every later clause and to the successful branch, but not to
 `else`. An outer `&& let` starts an extraction clause; every other `&&` remains
 part of its ordinary Boolean expression.
 
-Invalid:
+An expression `if` without `else` is invalid:
 
 ```txt
 result = if value > 0 {
@@ -4044,8 +3592,7 @@ let User { name, value } = candidate else (defaultName, defaultValue)
 # error: use a shape with fields {name, value}
 ```
 
-Nested patterns remain valid with an exiting fallback, regardless of how many
-bindings they introduce:
+For example:
 
 ```txt
 let Some { value: User { name } } = candidate else return # valid
@@ -4086,8 +3633,7 @@ let { name } = user
 `let ... else` remains statement-oriented:
 - the pattern is matched against the right-hand value
 - if the match succeeds, bindings remain visible after the statement
-- if the match fails, the `else` body is evaluated lazily
-- a value fallback requires flat patterns and must initialize every introduced binding; otherwise it must exit the current control-flow path with `return`, `break`, `continue`, or an expression whose type is `Never`
+- an exiting fallback leaves the current control-flow path with `return`, `break`, `continue`, or an expression whose type is `Never`
 
 Success-case extraction shorthand in `let` always requires an explicit
 fallback, even when the source expression visibly constructs a successful
@@ -4104,16 +3650,6 @@ For assertive extraction, write an explicit `panic(...)` fallback:
 
 ```txt
 let Some { value as item } = maybeValue else panic("expected Some")
-let item <- maybeValue else panic("expected value")
-```
-
-Grouped assertive extraction uses the same `let { ... } else` form:
-
-```txt
-let {
-    Some { value as left } = maybeLeft
-    Some { value as right } = maybeRight
-} else panic("expected both values")
 ```
 
 Use the runtime/prelude `assert(...)` function for plain boolean assertions:
@@ -4154,9 +3690,6 @@ user = try maybeUser.toResult { => AppError.NotFound(id) }
 row = try Db.query(id).mapError { err => AppError.Db(err) }
 value = try sourceEither.mapLeft { left => AppError.FromLeft(left) }
 ```
-
-`try` propagates the value it receives. If the source has the wrong failure type,
-transform the container first:
 
 - `Option[T].toResult(error)` invokes the zero-argument `error` callback on absence and returns `Err(error())`.
 - `Result[T, E].mapError(f)` maps `Err(E)` into another error type.
@@ -4210,15 +3743,7 @@ while true {
 ```
 
 `return` targets the current callable. `break` and `continue` require an
-enclosing loop and cannot jump across lambda boundaries. `continue` and
-`break` inside `for ... yield` are valid only for
-iterable comprehensions; `Option`, `Result`, and `Either` comprehensions have no
-“skip item” or “early-exit item” state.
-
-`try` and `??` intentionally do different jobs:
-
-- `try` propagates the original failure.
-- `??` discards/replaces the failure with an explicit fallback.
+enclosing loop and cannot jump across lambda boundaries.
 
 `Some(value)` is the canonical spelling for constructing a present optional:
 
@@ -4239,14 +3764,6 @@ The prefix optional-wrapping operator `^` is an exact shorthand for
 ```txt
 optional Int? = ^5
 inferred = ^"ready" # Option[Str]
-```
-
-Named-value patterns use braces, including single-field alternatives such as
-`Some`. `^value` remains optional-payload shorthand:
-
-```txt
-let Some { value as canonicalValue } = optional else return
-let ^shortValue = optional else return
 ```
 
 It always constructs `Option`; it never selects `Ok` or `Right` from the
@@ -4308,24 +3825,6 @@ two forms, and `!maybeReady!` means `!(maybeReady!)`.
 written `maybe! == expected`. The formatter places spaces around binary
 operators.
 
-Multiple dependent unwraps can be written as sequential `let ... else` / `try`
-statements or as a grouped `let` block with `else`:
-
-```txt
-left = try maybeLeft
-
-let Some { value as right } = maybeRight else {
-    return Err("missing")
-}
-
-let {
-    Some { value as left } = maybeLeft
-    Some { value as right } = maybeRight
-} else {
-    return Err("missing")
-}
-```
-
 `if let` also supports a grouped form:
 
 ```txt
@@ -4350,46 +3849,13 @@ while let { status: Active } = user {
 }
 ```
 
-And grouped clauses can use `<-` too:
-
-```txt
-if let {
-    left <- maybeLeft
-    right <- maybeRight
-} {
-    println(left + right)
-}
-```
-
-Condition clauses can be chained so later clauses can use earlier bindings.
-An outer `&& let` begins another extraction clause. Boolean segments retain
-ordinary operator precedence, but any `||` in a condition that also contains
-an extraction clause must be grouped explicitly. Newlines after `&&` do not
-change clause recognition:
+Chained condition clauses (see [`if`](#if)) may use explicit patterns:
 
 ```txt
 if let Some { value as left } = maybeLeft && let Ok { value as right } = compute() && right > left {
     println(left + right)
 }
-
-if ready && let left <- maybeLeft && left > 0 {
-    println(left)
-}
-
-if ready &&
-    let left <- maybeLeft &&
-    left > 0 {
-    println(left)
-}
-
-if (cached || ready) && let user <- maybeUser && (user.active || overrideEnabled) {
-    println(user.name)
-}
 ```
-
-Extraction clauses are joined with `&&`; `||` remains an ordinary Boolean
-operator inside a Boolean segment but requires parentheses in a mixed
-condition.
 
 ## `for`
 
@@ -4507,12 +3973,10 @@ items = for item <- [1, 2, 3] yield {
 ```
 
 The short yield form uses the same generator-binding grammar as an ordinary
-loop. Use `for let` for an irrefutable tuple or shape pattern:
+loop:
 
 ```txt
 sums = for let (left, right) <- pairs yield left + right
-
-names = for let { name } <- users yield name
 ```
 
 The short form is an ordinary expression in initializers, expression-bodied
@@ -4531,9 +3995,6 @@ sums = for {
     let (left, right) <- pairs
 } yield left + right
 ```
-
-Refutable generator patterns remain invalid in every form. Extract or match
-inside the body instead.
 
 Multi-clause yield form:
 
@@ -4584,8 +4045,7 @@ for {
 }
 ```
 
-This is equivalent to placing the `if` on the next line after `do`. For more
-than one statement per iteration, use an explicit block:
+For more than one statement per iteration, use an explicit block:
 
 ```txt
 for {
@@ -4597,10 +4057,6 @@ for {
 }
 ```
 
-The single statement is the entire loop body; indentation does not extend its
-scope. `do` does not create a lambda, so `return`, `break`, and `continue` keep
-their ordinary control-flow meaning.
-
 `yield` accepts one expression, beginning on the same line or after a newline:
 
 ```txt
@@ -4610,8 +4066,7 @@ items = for item <- [1, 2, 3] yield
     item * 2
 ```
 
-The same rule applies after grouped headers. Multiple statements in the body
-require an explicit block; indentation does not extend the body.
+The same rule applies after grouped headers.
 
 A leading brace body is the first primary expression of the yielded value; it
 does not terminate that expression. Postfix and infix operations following the
@@ -4622,9 +4077,8 @@ lengths = for item <- [1, 2] yield { "abc" }.size
 values = for item <- [1, 2] yield { text: "abc" }.text.size
 ```
 
-Both examples produce a vector of integers. Parenthesize the complete
-comprehension when an operation should instead apply to the resulting
-collection.
+Parenthesize the complete comprehension when an operation should instead apply
+to the resulting collection.
 
 `for ... yield` may also pull success values from lifted containers:
 `Option[T]`, `Result[T, E]`, and `Either[L, T]`. The first generator source
@@ -4664,13 +4118,6 @@ let (x, y) = pair
 let { name, age } = user
 ```
 
-Plain local bindings do not use `let`:
-
-```txt
-value = expr      # ordinary binding
-let (x, y) = pair # destructuring
-```
-
 `let` clauses must be statically irrefutable:
 
 ```txt
@@ -4688,16 +4135,6 @@ result = items.filterMap(item => match item {
     case Some { value } => Some(value)
     case None => None
 })
-```
-
-Mental model:
-
-```txt
-for      = pulls values from iterables; in yield form, also from lifted success values
-do       = executes one statement or block for each generated value
-let      = destructures irrefutable values, or exits early with `else`
-match    = handles refutable cases
-yield    = produces values
 ```
 
 `for item <- items yield item * 2` lowers approximately to
@@ -4757,9 +4194,7 @@ while let candidate <- current.next {
 }
 ```
 
-Conditions use the same freely ordered Boolean/`let` clause grammar as `if`.
-They are evaluated from left to right, short-circuit on the first failure, and
-later clauses may use bindings created by earlier `let` clauses:
+Conditions use the same Boolean/`let` clause grammar as `if`:
 
 ```txt
 while let candidate <- current.next && candidate.value == expected {
@@ -4771,41 +4206,16 @@ while running && let candidate <- current.next && candidate.value == expected {
 }
 ```
 
-Both refutable pattern forms are supported:
+Explicit patterns are also accepted:
 
 ```txt
 while let Some { value as item } = nextItem() {
-    consume(item)
-}
-
-while let item <- nextItem() {
     consume(item)
 }
 ```
 
 An irrefutable `while let` pattern is rejected; use a Boolean `while` condition
 or bind the value inside the body instead.
-
-Infinite loop:
-
-```txt
-while true {
-    if done {
-        break
-    }
-}
-```
-
-Skipping to the next iteration:
-
-```txt
-for item <- [1, 2, 3] {
-    if item == 2 {
-        continue
-    }
-    println(item)
-}
-```
 
 ## `match`
 
@@ -4870,8 +4280,7 @@ result = match pair {
 For `(0, 0)`, `allowed()` is called once even though both alternatives could
 match.
 
-Sequence patterns can be used with both `Vector[T]` and `Array[T]` values in
-`match` cases:
+Sequence patterns in `match` cases:
 
 ```txt
 result = match values {
@@ -4935,20 +4344,8 @@ Supported pattern families:
 - unheaded record patterns for statically known values: `{ name, age }`
 - type patterns: `item Worker`, `_ Other`
 
-Type patterns use erased outer-type matching at runtime. For generic declared types, match on the outer name only:
-
-```txt
-match value {
-    case _ Box => ...
-    case _ Bag => ...
-}
-```
-
-Generic arguments inside runtime type patterns are intentionally rejected for now, so use `_ Box` rather than `_ Box[Int]`.
-
 Rules:
 
-- declared-union exhaustiveness is checked
 - every `match` must be exhaustive; use a wildcard case when all remaining values share one result
 - a bare case-head identifier is a named zero-payload case or singleton, never
   a new local binding; use `_ as value` to bind an otherwise unrestricted value
@@ -4980,14 +4377,10 @@ Rules:
 
 - fields match by name, never declaration order
 - omitted fields are ignored; record patterns are partial by default
-- at least one field must be selected
 - only visible fields may be named
 - constructor parameters do not participate in matching
-- `field` binds a local with the same name
-- `field as local` binds the field under another local name
-- `field: pattern` applies a nested pattern to the field value
 - `Type { fields } as value` also binds the complete matched value
-- duplicate fields are invalid and field order is irrelevant
+- duplicate fields are invalid
 - a record pattern with only binding fields is irrefutable after its type or case test succeeds
 - literals, nested refutable patterns, and runtime type tests make the containing pattern refutable
 - generic runtime patterns use erased outer names; write `Box { value }`, not `Box[Int] { value }`
@@ -5047,9 +4440,8 @@ case UserId { value as id } => ...
 case Ok(value) => ... # invalid: use Ok { value }
 ```
 
-This applies in every pattern position, including `let`, `if let`, `while let`,
-and generators. Tuple patterns such as `(left, right)` and construction
-expressions such as `Ok(value)` are unchanged.
+Tuple patterns such as `(left, right)` and construction expressions such as
+`Ok(value)` are unchanged.
 
 Because prefix `^` constructs `Some` in expressions, it also matches `Some`
 in pattern positions:
@@ -5072,17 +4464,6 @@ pattern, supports whole-pattern aliases, and composes one layer at a time, so
 `^^value` matches `Some { value: Some { value } }`. The source must have a compatible
 `Option` type, and refutable `let` forms still require an `else` fallback.
 
-Each named field accepts a complete nested pattern, not merely a binding:
-
-```txt
-case Some { value: 0 } => ...
-case Some { value: _ } => ...
-case Some { value: User { name } } => ...
-case Box { value: Some { value as x } } => ...
-case Ok { value Worker } => ...
-case Some { value as x } as some => println(x, some.value)
-```
-
 Typed wildcard patterns compose at every nesting depth. Replacing a binding
 name with `_` discards that binding without changing the available pattern
 forms:
@@ -5099,87 +4480,14 @@ Aliasing a union-alternative record pattern retains that concrete alternative vi
 so the complete alias exposes the matched fields while the nested pattern
 continues to bind or test its payload.
 
-At any pattern site, `as` may alias the complete matched value. This includes
-literals and list patterns:
+At any pattern site, `as` may alias the complete matched value, including
+literals and list patterns. The alias is introduced only when the complete
+inner pattern succeeds. The same alias form, and the same tuple and record
+pattern grammar, work in `let`, `if let`, `while let`, `for let`, generator
+clauses, and `match`; the surrounding construct determines whether the pattern
+may fail.
 
-```txt
-case 42 as value => println(value)
-case "str" as text => println(text)
-case [first, second, third] as list => println(first, list.size)
-case [first, second, ...rest] as list => println(rest.size, list.size)
-```
-
-The alias is introduced only when the complete inner pattern succeeds.
-The same alias form works in `let`, `if let`, `while let`, `for let`, and
-`match`:
-
-```txt
-let User { name } as user = value else return
-
-if let User { name } as user = value {
-    println(name, user.name)
-}
-
-while let Some { value } as some = current {
-    println(value, some.value)
-}
-
-for let User { name } as user <- users {
-    println(name, user.name)
-}
-```
-
-Every pattern position uses this same grammar, including tuple and record
-patterns. The surrounding construct determines whether the pattern may fail:
-
-```txt
-let (left, right) as pair = source
-
-let (Some { value }, label) = pair else return
-
-if let (Some { value }, label) = pair {
-    println(value, label)
-}
-
-for let (left, right) as pair <- pairs {
-    println(left + right, pair)
-}
-
-values = for {
-    let (left, right) as pair <- pairs
-} yield left + right + pair[0]
-```
-
-`let pattern = value` requires an irrefutable pattern. Adding `else` handles
-a refutable pattern. `if let` permits refutable branching, while `for let`
-requires the pattern to be irrefutable for every generated element. `match`
-permits refutable patterns and checks coverage where the matched type is
-closed.
-
-Field aliases remain available inside record patterns, for example
-`let { location as home } = user`.
-
-Named data uses braces regardless of its number of fields. Fields are selected
-by name; constructor parameters never participate in matching:
-
-```txt
-case User {
-    name
-    location as home
-} => ...
-
-case HttpError {
-    status
-    message
-} => ...
-
-case User(name, location) => ...       # invalid
-case HttpError(status, message) => ... # invalid
-```
-
-Brace patterns must select at least one field. Omitted fields are ignored, but
-an empty pattern such as `User {}` is redundant and rejected. Use a type
-pattern when no fields are needed:
+Use a type pattern when no fields are needed:
 
 ```txt
 case _ User => ...       # match User and ignore the complete value
@@ -5190,39 +4498,6 @@ case User { name } as user => ...
 
 `User { name }` uses exactly the same runtime type test as `_ User`; braces add
 field matching and do not select a different nominal or structural rule.
-Interfaces and primitives support type patterns but not field patterns:
-
-```txt
-case value Str => ...
-case reader Readable => ...
-case _ Worker => ...
-```
-
-Use `_ as value` to bind a value without restricting its type:
-
-```txt
-case _ => ...
-case _ as other => println(other)
-```
-
-Bare names match object alternatives or other singleton objects:
-
-```txt
-case None => ...
-case Pending => ...
-case Ready => ...
-```
-
-Zero-field classes and shapes use ordinary type patterns rather than empty
-parentheses or braces:
-
-```txt
-case _ Marker => ...
-case marker Marker => ...
-```
-
-`Type()` and `Type {}` are invalid patterns. Tuples remain positional because
-tuples are positional data.
 
 ## Destructuring
 
@@ -5242,12 +4517,6 @@ Anonymous-shape and class destructuring use braces:
 let { value Int, label Str } = { value: 7, label: "world" }
 ```
 
-Class destructuring also uses braces:
-
-```txt
-let { left Int, right Str } = Box(9, "boxed")
-```
-
 Aliases use `as`:
 
 ```txt
@@ -5263,32 +4532,14 @@ fieldName as localName
 fieldName Type as localName
 ```
 
-Brace destructuring for classes and anonymous shapes matches by field name.
-That means:
-
-- field order on the left does not matter
-- partial destructuring is allowed by omission
-- local aliases use `as`
-- fields inaccessible at the destructuring site cannot be named
-- `_` is not needed; just leave fields out
-
-Examples:
-
-```txt
-let { name, location } = user
-let { location, name } = user
-let { location Str as loc, name as userName } = user
-let { name } = user
-```
+Brace destructuring matches by field name under the
+[Record Patterns](#record-patterns) rules; omitted fields need no `_`.
 
 Invalid because the names do not match fields:
 
 ```txt
 let { usr, address } = user
 ```
-
-Use the same name-based rule after binding an item in a `for` body or a
-`for { ... } yield` `let` clause.
 
 ## Numeric semantics
 
@@ -5458,11 +4709,7 @@ Shape equality is structural across shape declarations:
 - a shape with an `internal` or `private` field does not derive equality, even when that field's type satisfies `Eq`
 - a shape that cannot derive equality remains a valid data type; only operations requiring `Eq` are rejected
 - such a shape may declare `with Eq[ShapeName]` and implement `equals(other ShapeName)` explicitly
-- comparing two implicitly equality-capable shapes with `==`, `!=`, or `equals(...)` requires the same complete set of field names and normalized field types
-- field declaration order may differ
-- the right operand is converted to the left operand's shape by field name, then ordinary value equality is applied
-- neither equality nor ordinary assignment ignores extra fields
-- width-compatible shapes must first be projected through explicit construction, such as `Point { ...value }` or `point Point = { ...value }`
+- `==`, `!=`, and `equals(...)` convert the right operand to the left operand's shape by field name, then apply ordinary value equality
 - generated Java for implicit shape equality compares fields through their equality contracts; hash inputs are ordered by field name so declaration order does not change the hash
 
 ```txt
@@ -5475,16 +4722,12 @@ Point(1, 2) == Point3D(1, 2, 3) # error: schemas differ
 
 point3d = Point3D(1, 2, 3)
 point2d Point = { ...point3d }
-point2d.runtimeType.name ! # Point
 point2d == Point(1, 2)     # true
-point2d is Point3D         # false: z was discarded
 ```
 
 Other equality domains are nominal. The operands must have the same normalized
-type. Classes may use equality only when they explicitly implement
-`Eq[ClassName]`; interface values require a compatible explicit `Eq` contract.
-Different classes are not directly comparable. Values widened to `Any` must be
-narrowed before comparison.
+type, and classes may use equality only when they explicitly implement
+`Eq[ClassName]`.
 
 | Operands | `==` / `!=` |
 | --- | --- |
@@ -5528,7 +4771,6 @@ class Map[K with Hashed[K], V] {
 - a tuple derives `Eq` when every item type satisfies `Eq`, and derives `Hashed` when every item type satisfies `Hashed`
 - a declared union derives `Hashed` only when every shared field and every payload field of every alternative is hashable; zero-payload object alternatives are always safe
 - nested shapes participate through their own derived or explicit equality contracts; the outer shape does not inspect class storage
-- nested shapes are hashable when their own fields are recursively hashable
 - a class is hashable only when it explicitly implements `Hashed[ClassName]`, including `equals` and `hash`
 - a type parameter is hashable only when it has a `Hashed[T]` bound
 - interfaces, functions, `Any`, and arbitrary classes do not implicitly satisfy `Hashed`
@@ -5657,33 +4899,6 @@ value = match flag {
 value = 1 + if flag { 2 } else { 3 }
 ```
 
-Examples:
-
-```txt
-counter is Counter
-for item <- items {
-}
-fn(Int) Str
-case SomeX { value as x } => x
-class Box[T] with Named
-pair = ("a", 1)
-name = maybeName ?? "unknown"
-```
-
-Shape copy, extension, and collision-protected merge:
-
-```txt
-copy = { ...user }
-extended = {
-    ...user
-    location: "New York"
-}
-merged = {
-    ...named
-    ...located
-}
-```
-
 Operator declarations use symbolic `fn` forms on interfaces and classes. Shared
 declared-union behavior belongs in an extension block on the union:
 
@@ -5701,7 +4916,6 @@ Current operator overloading constraints:
   - indexing: `[]`
 - Not allowed to overload:
   - logical operators: `&&`, `||`, `!`
-  - equality operators: `==`, `!=`
 - Comparison operators use intrinsic numeric and string ordering, or `Comparable[T]` for user-defined values. `Comparable[T]` declares `compareTo(other T) Int`.
 - `==` and `!=` use the applicable `Eq[T]` contract and cannot be overloaded independently.
 - Reference identity is expressed by equality between opaque `referenceId` values; `ReferenceId` equality and hashing cannot be overloaded.
@@ -5723,13 +4937,6 @@ Newline continuation:
 - Operators that require a right-hand expression may start that expression on
   the same line or the next indented line: `=`, `:=`, `+=`, `-=`, `*=`, `/=`,
   `%=`, and `<-`.
-- Named function and method declarations require `fn` and have three accepted body forms:
-  - `fn name(...) { ... }` for direct block bodies
-  - `fn name(...) = { ... }` for expression-style block bodies
-  - `fn name(...) = expr` for expression bodies
-- A named function or method without an explicit return type returns `Unit` in all three forms. Non-`Unit` return types are never inferred from named callable bodies.
-- Getter declarations begin with `get`, omit a parameter list, require a return type, and use the same block or expression body forms.
-- Constructor declarations begin with `new` and use the constructor body forms documented above.
 - A newline after `then`, `do`, `else`, or `yield` is layout. `yield` takes one expression;
   expression `else` takes one expression, while statement `else` and
   `let ... else` take one statement or their permitted brace body. Multiple
@@ -5803,8 +5010,7 @@ public fn parse(value Str) Result[Data, Str] = ...
 
 This default applies to top-level functions, immutable bindings, annotations,
 interfaces, mixins, classes, shapes, objects, transparent aliases, and declared
-unions. Top-level mutable bindings are not allowed; mutable module state must
-live inside named objects, class instances, or function locals.
+unions.
 
 Members use the opposite default: fields, methods, getters, constructors,
 nested declarations, and extension methods are public unless marked
@@ -5821,12 +5027,9 @@ public class Client {
 }
 ```
 
-Interface contract members are always public. Declaring an interface itself
-as private or internal is valid, but `private` and `internal` are rejected on
-its members. Implementations cannot satisfy a public interface method or
-getter with a less-visible member. A compatible public field is the one
-exception described in the interface section: it may implement a read-only
-getter requirement directly.
+Declaring an interface itself as private or internal is valid, but `private`
+and `internal` are rejected on its members. Implementations cannot satisfy a
+public interface method or getter with a less-visible member.
 
 An exposed signature cannot name a less-visible type. Public signatures may
 name only public types; internal signatures may name public or internal types.
@@ -5840,7 +5043,6 @@ members are local to their declaring type; a class method may access private
 members on another instance of that class. Extension methods cannot access
 private members.
 
-Shape fields are public by default and may be restricted explicitly.
 Annotation fields are always public metadata and cannot be `internal` or
 `private`.
 
