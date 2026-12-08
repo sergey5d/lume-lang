@@ -84,6 +84,42 @@ optional type is intentional.
 union payloads, such as `(fn(Int) Str)?` and `(Int | Str)?`. Explicit wrappers
 remain where needed for nested options, such as `Option[Int?]`.
 
+### Tuple and Function Types
+
+Tuple types:
+
+- `(Int, Str)`
+
+Function types:
+
+- `fn(Int) Str`
+- `fn(Int, Bool) Unit`
+- `fn() Unit`
+
+Function types use `fn` with a parenthesized parameter-type list, followed by
+the return type without an arrow. Whitespace between `fn` and `(` is
+insignificant; `fn(Int) Int` is the canonical spelling, while `fn (Int) Int`
+is also valid. Arrow forms such as `fn(Int) => Int`, `(Int) => Int`, and
+`Int => Int` are invalid.
+The return type may itself be a function type, as in
+`fn() fn(Int) Str`. Lambda expressions remain keyword-free, for example
+`value => value + 1`.
+
+Function parameters are contravariant and return types are covariant. Assigning
+an actual function to an expected function type requires every argument accepted
+by the expected type to be accepted by the actual function, while the actual
+return value must be assignable to the expected return type:
+
+```txt
+fn ignore(value Any) Str = "ignored"
+
+acceptsAny fn(Any) Str = ignore
+acceptsStr fn(Str) Any = acceptsAny # valid
+
+onlyText fn(Str) Int = textLength
+unsafe fn(Any) Int = onlyText       # invalid
+```
+
 ### Qualified Type Paths
 
 A module imported without a symbol selector exposes its visible types through
@@ -443,40 +479,6 @@ a.add(7)              # rejected; add expects the captured element type, not Int
 value SomeType = a[0] # rejected; captured element type is not SomeType
 ```
 
-Tuple types:
-
-- `(Int, Str)`
-
-Function types:
-
-- `fn(Int) Str`
-- `fn(Int, Bool) Unit`
-- `fn() Unit`
-
-Function types use `fn` with a parenthesized parameter-type list, followed by
-the return type without an arrow. Whitespace between `fn` and `(` is
-insignificant; `fn(Int) Int` is the canonical spelling, while `fn (Int) Int`
-is also valid. Arrow forms such as `fn(Int) => Int`, `(Int) => Int`, and
-`Int => Int` are invalid.
-The return type may itself be a function type, as in
-`fn() fn(Int) Str`. Lambda expressions remain keyword-free, for example
-`value => value + 1`.
-
-Function parameters are contravariant and return types are covariant. Assigning
-an actual function to an expected function type requires every argument accepted
-by the expected type to be accepted by the actual function, while the actual
-return value must be assignable to the expected return type:
-
-```txt
-fn ignore(value Any) Str = "ignored"
-
-acceptsAny fn(Any) Str = ignore
-acceptsStr fn(Str) Any = acceptsAny # valid
-
-onlyText fn(Str) Int = textLength
-unsafe fn(Any) Int = onlyText       # invalid
-```
-
 ## Runtime Metadata
 
 Runtime metadata is exposed through the `Type[A]` hierarchy declared in
@@ -710,82 +712,6 @@ process argument snapshot.
 `OS.env` is a `[Str: Str]` snapshot getter containing environment variables
 whose names and values can be represented as Lume strings. Each access returns
 a fresh map; mutating it does not modify the process environment.
-
-`Math.min` and `Math.max` select the smaller or larger of two values. Both
-arguments must be the same numeric type; overloads are available for `Int` and
-`Float`, and the result preserves that type:
-
-```txt
-smaller Int = Math.min(8, 3)
-larger Float = Math.max(1.5, 2.25)
-```
-
-Square root is available as a numeric member and always returns `Float`.
-`Float.log()` returns the natural logarithm:
-
-```txt
-rootFromInt Float = 9.sqrt()
-rootFromFloat Float = 2.25.sqrt()
-naturalLog Float = 1.0.log()
-```
-
-These methods follow IEEE-754 behavior: a negative square root or logarithm is
-NaN, and `0.0.log()` is negative infinity.
-
-Numeric magnitude, powers, and rounding are available as members:
-
-```txt
-positiveInt Int = (-7).abs()
-positiveFloat Float = (-2.5).abs()
-integerPower Int = 3.pow(4)
-floatPower Float = 9.0.pow(0.5)
-down Float = 2.75.floor()
-up Float = 2.25.ceil()
-nearest Float = 2.5.round()
-```
-
-`Int.pow(exponent)` requires a non-negative `Int` exponent. `Float.pow` accepts
-an `Int` or `Float` exponent and follows IEEE-754 behavior. `floor`, `ceil`, and `round`
-return integral-valued `Float`s; halfway values round away from zero.
-
-Explicit numeric conversion uses member methods:
-
-```txt
-whole Int = 3.7.toInt()     # 3
-decimal Float = 3.toFloat() # 3.0
-```
-
-The finite numeric bounds are available as intrinsic type members:
-
-```txt
-smallestInt Int = Int.MIN
-largestInt Int = Int.MAX
-mostNegativeFloat Float = Float.MIN
-largestFloat Float = Float.MAX
-```
-
-`Int.MIN` and `Int.MAX` are the signed 64-bit bounds. `Float.MIN` and
-`Float.MAX` are respectively the most negative and most positive finite
-IEEE-754 binary64 values; neither constant denotes infinity.
-
-`Float.toInt()` truncates toward zero. NaN converts to `0`; values outside the
-signed 64-bit range, including infinities, clamp to `Int.MIN` or `Int.MAX`.
-`Int.toFloat()` converts to IEEE-754 binary64 and can lose precision for large
-integers. Primitive constructor syntax does not perform conversion, so
-`Int(3.7)` remains invalid.
-
-`Int.parse(text)` and `Float.parse(text)` parse complete strings and return an
-`Option` rather than panicking. Invalid input produces `None`:
-
-```txt
-whole Int? = Int.parse("42")
-decimal Float? = Float.parse("2.5")
-invalid Int? = Int.parse("forty-two") # None
-```
-
-These methods are declared on the same-named `object Int` and `object Float`
-declarations. They are not members of numeric instances, so `5.parse("3")` is
-invalid.
 
 `panic(...)` and `assert(...)` are prelude functions, not `OS` methods:
 
@@ -1139,31 +1065,6 @@ private internalSeed Int = 0
 Top-level mutable bindings are not allowed. Mutable module state must live
 inside a named `object`, class instance, or function local.
 
-Fields without initializers are only valid in class-like field declarations:
-
-```txt
-class Box {
-    private var cached Int
-    private label Str
-}
-```
-
-`private` and `internal` fields in classes and named objects may infer their
-type from an initializer:
-
-```txt
-class Box {
-    private count = 0
-    internal var hits = 0
-}
-
-object Greeter {
-    private hello = "Hello"
-}
-```
-
-Visible class fields, shape fields, union-variant fields, and object fields still require explicit field types.
-
 ## Assignment and Update
 
 Reassignment:
@@ -1234,39 +1135,8 @@ values[1] := values[0] + 4
 
 Bracket access and assignment are unsafe operations supported by `Vector[T]`
 and `Array[T]`; an invalid index panics. `LinkedList[T]` deliberately does not
-support brackets because indexed traversal is linear.
-
-Tuples support zero-based, read-only bracket access with a compile-time integer
-literal. The compiler checks the bound and returns the exact element type:
-
-```txt
-pair (Int, Str) = (7, "seven")
-number Int = pair[0]
-text Str = pair[1]
-```
-
-A dynamic index such as `pair[index]`, a negative index, or an out-of-bounds
-literal is rejected during compilation. Tuple indexed assignment is not
-supported because tuples are immutable.
-
-Vector and string slicing use a half-open range: the start is included and the
-end is excluded. Either bound may be omitted:
-
-```txt
-prefix = values[:5]      # values.slice(0, 5)
-middle = values[1:5]     # values.slice(1, 5)
-suffix = values[5:]      # values.slice(5)
-copy = values[:]         # values.slice()
-text = "lume"
-prefixText = text[:2]    # text.slice(0, 2)
-```
-
-A vector slice returns a fresh shallow `Vector`. A string slice selects text
-by Unicode-scalar index. Both evaluate the receiver once. Bounds must satisfy
-`0 <= start <= end <= value.size`; an invalid range panics. Slice brackets are
-available on `Vector` and `Str`; step syntax such as `values[1:5:2]` is not
-supported. At expression start, `[]` remains the contextual empty vector/map
-literal; `[:]` is meaningful only after a sliceable expression.
+support brackets because indexed traversal is linear. Tuple indexed assignment
+is not supported because tuples are immutable.
 
 Shape copying and composition use field spreads:
 
@@ -1550,24 +1420,6 @@ parenthesized construction, `Some(5)`; object alternatives are values, `None`,
 written bare or qualified. Anonymous behavior uses `object with Interface { ... }`
 (see [Classes, Shapes, Objects, Interfaces, Declared Unions](#classes-shapes-objects-interfaces-declared-unions)).
 
-Summary:
-
-```txt
-shape Point { x Int, y Int }
-class Pixel { x Int, y Int }
-
-point Point = Point(1, 2)              # explicit named-shape positional construction
-contextual Point = new(1, 2)           # contextual named-shape positional construction
-named Point = { x: 1, y: 2 }           # contextual named-shape construction
-anon = { x: 1, y: 2 }                  # anonymous structural construction
-pixel = Pixel { x: 1, y: 2 }           # explicitly named class construction
-user User = { name: "Ada", age: 10 }   # directly typed class construction
-fromClass Point = { ...pixel }         # explicit class -> shape snapshot
-backToClass Pixel = Pixel { ...fromClass }
-emptyShape {} = {}                     # explicit empty anonymous shape
-nothing Unit = ()                      # explicit Unit value
-```
-
 ### Shape conversion
 
 Construction can project a wider shape by visible field name. Given
@@ -1619,7 +1471,15 @@ Class-to-shape conversion is likewise explicit: construct the target shape with
 `{ ...instance }`, using only visible class fields. Shape values satisfy only
 interfaces declared through their own `with` bounds; conversion through an
 intermediate shape does not make a class implement an interface. A shape does
-not implicitly become a class.
+not implicitly become a class:
+
+```txt
+class Pixel { x Int, y Int }
+
+pixel = Pixel { x: 1, y: 2 }
+fromClass Point = { ...pixel }              # class -> shape snapshot
+backToClass Pixel = Pixel { ...fromClass }  # ordinary class construction
+```
 
 A class field may hold a shape; the usual call-site rules apply:
 
@@ -1747,6 +1607,45 @@ interface Positioned {
 The keyword makes bracket-leading return types unambiguous. A bracket touching
 a method name begins a generic clause; after a getter name it is the return
 type.
+
+Stored fields, computed getters, and methods share one member-name namespace.
+A type cannot reuse a name across those categories, including through an
+`ext` block, so member access and callable references never need
+field-versus-method precedence:
+
+```txt
+class Amount {
+    label Str
+
+    fn label() Str = this.label  # invalid: field/method collision
+}
+```
+
+Ordinary methods may still overload one another. Getters cannot be overloaded
+and cannot share a name with an ordinary method. A function-valued field remains
+an ordinary field value and can be called normally.
+
+Calls resolve overloads from the semantic types of their complete argument
+expressions, including unary expressions, indexing, `if`, `match`, and block
+expressions with local bindings. A temporary binding does not change which
+overload is selected. If multiple best candidates remain, the call is ambiguous;
+declaration order never selects one silently.
+
+An overloaded callable reference is resolved from its expected function type.
+An exact signature match is preferred; otherwise exactly one assignable overload
+must remain. Missing context or multiple compatible overloads are ambiguous:
+
+```txt
+class Formatter {
+    fn render(value Int) Str = value.toStr()
+    fn render(value Str) Str = value
+}
+
+formatter = Formatter()
+
+renderText fn(Str) Str = formatter.render  # selects render(Str)
+untyped = formatter.render                 # error: ambiguous callable reference
+```
 
 Horizontal whitespace before a function or method parameter list is
 insignificant. The formatter removes it and uses the touching form as canonical
@@ -1902,6 +1801,8 @@ Use `value.runtimeType` to inspect the value's concrete type.
 At a Java boundary, an erased Java type argument cannot provide this
 metadata automatically. Java callers that need Lume generic metadata must
 supply descriptors or call a Lume adapter with a known type argument.
+
+### Generic Arguments and Variance
 
 Bracket application is resolved from the expression before the brackets, not
 from the presence of a following call. A generic function, method, or type uses
@@ -2363,10 +2264,6 @@ class SecuredAccount {
 # Invalid without an explicit constructor: token has no initializer.
 ```
 
-Member order does not affect validity or semantics. Canonical formatting places
-storage fields first, constructors next, and methods last. Declared-union
-alternatives contain fields only; shared methods belong in `ext UnionName`.
-
 Variadic constructor parameters collect positional arguments into a `[T]`
 inside the constructor body:
 
@@ -2474,45 +2371,6 @@ dtos = users.map(this.mapUser)
 
 dtos = users.map(User.toDto)
 # named object method reference
-```
-
-Stored fields, computed getters, and methods share one member-name namespace.
-A type cannot reuse a name across those categories, including through an
-`ext` block, so member access and callable references never need
-field-versus-method precedence:
-
-```txt
-class Amount {
-    label Str
-
-    fn label() Str = this.label  # invalid: field/method collision
-}
-```
-
-Ordinary methods may still overload one another. Getters cannot be overloaded
-and cannot share a name with an ordinary method. A function-valued field remains
-an ordinary field value and can be called normally.
-
-Calls resolve overloads from the semantic types of their complete argument
-expressions, including unary expressions, indexing, `if`, `match`, and block
-expressions with local bindings. A temporary binding does not change which
-overload is selected. If multiple best candidates remain, the call is ambiguous;
-declaration order never selects one silently.
-
-An overloaded callable reference is resolved from its expected function type.
-An exact signature match is preferred; otherwise exactly one assignable overload
-must remain. Missing context or multiple compatible overloads are ambiguous:
-
-```txt
-class Formatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
-}
-
-formatter = Formatter()
-
-renderText fn(Str) Str = formatter.render  # selects render(Str)
-untyped = formatter.render                 # error: ambiguous callable reference
 ```
 
 After `=>`, a standalone lambda accepts exactly one body unit: an expression, a
@@ -2624,6 +2482,34 @@ class Box[T] with Named {
     fn label() Str = "box"
 }
 ```
+
+Fields without initializers are only valid in class-like field declarations:
+
+```txt
+class Box {
+    private var cached Int
+    private label Str
+}
+```
+
+`private` and `internal` fields in classes and named objects may infer their
+type from an initializer:
+
+```txt
+class Box {
+    private count = 0
+    internal var hits = 0
+}
+
+object Greeter {
+    private hello = "Hello"
+}
+```
+
+Visible class fields, shape fields, union-variant fields, and object fields still require explicit field types.
+
+Member order does not affect validity or semantics. Canonical formatting places
+storage fields first, constructors next, and methods last.
 
 Shape:
 
@@ -3116,6 +3002,37 @@ let (value,) = tuple         # invalid: Lume has no singleton tuple patterns
 let (value, _, _) = tuple3   # valid full-arity extraction
 ```
 
+Tuples support zero-based, read-only bracket access with a compile-time integer
+literal. The compiler checks the bound and returns the exact element type:
+
+```txt
+pair (Int, Str) = (7, "seven")
+number Int = pair[0]
+text Str = pair[1]
+```
+
+A dynamic index such as `pair[index]`, a negative index, or an out-of-bounds
+literal is rejected during compilation.
+
+Vector and string slicing use a half-open range: the start is included and the
+end is excluded. Either bound may be omitted:
+
+```txt
+prefix = values[:5]      # values.slice(0, 5)
+middle = values[1:5]     # values.slice(1, 5)
+suffix = values[5:]      # values.slice(5)
+copy = values[:]         # values.slice()
+text = "lume"
+prefixText = text[:2]    # text.slice(0, 2)
+```
+
+A vector slice returns a fresh shallow `Vector`. A string slice selects text
+by Unicode-scalar index. Both evaluate the receiver once. Bounds must satisfy
+`0 <= start <= end <= value.size`; an invalid range panics. Slice brackets are
+available on `Vector` and `Str`; step syntax such as `values[1:5:2]` is not
+supported. At expression start, `[]` remains the contextual empty vector/map
+literal; `[:]` is meaningful only after a sliceable expression.
+
 `:` is not a general expression operator. It appears in map types, map
 literals, and construction field lists:
 
@@ -3256,17 +3173,8 @@ if let item <- maybeValue {
 }
 ```
 
-Runtime type patterns also work in `if let`:
-
-```txt
-if let worker Worker = value {
-    println(worker)
-}
-
-if let _ Worker = value {
-    println("value is a Worker")
-}
-```
+Runtime type patterns (`worker Worker`, `_ Worker`) work in `if let` exactly as
+in `let ... else`.
 
 Runtime type tests use `is`; direct negative tests use `is not`:
 
@@ -4172,6 +4080,8 @@ comprehensions. Those families lower through `map` / `flatMap`, not real
 iteration, and they do not have skip or early-exit states. Choose absence or
 failure explicitly with `match`, `map`, `flatMap`, `None`, `Err`, or `Left`.
 
+## `while`
+
 Condition-controlled loops use `while`. Use a brace-delimited body or `do`
 followed by one statement or block (see [Short Bodies](#short-bodies)):
 
@@ -4621,6 +4531,84 @@ the result of mixed arithmetic is `Float`. That conversion can lose integer
 precision. Equality remains stricter: `==` and `!=` require the same static
 equality domain, so an `Int` and a `Float` are not directly comparable for
 equality.
+
+### Numeric members
+
+`Math.min` and `Math.max` select the smaller or larger of two values. Both
+arguments must be the same numeric type; overloads are available for `Int` and
+`Float`, and the result preserves that type:
+
+```txt
+smaller Int = Math.min(8, 3)
+larger Float = Math.max(1.5, 2.25)
+```
+
+Square root is available as a numeric member and always returns `Float`.
+`Float.log()` returns the natural logarithm:
+
+```txt
+rootFromInt Float = 9.sqrt()
+rootFromFloat Float = 2.25.sqrt()
+naturalLog Float = 1.0.log()
+```
+
+These methods follow IEEE-754 behavior: a negative square root or logarithm is
+NaN, and `0.0.log()` is negative infinity.
+
+Numeric magnitude, powers, and rounding are available as members:
+
+```txt
+positiveInt Int = (-7).abs()
+positiveFloat Float = (-2.5).abs()
+integerPower Int = 3.pow(4)
+floatPower Float = 9.0.pow(0.5)
+down Float = 2.75.floor()
+up Float = 2.25.ceil()
+nearest Float = 2.5.round()
+```
+
+`Int.pow(exponent)` requires a non-negative `Int` exponent. `Float.pow` accepts
+an `Int` or `Float` exponent and follows IEEE-754 behavior. `floor`, `ceil`, and `round`
+return integral-valued `Float`s; halfway values round away from zero.
+
+Explicit numeric conversion uses member methods:
+
+```txt
+whole Int = 3.7.toInt()     # 3
+decimal Float = 3.toFloat() # 3.0
+```
+
+The finite numeric bounds are available as intrinsic type members:
+
+```txt
+smallestInt Int = Int.MIN
+largestInt Int = Int.MAX
+mostNegativeFloat Float = Float.MIN
+largestFloat Float = Float.MAX
+```
+
+`Int.MIN` and `Int.MAX` are the signed 64-bit bounds. `Float.MIN` and
+`Float.MAX` are respectively the most negative and most positive finite
+IEEE-754 binary64 values; neither constant denotes infinity.
+
+`Float.toInt()` truncates toward zero. NaN converts to `0`; values outside the
+signed 64-bit range, including infinities, clamp to `Int.MIN` or `Int.MAX`.
+`Int.toFloat()` converts to IEEE-754 binary64 and can lose precision for large
+integers. Primitive constructor syntax does not perform conversion, so
+`Int(3.7)` remains invalid.
+
+`Int.parse(text)` and `Float.parse(text)` parse complete strings and return an
+`Option` rather than panicking. Invalid input produces `None`:
+
+```txt
+whole Int? = Int.parse("42")
+decimal Float? = Float.parse("2.5")
+invalid Int? = Int.parse("forty-two") # None
+```
+
+These methods are declared on the same-named `object Int` and `object Float`
+declarations. They are not members of numeric instances, so `5.parse("3")` is
+invalid.
 
 ### Decimal Arithmetic
 
