@@ -516,6 +516,13 @@ impl<'a> Parser<'a> {
             self.restore(checkpoint);
             return None;
         };
+        if let Some(extra) = targets.get(1).or_else(|| values.get(1)) {
+            self.diagnostics.push(Diagnostic::error(
+                "parallel_assignment",
+                "an assignment takes one target and one value; write separate assignments",
+                extra.span(),
+            ));
+        }
         let start = targets
             .first()
             .map(Expr::span)

@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*an assignment takes one target and one value; write separate assignments.*
+
+fn main() {
+    var left = 1
+    var right = 2
+    left, right := right, left
+}

@@ -5936,18 +5936,26 @@ fn rejects_bare_multiple_initializers_for_one_binding() {
 }
 
 #[test]
-fn parses_parallel_reassignment_of_existing_bindings() {
-    let result = parse(
-        r#"
-fn main() {
-    var left = 1
-    var right = 2
-    left, right := right, left
-    println(left, right)
-}
-"#,
-    );
-    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+fn rejects_comma_separated_assignments() {
+    for source in [
+        "fn main() { left, right := right, left }",
+        "fn main() { left, right := (1, 2) }",
+        "fn main() { left := 1, 2 }",
+        "fn main() { left, right += 1, 2 }",
+        "class Pair {\nleft Int\nright Int\nnew() { this.left, this.right = 1, 2 }\n}",
+    ] {
+        let result = parse(source);
+        assert_eq!(
+            result.diagnostics.len(),
+            1,
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        assert_eq!(
+            result.diagnostics[0].code, "parallel_assignment",
+            "{source}"
+        );
+    }
 }
 
 #[test]

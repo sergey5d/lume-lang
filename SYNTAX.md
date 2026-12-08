@@ -127,7 +127,6 @@ type Handler = fn(Request) Response
 type Users = [User]
 type Companion = Pet
 type AppResult[T] = Result[T, AppError]
-type Lookup[K with Hashed[K], V] = Map[K, V]
 type Transform[A, B] = fn(A) B
 ```
 
@@ -140,9 +139,10 @@ Generic aliases use ordinary type parameters and bounds. Supply exactly the
 declared number of type arguments; substitution is transparent throughout the
 target, including function, collection, optional, tuple, and union types.
 For example, `AppResult[Customer]` is exactly `Result[Customer, AppError]`.
-Alias bounds are checked at each use, and cycles remain invalid after
-substitution. Aliases do not introduce runtime metadata, constructors,
-conversions, or a separate equality contract.
+Alias parameters must declare any bounds required by the target; Lume does not
+infer them from the target. Alias bounds are checked at each use, and cycles
+remain invalid after substitution. Aliases do not introduce runtime metadata,
+constructors, conversions, or a separate equality contract.
 
 Aliases may be nested in declaration scopes and imported or qualified like
 other named type declarations. Their existing visibility rules apply.
@@ -1217,6 +1217,15 @@ count := count + 1
 
 `=` is for bindings and initialization, including field initialization inside a
 constructor; `:=` is for statement-level reassignment.
+
+Each assignment takes one target and one value. To swap two mutable
+bindings, save one of the values first:
+
+```txt
+saved = left
+left := right
+right := saved
+```
 
 Compound assignment:
 
