@@ -870,7 +870,7 @@ Annotation arguments are compile-time metadata values. They may only be literals
 - declared-union object alternatives, such as `RouteVisibility.External`
 - arithmetic, comparison, boolean, and string-concatenation expressions whose operands are also annotation-safe
 
-Calls, constructors, indexing, mutable object fields, ordinary instance field reads, `try`, `for ... yield`, `match`, `if`, lambdas, and blocks are rejected in annotation arguments.
+Calls, constructors, indexing, mutable object fields, ordinary instance field reads, `try`, loop expressions, `match`, `if`, lambdas, and blocks are rejected in annotation arguments.
 
 Supported annotation targets:
 
@@ -1294,11 +1294,10 @@ Shape targets and class targets are found differently.
 
 **Shape targets flow from context.** The expected type of a typed binding,
 stored field, return type, call parameter, indexed assignment, tuple element,
-`for ... yield` result, or generic callback supplies a named or anonymous shape
-schema. Expected types continue through parentheses. Once a `for ... yield`
-source has established its collection family, the expected result supplies the
-element type; context does not choose the source family. Without an expected
-type, non-empty field braces infer an anonymous shape from their fields.
+yielded value of a loop expression with an expected `[T]`, or generic callback
+supplies a named or anonymous shape schema. Expected types continue through
+parentheses. Without an expected type, non-empty field braces infer an
+anonymous shape from their fields.
 
 ```txt
 fn makePoint(x Int, y Int) Point = { x: x, y: y }
@@ -2479,7 +2478,7 @@ Block expression rules:
 - successive statements in a braced block must be separated by a newline; a
   closing `}` may immediately follow the final statement
 - if you want a block value, the last statement must be value-producing
-- value-producing tail forms include ordinary expressions, `if / else`, `match`, and `for ... yield`
+- value-producing tail forms include ordinary expressions, `if / else`, `match`, and loop expressions
 - blocks can nest arbitrarily
 
 ## Classes, Shapes, Objects, Interfaces, Declared Unions
@@ -3074,6 +3073,7 @@ Main statement forms:
 - `return`
 - `break`
 - `continue`
+- `yield`, only inside a loop used as an expression (see [Loop expressions](#loop-expressions))
 - expression statement
 
 Pure expression statements with no effect are rejected.
@@ -3113,7 +3113,7 @@ defer {
 ```
 
 Only a call expression or a block is allowed after `defer`. Deferred blocks may
-not contain `return`, `break`, or `continue`.
+not contain `return`, `break`, `continue`, or `yield`.
 
 ## `if`
 
@@ -3143,8 +3143,7 @@ postfix and infix operations after a brace expression remain inside that branch.
 
 `lume fmt` omits `then` before ordinary brace-delimited blocks when this
 preserves both branches. It also omits `do` before braced `while` and
-single-generator `for` bodies. Unbraced bodies keep their introducer, and
-grouped imperative `for` headers still require `do`.
+`for` bodies. Unbraced bodies keep their introducer.
 
 A body is one complete statement or expression, not an indentation-based
 scope. Multiple statements require braces. Newlines after `then`, `do`, and
@@ -4740,7 +4739,7 @@ a < b && b < c  # valid
 Parenthesized subexpressions start a new comparison level, making unusual but
 intentional Boolean comparisons explicit.
 
-Value-producing `if / else`, `match`, and `for ... yield` are
+Value-producing `if / else`, `match`, and loop expressions are
 primary expressions. After the control-flow expression closes, surrounding
 postfix and infix parsing continues normally, and these forms may also appear as
 operator operands:
