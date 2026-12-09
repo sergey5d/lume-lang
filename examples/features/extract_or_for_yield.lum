@@ -16,23 +16,23 @@ fn defaultValues(values [Int?]) [Int] =
     for maybe <- values yield maybe ?? 10
 
 fn returnOnMissing(values [Int?]) Str {
-    doubled = for maybe <- values yield {
+    doubled = for maybe <- values {
         value = maybe ?? return "missing"
-        value * 2
+        yield value * 2
     }
     "complete " + doubled.size
 }
 
 fn continueOnMissing(values [Int?]) [Int] =
-    for maybe <- values yield {
+    for maybe <- values {
         value = maybe ?? continue
-        value * 2
+        yield value * 2
     }
 
 fn breakOnMissing(values [Int?]) [Int] =
-    for maybe <- values yield {
+    for maybe <- values {
         value = maybe ?? break
-        value * 2
+        yield value * 2
     }
 
 fn main() {

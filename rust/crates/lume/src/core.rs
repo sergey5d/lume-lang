@@ -100,6 +100,7 @@ pub enum Stmt {
     Return(ReturnStmt),
     Break(BreakStmt),
     Continue(ContinueStmt),
+    Yield(YieldStmt),
     Expr(ExprStmt),
     LocalFunction(FunctionDecl),
 }
@@ -118,6 +119,7 @@ impl Stmt {
             Stmt::LetElse(stmt) => stmt.span,
             Stmt::Return(stmt) => stmt.span,
             Stmt::Break(stmt) => stmt.span,
+            Stmt::Yield(stmt) => stmt.span,
             Stmt::Continue(stmt) => stmt.span,
             Stmt::Expr(stmt) => stmt.span,
             Stmt::LocalFunction(function) => function.span,
@@ -253,6 +255,13 @@ pub struct ForBinding {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReturnStmt {
     pub value: Option<Expr>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct YieldStmt {
+    pub value: Expr,
+    pub spread: bool,
     pub span: Span,
 }
 

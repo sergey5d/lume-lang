@@ -4,10 +4,7 @@
 fn main() {
     values [Int?] = [Some(1), None]
 
-    mapped = for {
-        maybe <- values
-        let Some { value } = maybe
-    } yield value
+    mapped = for let Some { value } <- values yield value
 
     println(mapped.size)
 }

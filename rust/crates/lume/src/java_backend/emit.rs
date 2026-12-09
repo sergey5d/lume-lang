@@ -2156,6 +2156,7 @@ fn structured_source_function_body(
         names,
         owner,
         synthetic_names: Rc::new(RefCell::new(HashMap::new())),
+        yield_targets: Rc::new(RefCell::new(Vec::new())),
     }
     .emit_body(body)
 }
@@ -2185,6 +2186,7 @@ fn structured_source_function_body_with_local_overrides(
         names,
         owner,
         synthetic_names: Rc::new(RefCell::new(HashMap::new())),
+        yield_targets: Rc::new(RefCell::new(Vec::new())),
     }
     .emit_body_with_bindings(body, bindings, binding_types)
 }
@@ -2206,6 +2208,7 @@ fn structured_source_constructor_body(
         names,
         owner: Some(owner),
         synthetic_names: Rc::new(RefCell::new(HashMap::new())),
+        yield_targets: Rc::new(RefCell::new(Vec::new())),
     };
     if let core::CallableBody::Expr(expr) = body {
         if let core::Expr::Call {
@@ -2244,6 +2247,8 @@ struct SourceBodyEmitter<'a> {
     names: &'a JavaNames,
     owner: Option<&'a ir::TypeDef>,
     synthetic_names: Rc<RefCell<HashMap<&'static str, SyntheticNameGroup>>>,
+    /// Java locals collecting the values yielded by the enclosing loop expressions.
+    yield_targets: Rc<RefCell<Vec<String>>>,
 }
 
 #[derive(Default)]
@@ -2845,6 +2850,13 @@ impl<'a> SourceBodyEmitter<'a> {
                     used_locals,
                     loop_depth,
                 )?,
+                core::Stmt::Yield(statement) => {
+                    let target = self.yield_targets.borrow().last().cloned()?;
+                    let value = self.emit_expr(&statement.value, &bindings)?;
+                    let method = if statement.spread { "addAll" } else { "add" };
+                    out.push_str(indent);
+                    out.push_str(&format!("{target}.{method}({value});\n"));
+                }
                 core::Stmt::Break(_) if loop_depth > 0 => {
                     out.push_str(indent);
                     out.push_str("break;\n");
@@ -3779,6 +3791,22 @@ impl<'a> SourceBodyEmitter<'a> {
             core::Expr::Return { .. } | core::Expr::Break { .. } | core::Expr::Continue { .. } => {
                 self.emit_jump_expr(out, expr, indent, bindings, binding_types, loop_depth)
             }
+            core::Expr::ForYield {
+                bindings: generators,
+                yield_body,
+                span,
+            } => self.emit_for_yield_assignment(
+                out,
+                target,
+                generators,
+                yield_body,
+                *span,
+                indent,
+                bindings,
+                binding_types,
+                used_locals,
+                loop_depth,
+            ),
             _ => {
                 out.push_str(indent);
                 out.push_str(target);
@@ -4743,6 +4771,44 @@ impl<'a> SourceBodyEmitter<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// A loop used as an expression: `target` starts empty and the body's `yield`
+    /// statements append to it.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_for_yield_assignment(
+        &self,
+        out: &mut String,
+        target: &str,
+        generators: &[core::ForBinding],
+        yield_body: &core::Block,
+        span: crate::source::Span,
+        indent: &str,
+        bindings: &HashMap<String, String>,
+        binding_types: &HashMap<String, ir::Type>,
+        used_locals: &mut HashSet<ir::LocalId>,
+        loop_depth: usize,
+    ) -> Option<()> {
+        out.push_str(indent);
+        out.push_str(target);
+        out.push_str(" = lume.core.LumeVector.of();\n");
+        let statement = core::ForStmt {
+            bindings: generators.to_vec(),
+            body: yield_body.clone(),
+            span,
+        };
+        self.yield_targets.borrow_mut().push(target.to_string());
+        let result = self.emit_for_statement(
+            out,
+            &statement,
+            indent,
+            bindings,
+            binding_types,
+            used_locals,
+            loop_depth,
+        );
+        self.yield_targets.borrow_mut().pop();
+        result
+    }
+
     fn emit_for_statement(
         &self,
         out: &mut String,
@@ -4891,6 +4957,7 @@ impl<'a> SourceBodyEmitter<'a> {
             names: self.names,
             owner: self.owner,
             synthetic_names: Rc::clone(&self.synthetic_names),
+            yield_targets: Rc::clone(&self.yield_targets),
         };
         let nested_indent = format!("{indent}    ");
         if remaining_generators.is_empty() {
@@ -7031,6 +7098,32 @@ impl<'a> SourceBodyEmitter<'a> {
                 };
                 self.emit_expr(&statement.expr, bindings)
             }
+            core::Expr::ForYield {
+                bindings: generators,
+                yield_body,
+                span,
+            } => {
+                let ty = self.expr_type(expr, bindings)?;
+                let java_ty = self.names.value_type(&ty);
+                let local = self.synthetic_name("loopResult", "loopResult", span.start);
+                let mut body = String::new();
+                let mut used_locals = HashSet::new();
+                self.emit_for_yield_assignment(
+                    &mut body,
+                    &local,
+                    generators,
+                    yield_body,
+                    *span,
+                    "            ",
+                    bindings,
+                    &HashMap::new(),
+                    &mut used_locals,
+                    0,
+                )?;
+                Some(format!(
+                    "((java.util.function.Supplier<{java_ty}>) () -> {{\n            {java_ty} {local};\n{body}            return {local};\n        }}).get()"
+                ))
+            }
             core::Expr::RecordLiteral { fields, values, .. } => {
                 let ty = match self.expr_type(expr, bindings) {
                     Some(ty) => ty,
@@ -8037,6 +8130,7 @@ impl<'a> SourceBodyEmitter<'a> {
             names: self.names,
             owner: self.owner,
             synthetic_names: Rc::clone(&self.synthetic_names),
+            yield_targets: Rc::clone(&self.yield_targets),
         };
 
         let emitted_body = if let core::Expr::Block { body, .. } = body {
@@ -8119,6 +8213,7 @@ impl<'a> SourceBodyEmitter<'a> {
             names: self.names,
             owner: self.owner,
             synthetic_names: Rc::clone(&self.synthetic_names),
+            yield_targets: Rc::clone(&self.yield_targets),
         };
         let ret = lambda_emitter
             .expr_type(body, &lambda_bindings)

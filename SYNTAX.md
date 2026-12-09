@@ -3799,8 +3799,8 @@ for i <- Range(0, 10) {
 `Range(10, 0, -1)`. A range whose step points away from its end is empty, and
 the step cannot be zero.
 
-Generator heads normally bind one plain identifier, or `_` when the item is
-intentionally ignored:
+A `for` has exactly one generator. Its head binds one plain identifier, or `_`
+when the item is intentionally ignored:
 
 ```txt
 for row <- rows {
@@ -3813,20 +3813,12 @@ for _ <- events {
 ```
 
 Use `for let` for explicitly marked irrefutable patterns. Tuple and shape
-destructuring are the common forms:
+destructuring are the common forms; shape destructuring matches by field name,
+not by position:
 
 ```txt
 for let (x, y, char) <- rows {
     println(char)
-}
-```
-
-The same rule applies to class and anonymous-shape values. Shape
-destructuring matches by field name, not by position:
-
-```txt
-for let { name, location } <- users {
-    println(name, location)
 }
 
 for let { location as loc, name } <- users {
@@ -3848,16 +3840,25 @@ for maybeItem <- items {
 These generator heads are invalid:
 
 ```txt
-for (x, y) <- pairs { ... }
-for { name, age } <- users { ... }
-for Some { value as item } <- values { ... }
-for let Some { value as item } <- values { ... }
-for let worker Worker <- values { ... }
-for item Int <- items { ... }
+for (x, y) <- pairs { ... }                    # write for let (x, y) <- pairs
+for { name, age } <- users { ... }             # write for let { name, age } <- users
+for Some { value as item } <- values { ... }   # refutable; extract in the body
+for item Int <- items { ... }                  # the item type comes from the source
+for { x <- xs, y <- ys } { ... }               # one generator per loop; nest loops
 ```
 
-`do` executes one statement or a block without collecting its result. It is
-available after a single-generator header:
+Several sources are nested loops:
+
+```txt
+for left <- leftValues {
+    for right <- rightValues {
+        println(left, right)
+    }
+}
+```
+
+`do` executes one statement without collecting its result, and a braced body
+is shorthand for `do { ... }`:
 
 ```txt
 for item <- items do process(item)
@@ -3866,230 +3867,78 @@ for item <- items do
     if let result <- assess(item) {
         results.add(result)
     }
-```
 
-The traditional braced loop remains shorthand for an explicit `do` block:
-
-```txt
 for item <- items {
     process(item)
 }
+```
 
-for item <- items do {
-    process(item)
+A single unbraced statement always requires `do`. An `if`, including its
+`else` branch, is one statement, and a newline after `do` is only layout.
+
+### Loop expressions
+
+A loop whose body yields is an expression. Each `yield value` appends to the
+result, which is a `[T]` of the yielded values, in iteration order:
+
+```txt
+doubled = for item <- items {
+    yield item * 2
 }
 ```
 
-After a single-generator header, `do` may be omitted only when the body is a
-brace-delimited block. A single unbraced statement always requires `do`.
-
-Yield form:
+`continue` skips an item and `break` stops the loop; what has been collected so
+far is the result either way. So one loop filters, maps, and truncates:
 
 ```txt
-items = for item <- [1, 2, 3] yield {
-    item * 2
+smallEvens = for item <- items {
+    if item % 2 != 0 { continue }
+    if item > 100 { break }
+    yield item
 }
 ```
 
-The short yield form uses the same generator-binding grammar as an ordinary
-loop:
+`yield ...iterable` yields every element of an iterable, which flattens:
 
 ```txt
-sums = for let (left, right) <- pairs yield left + right
+flat = for row <- rows yield ...row
 ```
 
-The short form is an ordinary expression in initializers, expression-bodied
-callables, and block-tail positions:
+The one-line form `for item <- items yield value` is `{ yield value }`. The
+expression after `yield` may be a block or a construction and continues through
+postfix and infix operators:
 
 ```txt
-fn names(users [User]) [Str] {
-    for let { name } <- users yield name
+lengths = for item <- items yield { "abc" }.size
+points = for value <- values yield { x: value, y: 0 }
+```
+
+`yield` targets the innermost loop. A nested loop is a statement unless it is
+used as an expression, so flattening across loops is always written down:
+
+```txt
+pairs = for x <- xs {
+    yield ...for y <- ys yield (x, y)
 }
 ```
 
-This has the same generator capability as the grouped form:
+Rules:
 
-```txt
-sums = for {
-    let (left, right) <- pairs
-} yield left + right
-```
-
-Multi-clause yield form:
-
-```txt
-items = for {
-    x <- [1, 2]
-    doubled = x * 2
-    y <- [10, 20]
-} yield {
-    doubled + y
-}
-```
-
-The same grouped generator head can drive an imperative loop. Its generators
-are nested in source order, and the body runs for each resulting combination:
-
-```txt
-for {
-    left <- leftValues
-    right <- rightValues
-} do {
-    println(left, right)
-}
-```
-
-`do` and `yield` are available after either header form. A grouped header must
-use one of them; adjacent header and body braces without an introducer are
-invalid:
-
-```txt
-for { item <- items } do process(item)
-values = for { item <- items } yield transform(item)
-
-for { item <- items } { process(item) } # invalid: expected do or yield
-```
-
-`do` accepts either one complete statement or a block. An `if`, including its
-`else` branch, is one statement, and a newline after `do` is only layout:
-
-```txt
-for {
-    source <- left
-    target <- right
-} do if let result <- assess(source, target) {
-    store(result)
-} else {
-    reportMissing(source, target)
-}
-```
-
-For more than one statement per iteration, use an explicit block:
-
-```txt
-for {
-    source <- left
-    target <- right
-} do {
-    process(source, target)
-    recordAttempt(source, target)
-}
-```
-
-`yield` accepts one expression, beginning on the same line or after a newline:
-
-```txt
-items = for item <- [1, 2, 3] yield item * 2
-
-items = for item <- [1, 2, 3] yield
-    item * 2
-```
-
-The same rule applies after grouped headers.
-
-A leading brace body is the first primary expression of the yielded value; it
-does not terminate that expression. Postfix and infix operations following the
-closing brace therefore remain inside `yield`, for both blocks and construction:
-
-```txt
-lengths = for item <- [1, 2] yield { "abc" }.size
-values = for item <- [1, 2] yield { text: "abc" }.text.size
-```
-
-Parenthesize the complete comprehension when an operation should instead apply
-to the resulting collection.
-
-`for ... yield` may also pull success values from lifted containers:
-`Option[T]`, `Result[T, E]`, and `Either[L, T]`. The first generator source
-chooses the result family:
-
-```txt
-maybeName Option[Str] =
-    for user <- maybeUser yield user.name
-
-total Result[Int, DbError] =
-    for {
-        left <- loadLeft()
-        right <- loadRight()
-    } yield left + right
-```
-
-For lifted comprehensions, every `<-` generator must use the same lifted
-family. `Result` failure types and `Either` left types from later generators
-must be assignable to the first generator's failure or left type. Convert
-failures explicitly before the generator when needed:
-
-```txt
-value = for {
-    row <- dbRow.mapError(err => AppError.Db(err))
-    user <- decodeUser(row)
-} yield user
-```
-
-Only these clause kinds are allowed inside `for { ... } yield`:
-
-```txt
-name <- source
-let (x, y) <- iterable
-let { name, age } <- iterable
-name = expr
-let (x, y) = pair
-let { name, age } = user
-```
-
-`let` clauses must be statically irrefutable:
-
-```txt
-values = for {
-    pair <- pairs
-    let (x, y) = pair
-} yield x + y
-```
-
-Refutable `let ... else`, reassignment, mutation, and expression statements are
-not clause forms. Put that logic in the body or use helpers such as `filterMap`:
-
-```txt
-result = items.filterMap(item => match item {
-    case Some { value } => Some(value)
-    case None => None
-})
-```
+- `yield` is valid only in the body of a loop used as an expression, at that
+  loop's depth: not in a `while` body, not in a loop that is a statement, not
+  through a lambda, and not in a `defer` block.
+- A loop expression must yield at least once in its body; a loop whose body
+  never yields is a statement.
+- The element type is the join of the yielded types; an expected `[T]` type
+  flows into each `yield`. `yield ...source` requires an iterable source.
+- A loop expression is an ordinary expression: an initializer, an argument, a
+  callable body, or the tail of a block. In statement position its result would
+  be discarded, which is an error.
 
 `for item <- items yield item * 2` lowers approximately to
-`items.map(item => item * 2)`.
-
-If `items` is `Option`, `Result`, or `Either`, the same spelling lowers to that
-type's `map`.
-
-Nested generators lower approximately through `flatMap` and `map`:
-
-```txt
-for {
-    x <- xs
-    y <- ys
-} yield x + y
-```
-
-is approximately:
-
-```txt
-xs.flatMap(x => {
-    ys.map(y => {
-        x + y
-    })
-})
-```
-
-`break` and `continue` are valid in `while`, `for`, and iterable
-`for ... yield`.
-Inside iterable `for ... yield`, `continue` skips the current iteration without
-producing a value, and `break` exits the current generator loop.
-
-`break` and `continue` are invalid inside `Option`, `Result`, and `Either`
-comprehensions. Those families lower through `map` / `flatMap`, not real
-iteration, and they do not have skip or early-exit states. Choose absence or
-failure explicitly with `match`, `map`, `flatMap`, `None`, `Err`, or `Left`.
+`items.map(item => item * 2)`; `continue` corresponds to `filter`, and
+`yield ...` to `flatMap`. `Option`, `Result`, and `Either` are not iterated
+by `for`; chain them with `try`, `??`, `map`, or `match`.
 
 ## `while`
 

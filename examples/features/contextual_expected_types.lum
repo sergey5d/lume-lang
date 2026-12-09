@@ -22,11 +22,11 @@ fn main() {
     points [Point] = for value <- [1, 2] yield new(value, 0)
     rows [[Int]] = for value <- [1, 2] yield []
     optionalSource Int? = Some(1)
-    optionalPoint Point? = for value <- optionalSource yield new(value, 0)
+    optionalPoint Point? = optionalSource.map(value => Point(value, 0))
     resultSource Result[Int, Str] = Ok(2)
-    resultPoint Result[Point, Str] = for value <- resultSource yield new(value, 0)
+    resultPoint Result[Point, Str] = resultSource.map(value => Point(value, 0))
     eitherSource Either[Str, Int] = Right(3)
-    eitherPoint Either[Str, Point] = for value <- eitherSource yield new(value, 0)
+    eitherPoint Either[Str, Point] = eitherSource.map(value => Point(value, 0))
 
     println(grouped.size)
     println(configuration[0].size)

@@ -39,17 +39,13 @@ fn main() {
         println("for", forName, forUser.name)
     }
 
-    labels = for {
-        let User { name as itemName } as item <- [User("Cara")]
-    } yield itemName + item.name
+    labels = for let User { name as itemName } as item <- [User("Cara")] yield itemName + item.name
     println("yield", labels[0])
 
     let (left, right) as pair = (10, 20)
     println("tuple", left, right, pair[0], pair[1])
 
-    sums = for {
-        let (x, y) as item <- [(1, 2), (3, 4)]
-    } yield x + y + item[0]
+    sums = for let (x, y) as item <- [(1, 2), (3, 4)] yield x + y + item[0]
     println("tuple yield", sums[0], sums[1])
     missing Int? = None
     println("nested", nestedTuple((Some(5), "ok")), nestedTuple((missing, "no")))

@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# .*a loop used as an expression must yield; write 'yield value' in its body, or use a statement loop.*
+
+fn main() {
+    values = for item <- [1, 2] {
+        println(item)
+    }
+    println(values)
+}

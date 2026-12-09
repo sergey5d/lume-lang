@@ -1,0 +1,7 @@
+# FAIL_REGEX:
+# .*for needs one generator, such as 'for item <- items'; nest loops for several sources.*
+
+fn main() {
+    values = for { x <- [1, 2] } yield x
+    println(values)
+}

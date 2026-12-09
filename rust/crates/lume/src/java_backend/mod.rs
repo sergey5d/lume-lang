@@ -4603,7 +4603,7 @@ fn sum(items [Int]) Int {
     }
 
     #[test]
-    fn readable_java_nests_grouped_for_generators() {
+    fn readable_java_nests_for_loops() {
         let temp = temp_path("lume-java-readable-grouped-for-loop");
         let source = temp.join("grouped_for_loop.lum");
         let out = temp.join("generated");
@@ -4615,10 +4615,9 @@ module demo/grouped_for_loop
 
 fn products(left [Int], right [Int]) [Int] {
     result [Int] = []
-    for {
-        x <- left
-        y <- right
-    } do result.add(x * y)
+    for x <- left {
+        for y <- right do result.add(x * y)
+    }
     result
 }
 "#,

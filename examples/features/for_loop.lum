@@ -48,13 +48,12 @@ fn main() Int {
         println("yielded " + item)
     }
 
-    combos = for {
-        left <- [1, 2]
-        right <- [10, 20]
-        let (base, extra) = (left, right)
-        combo = base + extra
-    } yield {
-        combo
+    combos = for left <- [1, 2] {
+        yield ...for right <- [10, 20] {
+            let (base, extra) = (left, right)
+            combo = base + extra
+            yield combo
+        }
     }
 
     for combo <- combos {
@@ -79,9 +78,7 @@ fn main() Int {
     }
     println("ignored " + ignored)
 
-    products = for {
-        let (left, right) <- pairs
-    } yield left * right
+    products = for let (left, right) <- pairs yield left * right
 
     for product <- products {
         println("products " + product)

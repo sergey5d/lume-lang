@@ -5,9 +5,7 @@
 
 fn main() Int {
     values = [1, 2, 3]
-    items = for item <- values yield {
-        item + 1
-    }
+    items = for item <- values yield item + 1
     let Some { value as first } = items.at(0) else return 0
     println("found " + first)
 

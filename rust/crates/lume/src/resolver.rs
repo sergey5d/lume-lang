@@ -2423,6 +2423,12 @@ impl<'a> Resolver<'a> {
                     );
                 }
             }
+            Stmt::Yield(stmt) => {
+                if self.loop_depth == 0 {
+                    self.add_error("invalid_yield", "yield used outside of a loop", stmt.span);
+                }
+                self.resolve_expr(&stmt.value);
+            }
             Stmt::Expr(ExprStmt { expr, .. }) => self.resolve_expr(expr),
             Stmt::LocalFunction(function) => {
                 self.define_local_value(

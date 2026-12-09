@@ -158,6 +158,7 @@ impl Rewrite {
                     locals.insert(function.name.clone());
                     self.callable(&mut function.params, Some(&mut function.body), &locals);
                 }
+                Stmt::Yield(stmt) => self.expression(&mut stmt.value, &locals),
                 Stmt::Break(_) | Stmt::Continue(_) => {}
             }
         }

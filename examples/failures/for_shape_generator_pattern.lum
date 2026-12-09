@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*for generator must bind a plain identifier or '_' before '<-'.*
+# .*for needs one generator, such as 'for item <- items'.*
 
 shape User {
     name Str
@@ -10,6 +10,6 @@ fn main() {
     users [User] = [User("Ada", 37)]
 
     for { name, age } <- users {
-        fn println(name, age)
+        println(name, age)
     }
 }

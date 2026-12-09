@@ -33,13 +33,11 @@ fn main() {
             }
         }
     }
-    yielded = {
-        for item <- [1, 2, 3] yield {
-            if item % 2 == 0 {
-                item * 10
-            } else {
-                item
-            }
+    yielded = for item <- [1, 2, 3] {
+        if item % 2 == 0 {
+            yield item * 10
+        } else {
+            yield item
         }
     }
     matched = {

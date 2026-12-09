@@ -490,16 +490,15 @@ fn run(limit Int) Int {
 }
 
 #[test]
-fn parses_grouped_imperative_for_generators() {
+fn parses_nested_imperative_for_loops() {
     let result = parse(
         r#"
 fn run(leftValues [Int], rightValues [Int]) Int {
     var total Int = 0
-    for {
-        left <- leftValues
-        right <- rightValues
-    } do {
-        total += left + right
+    for left <- leftValues {
+        for right <- rightValues {
+            total += left + right
+        }
     }
     total
 }
@@ -514,19 +513,23 @@ fn run(leftValues [Int], rightValues [Int]) Int {
         panic!("expected block body");
     };
     let Stmt::For(loop_stmt) = &block.statements[1] else {
-        panic!("expected grouped for statement");
+        panic!("expected for statement");
     };
-    assert_eq!(loop_stmt.bindings.len(), 2);
+    assert_eq!(loop_stmt.bindings.len(), 1);
+    assert!(matches!(
+        loop_stmt.body.statements.as_slice(),
+        [Stmt::For(_)]
+    ));
 }
 
 #[test]
-fn rejects_grouped_imperative_for_without_do() {
+fn rejects_grouped_for_header() {
     let result = parse(
         r#"
 fn run(values [Int]) Unit {
     for {
         value <- values
-    } {
+    } do {
         println(value)
     }
 }
@@ -534,8 +537,8 @@ fn run(values [Int]) Unit {
     );
     assert!(
         result.diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == "grouped_for_body_required"
-                && diagnostic.message == "expected 'do' or 'yield' after grouped for header"
+            diagnostic.code == "invalid_for_header"
+                && diagnostic.message.contains("for needs one generator")
         }),
         "{:#?}",
         result.diagnostics
@@ -758,20 +761,16 @@ fn run(values [Int]) Unit {
 }
 
 #[test]
-fn parses_grouped_for_with_single_statement_do_body() {
+fn parses_for_with_single_statement_do_body() {
     for source in [
         r#"
 fn run(values [Int]) Unit {
-    for {
-        value <- values
-    } do println(value)
+    for value <- values do println(value)
 }
 "#,
         r#"
 fn run(values [Int]) Unit {
-    for {
-        value <- values
-    } do
+    for value <- values do
         if value > 0 {
             println(value)
         } else {
@@ -790,7 +789,7 @@ fn run(values [Int]) Unit {
             panic!("expected function block");
         };
         let Stmt::For(loop_stmt) = &block.statements[0] else {
-            panic!("expected grouped for");
+            panic!("expected for statement");
         };
         assert_eq!(loop_stmt.body.statements.len(), 1);
     }
@@ -1428,7 +1427,7 @@ fn run(rows Vector[Row]) Unit {
         result
             .diagnostics
             .iter()
-            .any(|diag| diag.code == "invalid_for_generator"),
+            .any(|diag| diag.code == "invalid_for_header"),
         "{:#?}",
         result.diagnostics
     );
@@ -1449,7 +1448,7 @@ fn run(users Vector[User]) Unit {
         result
             .diagnostics
             .iter()
-            .any(|diag| diag.code == "invalid_for_generator"),
+            .any(|diag| diag.code == "invalid_for_header"),
         "{:#?}",
         result.diagnostics
     );
@@ -1541,94 +1540,110 @@ fn run(items [Int]) [Int] = for (item <- items) yield {
 }
 
 #[test]
-fn parses_for_yield_with_irrefutable_let_clauses() {
+fn parses_loop_expression_with_bindings_and_nested_yield() {
     let result = parse(
         r#"
 fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
-	    values = for {
-	        pair <- pairs
-	        let (left Int, right Int) = pair
-	        sum = left + right
-	        user <- users
-	        let { name, age Int } = user
-	    } yield sum + age
-	    return values
-	}
-	"#,
-    );
-    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-    let program = result.program.expect("program");
-    match &program.items[0] {
-        Item::Function(function) => match &function.body {
-            CallableBody::Block(block) => match &block.statements[0] {
-                Stmt::Binding(binding) => match &binding.values[0] {
-                    Expr::ForYield { bindings, .. } => {
-                        assert_eq!(bindings.len(), 5);
-                        assert_eq!(bindings[0].bindings[0].name, "pair");
-                        assert_eq!(bindings[0].destructure, None);
-                        assert!(matches!(
-                            &bindings[1].pattern,
-                            Some(Pattern::Tuple { elements, .. }) if elements.len() == 2
-                        ));
-                        assert_eq!(bindings[2].bindings[0].name, "sum");
-                        assert_eq!(bindings[3].bindings[0].name, "user");
-                        assert!(matches!(
-                            &bindings[4].pattern,
-                            Some(Pattern::Record { path, fields, .. })
-                                if path.is_empty() && fields.len() == 2
-                        ));
-                    }
-                    other => panic!("expected for-yield expression, got {other:#?}"),
-                },
-                other => panic!("expected binding stmt, got {other:#?}"),
-            },
-            other => panic!("expected block body, got {other:#?}"),
-        },
-        other => panic!("expected function, got {other:#?}"),
+    values = for pair <- pairs {
+        let (left Int, right Int) = pair
+        sum = left + right
+        yield ...for user <- users {
+            let { name, age Int } = user
+            yield sum + age
+        }
     }
-}
-
-#[test]
-fn parses_for_yield_with_let_destructuring_generators() {
-    let result = parse(
-        r#"
-fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
-    values = for {
-        let (left, right) <- pairs
-        let { age Int } <- users
-    } yield left + right + age
     return values
 }
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.expect("program");
-    match &program.items[0] {
-        Item::Function(function) => match &function.body {
-            CallableBody::Block(block) => match &block.statements[0] {
-                Stmt::Binding(binding) => match &binding.values[0] {
-                    Expr::ForYield { bindings, .. } => {
-                        assert_eq!(bindings.len(), 2);
-                        assert!(matches!(
-                            &bindings[0].pattern,
-                            Some(Pattern::Tuple { elements, .. }) if elements.len() == 2
-                        ));
-                        assert!(bindings[0].iterable.is_some());
-                        assert!(matches!(
-                            &bindings[1].pattern,
-                            Some(Pattern::Record { path, fields, .. })
-                                if path.is_empty() && fields.len() == 1
-                        ));
-                        assert!(bindings[1].iterable.is_some());
-                    }
-                    other => panic!("expected for-yield expression, got {other:#?}"),
-                },
-                other => panic!("expected binding stmt, got {other:#?}"),
-            },
-            other => panic!("expected block body, got {other:#?}"),
-        },
-        other => panic!("expected function, got {other:#?}"),
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(block) = &function.body else {
+        panic!("expected block body");
+    };
+    let Stmt::Binding(binding) = &block.statements[0] else {
+        panic!("expected binding stmt");
+    };
+    let Expr::ForYield {
+        bindings,
+        yield_body,
+        ..
+    } = &binding.values[0]
+    else {
+        panic!("expected loop expression");
+    };
+    assert_eq!(bindings.len(), 1);
+    assert_eq!(bindings[0].bindings[0].name, "pair");
+    assert_eq!(yield_body.statements.len(), 3);
+    let Stmt::Yield(outer) = &yield_body.statements[2] else {
+        panic!("expected yield statement");
+    };
+    assert!(outer.spread);
+    let Expr::ForYield {
+        yield_body: inner_body,
+        ..
+    } = &outer.value
+    else {
+        panic!("expected nested loop expression");
+    };
+    assert!(matches!(
+        inner_body.statements.last(),
+        Some(Stmt::Yield(inner)) if !inner.spread
+    ));
+}
+
+#[test]
+fn parses_loop_expression_with_let_destructuring_generators() {
+    let result = parse(
+        r#"
+fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
+    values = for let (left, right) <- pairs {
+        yield ...for let { age Int } <- users yield left + right + age
     }
+    return values
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(block) = &function.body else {
+        panic!("expected block body");
+    };
+    let Stmt::Binding(binding) = &block.statements[0] else {
+        panic!("expected binding stmt");
+    };
+    let Expr::ForYield {
+        bindings,
+        yield_body,
+        ..
+    } = &binding.values[0]
+    else {
+        panic!("expected loop expression");
+    };
+    assert!(matches!(
+        &bindings[0].pattern,
+        Some(Pattern::Tuple { elements, .. }) if elements.len() == 2
+    ));
+    let [Stmt::Yield(outer)] = yield_body.statements.as_slice() else {
+        panic!("expected a single yield");
+    };
+    let Expr::ForYield {
+        bindings: inner_bindings,
+        ..
+    } = &outer.value
+    else {
+        panic!("expected nested loop expression");
+    };
+    assert!(matches!(
+        &inner_bindings[0].pattern,
+        Some(Pattern::Record { path, fields, .. }) if path.is_empty() && fields.len() == 1
+    ));
 }
 
 #[test]
@@ -1716,35 +1731,31 @@ fn xs(points [Point]) [Int] {
 }
 
 #[test]
-fn parses_for_yield_let_refutable_generator_pattern() {
+fn parses_loop_expression_let_refutable_generator_pattern() {
     let result = parse(
         r#"
 fn run(values Vector[Option[Int]]) [Int] {
-    mapped = for {
-        let Some { value } <- values
-    } yield value
+    mapped = for let Some { value } <- values yield value
     return mapped
 }
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.expect("program");
-    match &program.items[0] {
-        Item::Function(function) => match &function.body {
-            CallableBody::Block(block) => match &block.statements[0] {
-                Stmt::Binding(binding) => match &binding.values[0] {
-                    Expr::ForYield { bindings, .. } => {
-                        assert!(matches!(bindings[0].pattern, Some(Pattern::Record { .. })));
-                        assert!(bindings[0].iterable.is_some());
-                    }
-                    other => panic!("expected for-yield expression, got {other:#?}"),
-                },
-                other => panic!("expected binding stmt, got {other:#?}"),
-            },
-            other => panic!("expected block body, got {other:#?}"),
-        },
-        other => panic!("expected function, got {other:#?}"),
-    }
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(block) = &function.body else {
+        panic!("expected block body");
+    };
+    let Stmt::Binding(binding) = &block.statements[0] else {
+        panic!("expected binding stmt");
+    };
+    let Expr::ForYield { bindings, .. } = &binding.values[0] else {
+        panic!("expected loop expression");
+    };
+    assert!(matches!(bindings[0].pattern, Some(Pattern::Record { .. })));
+    assert!(bindings[0].iterable.is_some());
 }
 
 #[test]
@@ -3778,8 +3789,8 @@ fn run(flag Bool) Unit {
     };
     assert!(matches!(
         yield_body.statements.as_slice(),
-        [Stmt::Expr(ExprStmt {
-            expr: Expr::Binary {
+        [Stmt::Yield(YieldStmt {
+            value: Expr::Binary {
                 left,
                 op: BinaryOp::Add,
                 ..
@@ -4077,8 +4088,8 @@ fn run(flag Bool, fallback Point, values [Int]) Unit {
     };
     assert!(matches!(
         yield_body.statements.as_slice(),
-        [Stmt::Expr(ExprStmt {
-            expr: Expr::RecordLiteral { .. },
+        [Stmt::Yield(YieldStmt {
+            value: Expr::RecordLiteral { .. },
             ..
         })]
     ));
@@ -4222,8 +4233,8 @@ fn run() Unit {
     };
     assert!(matches!(
         yield_body.statements.as_slice(),
-        [Stmt::Expr(ExprStmt {
-            expr: Expr::Member { receiver, .. },
+        [Stmt::Yield(YieldStmt {
+            value: Expr::Member { receiver, .. },
             ..
         })] if matches!(receiver.as_ref(), Expr::Block { .. })
     ));
@@ -4878,9 +4889,7 @@ class User {
 }
 
 fn run(users [User]) [Str] =
-    for {
-        let User { name } as user <- users
-    } yield name
+    for let User { name } as user <- users yield name
 "#,
     ];
 
@@ -4897,9 +4906,7 @@ fn composes_tuple_patterns_with_aliases_and_refutable_elements() {
 fn run(pair (Int?, Str), pairs [(Int, Int)]) [Int] {
     let (left, right) as whole = (10, 20)
     let (Some { value }, label) = pair else return []
-    return for {
-        let (x, y) as item <- pairs
-    } yield x + y + item[0] + value + label.size
+    return for let (x, y) as item <- pairs yield x + y + item[0] + value + label.size
 }
 "#,
     );
@@ -6774,7 +6781,7 @@ fn run(maybe Int?, values [Int], pairs [(Int, Int)]) Unit {
 
 #[test]
 fn parses_newline_after_yield_without_extending_body() {
-    for header in ["item <- [1, 2]", "{ item <- [1, 2] }"] {
+    for header in ["item <- [1, 2]", "let (item, _) <- [(1, 2)]"] {
         for expression in [
             "item * 2",
             "{ value: item }.value",
@@ -6799,12 +6806,8 @@ fn parses_newline_after_yield_without_extending_body() {
             let Expr::ForYield { yield_body, .. } = &binding.values[0] else {
                 panic!("expected comprehension");
             };
-            let expected_statements = if expression.starts_with("{ next") {
-                2
-            } else {
-                1
-            };
-            assert_eq!(yield_body.statements.len(), expected_statements);
+            // The one-line form always wraps its expression in a single yield.
+            assert!(matches!(yield_body.statements.as_slice(), [Stmt::Yield(_)]));
             assert!(matches!(
                 &body.statements[1],
                 Stmt::Binding(binding) if binding.bindings[0].name == "after"

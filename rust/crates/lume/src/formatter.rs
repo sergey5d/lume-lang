@@ -1042,6 +1042,7 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
         }
         Stmt::Expr(stmt) => collect_expr_rewrites(&stmt.expr, tokens, rewrites),
         Stmt::LocalFunction(function) => collect_function_rewrites(function, tokens, rewrites),
+        Stmt::Yield(stmt) => collect_expr_rewrites(&stmt.value, tokens, rewrites),
         Stmt::Break(_) | Stmt::Continue(_) => {}
     }
 }
@@ -1926,7 +1927,7 @@ fn conditional(ready Bool, left Int?, right Int?) Int {
     item
 }
 fn yielded(value Int?) Int {
-    let item <- for number <- value yield number + 1 else 0
+    let item <- value.map(number => number + 1) else 0
     item
 }
 fn loops(values [Int?]) Int {
@@ -2211,14 +2212,14 @@ fn main() {
     }
 
     #[test]
-    fn formats_import_wildcards_multiline_calls_and_grouped_for() {
+    fn formats_import_wildcards_multiline_calls_and_nested_for() {
         let result = format(
-            "use Models/*\nuse runtime/EventRuntime\n\nprivate fn category(value Str?) Bool =\nEventRuntime.containsRegex(\nvalue ?? \"\",\nraw\"(?i)crypto\"\n)\n\nfn pairs(left [Int], right [Int]) Unit {\nfor {\nitem <- left\nother <- right\n} do {\nprintln(item, other)\n}\n}\n",
+            "use Models/*\nuse runtime/EventRuntime\n\nprivate fn category(value Str?) Bool =\nEventRuntime.containsRegex(\nvalue ?? \"\",\nraw\"(?i)crypto\"\n)\n\nfn pairs(left [Int], right [Int]) Unit {\nfor item <- left {\nfor other <- right {\nprintln(item, other)\n}\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "use Models/*\nuse runtime/EventRuntime\n\nfn category(value Str?) Bool =\n    EventRuntime.containsRegex(\n        value ?? \"\",\n        raw\"(?i)crypto\"\n    )\n\nfn pairs(left [Int], right [Int]) {\n    for {\n        item <- left\n        other <- right\n    } do {\n        println(item, other)\n    }\n}\n"
+            "use Models/*\nuse runtime/EventRuntime\n\nfn category(value Str?) Bool =\n    EventRuntime.containsRegex(\n        value ?? \"\",\n        raw\"(?i)crypto\"\n    )\n\nfn pairs(left [Int], right [Int]) {\n    for item <- left {\n        for other <- right {\n            println(item, other)\n        }\n    }\n}\n"
         );
     }
 
@@ -2272,14 +2273,14 @@ fn main() {
     }
 
     #[test]
-    fn formats_single_statement_grouped_for_body_without_extending_its_scope() {
+    fn formats_single_statement_for_body_without_extending_its_scope() {
         let result = format(
-            "fn pairs(left [Int], right [Int]) Unit {\nfor {\nsource <- left\ntarget <- right\n} do\nif source != target {\nprintln(source, target)\n}\nprintln(\"done\")\n}\n",
+            "fn pairs(left [Int], right [Int]) Unit {\nfor source <- left do\nif source != right.size {\nprintln(source)\n}\nprintln(\"done\")\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn pairs(left [Int], right [Int]) {\n    for {\n        source <- left\n        target <- right\n    } do\n        if source != target {\n            println(source, target)\n        }\n    println(\"done\")\n}\n"
+            "fn pairs(left [Int], right [Int]) {\n    for source <- left do\n        if source != right.size {\n            println(source)\n        }\n    println(\"done\")\n}\n"
         );
     }
 
@@ -2339,8 +2340,8 @@ fn main() {
     #[test]
     fn indents_nested_short_loop_bodies_without_extending_their_scope() {
         assert_formatted(
-            "fn run(values [Int]) {\nwhile true do\nfor value <- values do\nif value == 0 then\ncontinue\nelse\nbreak\nprintln(\"after\")\nfor {\nvalue <- values\n} do\nif value > 0 then\nprintln(value)\nelse\nprintln(0)\nprintln(\"done\")\n}\n",
-            "fn run(values [Int]) {\n    while true do\n        for value <- values do\n            if value == 0 then\n                continue\n            else\n                break\n    println(\"after\")\n    for {\n        value <- values\n    } do\n        if value > 0 then\n            println(value)\n        else\n            println(0)\n    println(\"done\")\n}\n",
+            "fn run(values [Int]) {\nwhile true do\nfor value <- values do\nif value == 0 then\ncontinue\nelse\nbreak\nprintln(\"after\")\nfor value <- values do\nif value > 0 then\nprintln(value)\nelse\nprintln(0)\nprintln(\"done\")\n}\n",
+            "fn run(values [Int]) {\n    while true do\n        for value <- values do\n            if value == 0 then\n                continue\n            else\n                break\n    println(\"after\")\n    for value <- values do\n        if value > 0 then\n            println(value)\n        else\n            println(0)\n    println(\"done\")\n}\n",
         );
     }
 
@@ -2391,7 +2392,7 @@ var count = 0
 while count < 2 do
 { count += 1 }
 if count == 0 then { println("zero") } else if count == 2 then { println("done") }
-for { value <- [3] } do { println(value) }
+for value <- [3] do { println(value) }
 }
 "#;
         let expected = r#"fn describe(value Int) Str =
@@ -2402,7 +2403,7 @@ fn main() {
     var count = 0
     while count < 2 { count += 1 }
     if count == 0 { println("zero") } else if count == 2 { println("done") }
-    for { value <- [3] } do { println(value) }
+    for value <- [3] { println(value) }
 }
 "#;
         assert_formatted(source, expected);

@@ -110,8 +110,7 @@ else println("many")
 
 label = if active then "enabled" else "disabled"
 while pending do processNext()
-for item &lt;- items do process(item)
-for { item &lt;- items } do process(item)</code></pre>
+for item &lt;- items do process(item)</code></pre>
 
         <h2 id="patterns">Pattern matching and destructuring</h2>
         <p><code>let</code> supports irrefutable destructuring directly. Refutable bindings require an <code>else</code> path. <code>if let</code> branches on a pattern, and <code>match</code> handles alternatives exhaustively.</p>

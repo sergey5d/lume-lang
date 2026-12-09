@@ -55,7 +55,7 @@ fn main() {
     for let (left, right) <- [(1, 2), (3, 4)] do total += left + right
     assert(total == 13)
 
-    for { left <- [1, 2] } do total += left
+    for left <- [1, 2] do total += left
     assert(total == 16)
 
     if true then

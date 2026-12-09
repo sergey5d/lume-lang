@@ -1,0 +1,7 @@
+# FAIL_REGEX:
+# .*'yield \.\.\.' needs an iterable source, got 'Int'.*
+
+fn main() {
+    values = for item <- [1, 2] yield ...item
+    println(values)
+}

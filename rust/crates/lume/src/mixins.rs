@@ -785,6 +785,7 @@ fn block(body: &mut Block, subst: &HashMap<String, TypeRef>) {
                 function.type_conditions = method.type_conditions;
                 function.annotations = method.annotations;
             }
+            Stmt::Yield(stmt) => expression(&mut stmt.value, subst),
             Stmt::Break(_) | Stmt::Continue(_) => {}
         }
     }

@@ -657,9 +657,7 @@ impl<'a> Parser<'a> {
         let checkpoint = self.checkpoint();
         self.advance();
 
-        let parsed_generator = if self.match_token(TokenKind::LBrace) {
-            self.parse_for_binding_block().is_some()
-        } else if self.match_keyword(Keyword::Let) {
+        let parsed_generator = if self.match_keyword(Keyword::Let) {
             self.parse_for_let_generator_head().is_some()
         } else if self.parse_plain_for_generator_binding().is_some()
             && self.consume_for_generator_arrow().is_some()
@@ -668,7 +666,12 @@ impl<'a> Parser<'a> {
         } else {
             false
         };
-        let is_for_yield = parsed_generator && self.at_keyword(Keyword::Yield);
+        let is_for_yield = parsed_generator
+            && (self.at_keyword(Keyword::Yield)
+                || (self.at(TokenKind::LBrace)
+                    && self
+                        .parse_block()
+                        .is_some_and(|block| block_yields_to_its_loop(&block))));
         self.restore(checkpoint);
         is_for_yield
     }
@@ -788,6 +791,38 @@ impl<'a> Parser<'a> {
         let span = self.current_span();
         self.diagnostics
             .push(Diagnostic::error(code, message, span));
+    }
+}
+
+/// Whether a loop body yields to its own loop, so the loop is an expression.
+/// Nested loops and lambdas have their own yield scope and are not searched.
+pub(super) fn block_yields_to_its_loop(block: &Block) -> bool {
+    block.statements.iter().any(|statement| match statement {
+        Stmt::Yield(_) => true,
+        Stmt::If(stmt) => {
+            block_yields_to_its_loop(&stmt.then_block)
+                || else_branch_yields_to_its_loop(stmt.else_branch.as_ref())
+        }
+        Stmt::Match(stmt) => stmt.cases.iter().any(|case| match &case.body {
+            MatchCaseBody::Block(block) => block_yields_to_its_loop(block),
+            MatchCaseBody::Expr(_) => false,
+        }),
+        Stmt::LetElse(stmt) => block_yields_to_its_loop(&stmt.else_block),
+        Stmt::Expr(stmt) => {
+            matches!(&stmt.expr, Expr::Block { body, .. } if block_yields_to_its_loop(body))
+        }
+        _ => false,
+    })
+}
+
+fn else_branch_yields_to_its_loop(branch: Option<&ElseBranch>) -> bool {
+    match branch {
+        Some(ElseBranch::Block(block)) => block_yields_to_its_loop(block),
+        Some(ElseBranch::If(nested)) => {
+            block_yields_to_its_loop(&nested.then_block)
+                || else_branch_yields_to_its_loop(nested.else_branch.as_ref())
+        }
+        None => false,
     }
 }
 

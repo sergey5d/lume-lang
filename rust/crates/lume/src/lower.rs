@@ -1058,6 +1058,8 @@ struct FunctionLowerer<'a> {
     this_local: Option<ir::LocalId>,
     loop_exits: Vec<ir::BlockId>,
     loop_continues: Vec<ir::BlockId>,
+    /// Result vectors of the enclosing loop expressions, innermost last.
+    yield_targets: Vec<(ir::LocalId, Option<ir::Type>)>,
     current_block: Option<ir::BlockId>,
 }
 
@@ -1177,6 +1179,7 @@ impl<'a> FunctionLowerer<'a> {
             this_local: None,
             loop_exits: Vec::new(),
             loop_continues: Vec::new(),
+            yield_targets: Vec::new(),
             current_block: Some(entry),
         };
         if let Some(first) = this.function().locals.first() {
@@ -1575,6 +1578,36 @@ impl<'a> FunctionLowerer<'a> {
                 } else {
                     self.invariant("continue should be rejected before lowering", stmt.span);
                 }
+            }
+            Stmt::Yield(stmt) => {
+                let Some((result, expected_item)) = self.yield_targets.last().cloned() else {
+                    self.invariant("yield should be rejected before lowering", stmt.span);
+                    return;
+                };
+                let value = if stmt.spread {
+                    self.lower_expr(&stmt.value)
+                } else {
+                    self.lower_expr_with_expected(&stmt.value, expected_item.as_ref())
+                };
+                let intrinsic = if stmt.spread {
+                    ir::Intrinsic::ListExtend
+                } else {
+                    ir::Intrinsic::ListAppend
+                };
+                self.push_statement(ir::Statement {
+                    span: Some(stmt.span),
+                    kind: ir::StatementKind::Assign {
+                        target: ir::Place::Local(result),
+                        value: ir::RValue::Call {
+                            callee: ir::Callee::Intrinsic(intrinsic),
+                            args: vec![
+                                ir::Operand::Copy(Box::new(ir::Place::Local(result))),
+                                value,
+                            ],
+                            structural: false,
+                        },
+                    },
+                });
             }
             Stmt::Expr(expr) => {
                 let value = self.lower_expr(&expr.expr);
@@ -2829,22 +2862,11 @@ impl<'a> FunctionLowerer<'a> {
         span: Span,
         expected: Option<&ir::Type>,
     ) -> ir::Operand {
-        if let Some(family) = self.first_lifted_for_yield_family(bindings) {
-            let expected_payload =
-                expected.and_then(|expected| lifted_for_yield_expected_payload(&family, expected));
-            return self.lower_lifted_for_yield_bindings(
-                bindings,
-                yield_body,
-                &family,
-                span,
-                expected_payload.as_ref(),
-            );
-        }
-
-        let expected_payload = expected.and_then(iterable_for_yield_expected_payload);
-        let result = self.add_temp(ir::Type::list(
-            expected_payload.clone().unwrap_or(ir::Type::Unknown),
-        ));
+        let expected_item = expected.and_then(iterable_for_yield_expected_payload);
+        let item_ty = expected_item
+            .clone()
+            .unwrap_or_else(|| self.infer_yield_item_type(bindings, yield_body, &[]));
+        let result = self.add_temp(ir::Type::list(item_ty));
         self.push_statement(ir::Statement {
             span: Some(span),
             kind: ir::StatementKind::Assign {
@@ -2852,247 +2874,14 @@ impl<'a> FunctionLowerer<'a> {
                 value: ir::RValue::List(Vec::new()),
             },
         });
-
-        if bindings.is_empty() {
-            let body_block = self.add_block();
-            let exit_block = self.add_block();
-            self.terminate(ir::Terminator::goto(body_block));
-            self.loop_exits.push(exit_block);
-            self.loop_continues.push(body_block);
-            self.current_block = Some(body_block);
-            let yielded = self
-                .lower_block_value_with_expected(yield_body, expected_payload.as_ref())
-                .unwrap_or(ir::Operand::Const(ir::Constant::Unit));
-            self.push_statement(ir::Statement {
-                span: Some(span),
-                kind: ir::StatementKind::Assign {
-                    target: ir::Place::Local(result),
-                    value: ir::RValue::Call {
-                        callee: ir::Callee::Intrinsic(ir::Intrinsic::ListAppend),
-                        args: vec![
-                            ir::Operand::Copy(Box::new(ir::Place::Local(result))),
-                            yielded,
-                        ],
-                        structural: false,
-                    },
-                },
-            });
-            if self.current_block.is_some() {
-                self.terminate(ir::Terminator::goto(body_block));
-            }
-            self.loop_exits.pop();
-            self.loop_continues.pop();
-            self.current_block = Some(exit_block);
-            return ir::Operand::Copy(Box::new(ir::Place::Local(result)));
-        }
-
+        self.yield_targets.push((result, expected_item));
         self.lower_for_bindings(
             bindings,
-            &|this| {
-                let yielded = this
-                    .lower_block_value_with_expected(yield_body, expected_payload.as_ref())
-                    .unwrap_or(ir::Operand::Const(ir::Constant::Unit));
-                this.push_statement(ir::Statement {
-                    span: Some(span),
-                    kind: ir::StatementKind::Assign {
-                        target: ir::Place::Local(result),
-                        value: ir::RValue::Call {
-                            callee: ir::Callee::Intrinsic(ir::Intrinsic::ListAppend),
-                            args: vec![
-                                ir::Operand::Copy(Box::new(ir::Place::Local(result))),
-                                yielded,
-                            ],
-                            structural: false,
-                        },
-                    },
-                });
-            },
+            &|this| this.lower_block_statements(yield_body),
             span,
         );
-
+        self.yield_targets.pop();
         ir::Operand::Copy(Box::new(ir::Place::Local(result)))
-    }
-
-    fn first_lifted_for_yield_family(
-        &self,
-        bindings: &[core::ForBinding],
-    ) -> Option<LiftedIrFamily> {
-        bindings.iter().find_map(|binding| {
-            let iterable = binding.iterable.as_ref()?;
-            let source_ty = self.infer_expr_type(iterable);
-            known_lifted_ir_type(&source_ty).map(|(family, _)| family)
-        })
-    }
-
-    fn lower_lifted_for_yield_bindings(
-        &mut self,
-        bindings: &[core::ForBinding],
-        yield_body: &Block,
-        family: &LiftedIrFamily,
-        span: Span,
-        expected_payload: Option<&ir::Type>,
-    ) -> ir::Operand {
-        let Some(generator_index) = bindings
-            .iter()
-            .position(|binding| binding.iterable.is_some())
-        else {
-            return self
-                .lower_block_value_with_expected(yield_body, expected_payload)
-                .unwrap_or(ir::Operand::Const(ir::Constant::Unit));
-        };
-
-        if generator_index > 0 {
-            let result = self.add_temp(wrap_lifted_ir_type(
-                family,
-                expected_payload.cloned().unwrap_or(ir::Type::Unknown),
-            ));
-            self.lower_for_bindings(
-                &bindings[..generator_index],
-                &|this| {
-                    let value = this.lower_lifted_for_yield_bindings(
-                        &bindings[generator_index..],
-                        yield_body,
-                        family,
-                        span,
-                        expected_payload,
-                    );
-                    this.push_statement(ir::Statement {
-                        span: Some(span),
-                        kind: ir::StatementKind::Assign {
-                            target: ir::Place::Local(result),
-                            value: ir::RValue::Use(value),
-                        },
-                    });
-                },
-                span,
-            );
-            return ir::Operand::Copy(Box::new(ir::Place::Local(result)));
-        }
-
-        self.lower_lifted_for_yield_generator(
-            &bindings[0],
-            &bindings[1..],
-            yield_body,
-            family,
-            span,
-            expected_payload,
-        )
-    }
-
-    fn lower_lifted_for_yield_generator(
-        &mut self,
-        binding: &core::ForBinding,
-        rest: &[core::ForBinding],
-        yield_body: &Block,
-        family: &LiftedIrFamily,
-        span: Span,
-        expected_payload: Option<&ir::Type>,
-    ) -> ir::Operand {
-        let Some(source_expr) = binding.iterable.as_ref() else {
-            self.invariant(
-                "lifted for-yield generator should have an iterable source",
-                binding.span,
-            );
-            return ir::Operand::Const(ir::Constant::Unit);
-        };
-        let source_ty = self.infer_expr_type(source_expr);
-        let Some((_, inner_ty)) = known_lifted_ir_type(&source_ty) else {
-            self.invariant(
-                "lifted for-yield source should have a lifted type before lowering",
-                source_expr.span(),
-            );
-            return self.lower_expr(source_expr);
-        };
-
-        let source = self.lower_expr_with_expected(source_expr, Some(&source_ty));
-        let rest_has_generator = rest.iter().any(|binding| binding.iterable.is_some());
-        let method = if rest_has_generator { "flatMap" } else { "map" };
-        let closure = self.lower_lifted_for_yield_closure(
-            binding,
-            rest,
-            yield_body,
-            family.clone(),
-            inner_ty,
-            span,
-            expected_payload,
-        );
-        let closure_operand = self.emit_temp_from_rvalue(closure, ir::Type::Unknown, Some(span));
-        self.emit_temp_from_rvalue(
-            ir::RValue::Call {
-                callee: ir::Callee::Method {
-                    receiver: source,
-                    method: method.to_string(),
-                },
-                args: vec![closure_operand],
-                structural: false,
-            },
-            wrap_lifted_ir_type(
-                family,
-                expected_payload.cloned().unwrap_or(ir::Type::Unknown),
-            ),
-            Some(span),
-        )
-    }
-
-    fn lower_lifted_for_yield_closure(
-        &mut self,
-        binding: &core::ForBinding,
-        rest: &[core::ForBinding],
-        yield_body: &Block,
-        family: LiftedIrFamily,
-        param_ty: ir::Type,
-        span: Span,
-        expected_payload: Option<&ir::Type>,
-    ) -> ir::RValue {
-        let nested_name = format!(
-            "foryield${}${}",
-            self.function_id.0,
-            self.function().blocks.len()
-        );
-        let rest_has_generator = rest.iter().any(|binding| binding.iterable.is_some());
-        let payload_ty = expected_payload.cloned().unwrap_or(ir::Type::Unknown);
-        let return_ty = if rest_has_generator {
-            wrap_lifted_ir_type(&family, payload_ty)
-        } else {
-            payload_ty
-        };
-        let mut nested = ir::Function::new(nested_name, ir::FunctionKind::Lambda, return_ty);
-        nested.span = Some(span);
-        nested.add_param("__for_item".to_string(), param_ty);
-        let function_id = self.program.add_function(nested);
-        let capture_sources = self.visible_capture_sources(None);
-        let captures = {
-            let mut lowerer = FunctionLowerer::new(
-                self.program,
-                self.core_bodies,
-                function_id,
-                self.globals,
-                self.functions,
-                self.case_fields,
-                self.type_aliases,
-                self.diagnostics,
-            )
-            .with_capture_sources(capture_sources);
-            if let Some(local_id) = lowerer.function().params.first().copied() {
-                let item = ir::Operand::Copy(Box::new(ir::Place::Local(local_id)));
-                lowerer.bind_for_values(binding, item);
-            }
-            let value = lowerer.lower_lifted_for_yield_bindings(
-                rest,
-                yield_body,
-                &family,
-                span,
-                expected_payload,
-            );
-            if lowerer.current_block.is_some() {
-                lowerer.terminate(ir::Terminator::ret(Some(value)));
-            }
-            lowerer.finish_closure_captures()
-        };
-        ir::RValue::Closure {
-            function: function_id,
-            captures,
-        }
     }
 
     fn lower_for_bindings(
@@ -4721,7 +4510,10 @@ impl<'a> FunctionLowerer<'a> {
                 bindings,
                 yield_body,
                 span,
-            } => self.lower_for_yield_expr(bindings, yield_body, *span, Some(expected)),
+            } => {
+                self.retain_source_expr(expr, Some(expected));
+                self.lower_for_yield_expr(bindings, yield_body, *span, Some(expected))
+            }
             Expr::Call { .. }
             | Expr::ContextualNew { .. }
             | Expr::RecordLiteral { .. }
@@ -4890,7 +4682,10 @@ impl<'a> FunctionLowerer<'a> {
                 bindings,
                 yield_body,
                 span,
-            } => self.lower_for_yield_expr(bindings, yield_body, *span, None),
+            } => {
+                self.retain_source_expr(expr, None);
+                self.lower_for_yield_expr(bindings, yield_body, *span, None)
+            }
             Expr::ListLiteral { items, span } if self.spread_only_literal_is_map(items, None) => {
                 self.lower_spread_map_literal(items, *span, None)
             }
@@ -5509,10 +5304,85 @@ impl<'a> FunctionLowerer<'a> {
             Expr::Lambda { .. } => {
                 self.infer_expr_type_against_with_overrides(expr, &ir::Type::Unknown, overrides)
             }
-            Expr::Match { .. }
-            | Expr::ForYield { .. }
-            | Expr::Unary { .. }
-            | Expr::Placeholder { .. } => ir::Type::Unknown,
+            Expr::ForYield {
+                bindings,
+                yield_body,
+                ..
+            } => ir::Type::list(self.infer_yield_item_type(bindings, yield_body, overrides)),
+            Expr::Match { .. } | Expr::Unary { .. } | Expr::Placeholder { .. } => ir::Type::Unknown,
+        }
+    }
+
+    /// The element type of a loop expression is the type of what its body yields,
+    /// with the generator binding in scope.
+    fn infer_yield_item_type(
+        &self,
+        bindings: &[core::ForBinding],
+        yield_body: &Block,
+        overrides: &[(String, ir::Type)],
+    ) -> ir::Type {
+        let mut scoped = overrides.to_vec();
+        for binding in bindings {
+            if let Some(iterable) = &binding.iterable
+                && binding.destructure.is_none()
+                && binding.pattern.is_none()
+                && let [local] = binding.bindings.as_slice()
+            {
+                let source_ty = self.infer_expr_type_with_overrides(iterable, &scoped);
+                if let Some(item) = known_iterable_ir_item_type(&source_ty, &self.program) {
+                    scoped.push((local.name.clone(), item));
+                }
+            }
+        }
+        let mut items = Vec::new();
+        self.collect_yield_item_types(yield_body, &scoped, &mut items);
+        items
+            .into_iter()
+            .find(|item| !matches!(item, ir::Type::Unknown))
+            .unwrap_or(ir::Type::Unknown)
+    }
+
+    fn collect_yield_item_types(
+        &self,
+        block: &Block,
+        overrides: &[(String, ir::Type)],
+        items: &mut Vec<ir::Type>,
+    ) {
+        for statement in &block.statements {
+            match statement {
+                Stmt::Yield(stmt) => {
+                    let ty = self.infer_expr_type_with_overrides(&stmt.value, overrides);
+                    items.push(if stmt.spread {
+                        known_iterable_ir_item_type(&ty, &self.program).unwrap_or(ir::Type::Unknown)
+                    } else {
+                        ty
+                    });
+                }
+                Stmt::If(stmt) => {
+                    self.collect_yield_item_types(&stmt.then_block, overrides, items);
+                    let mut else_branch = stmt.else_branch.as_ref();
+                    while let Some(branch) = else_branch {
+                        match branch {
+                            core::ElseBranch::Block(block) => {
+                                self.collect_yield_item_types(block, overrides, items);
+                                else_branch = None;
+                            }
+                            core::ElseBranch::If(nested) => {
+                                self.collect_yield_item_types(&nested.then_block, overrides, items);
+                                else_branch = nested.else_branch.as_ref();
+                            }
+                        }
+                    }
+                }
+                Stmt::Match(stmt) => {
+                    for case in &stmt.cases {
+                        if let core::MatchCaseBody::Block(block) = &case.body {
+                            self.collect_yield_item_types(block, overrides, items);
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
     }
 
@@ -10422,57 +10292,12 @@ fn unwrap_lifted_ir_type(ty: &ir::Type) -> Option<(LiftedIrFamily, ir::Type)> {
     }
 }
 
-fn known_lifted_ir_type(ty: &ir::Type) -> Option<(LiftedIrFamily, ir::Type)> {
-    match ty {
-        ir::Type::Unknown => None,
-        _ => unwrap_lifted_ir_type(ty),
-    }
-}
-
-fn wrap_lifted_ir_type(family: &LiftedIrFamily, inner: ir::Type) -> ir::Type {
-    match family {
-        LiftedIrFamily::Option => ir::Type::option(inner),
-        LiftedIrFamily::Result { error } => ir::Type::Named {
-            name: "Result".to_string(),
-            args: vec![inner, error.clone()],
-        },
-        LiftedIrFamily::Either { left } => ir::Type::Named {
-            name: "Either".to_string(),
-            args: vec![left.clone(), inner],
-        },
-    }
-}
-
 fn iterable_for_yield_expected_payload(expected: &ir::Type) -> Option<ir::Type> {
     match expected {
         ir::Type::Named { name, args }
             if (name == "Vector" || name == "Iterable") && args.len() == 1 =>
         {
             Some(args[0].clone())
-        }
-        _ => None,
-    }
-}
-
-fn lifted_for_yield_expected_payload(
-    family: &LiftedIrFamily,
-    expected: &ir::Type,
-) -> Option<ir::Type> {
-    match (family, expected) {
-        (LiftedIrFamily::Option, ir::Type::Named { name, args })
-            if name == "Option" && args.len() == 1 =>
-        {
-            Some(args[0].clone())
-        }
-        (LiftedIrFamily::Result { .. }, ir::Type::Named { name, args })
-            if name == "Result" && args.len() == 2 =>
-        {
-            Some(args[0].clone())
-        }
-        (LiftedIrFamily::Either { .. }, ir::Type::Named { name, args })
-            if name == "Either" && args.len() == 2 =>
-        {
-            Some(args[1].clone())
         }
         _ => None,
     }

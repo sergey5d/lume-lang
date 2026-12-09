@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*discarded expression has no effect.*
+
+fn main() {
+    for item <- [1, 2] {
+        yield item
+    }
+}

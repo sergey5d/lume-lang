@@ -28,11 +28,11 @@ fn main() Int {
         println("for " + item)
     }
 
-    doubled = for item <- [1, 2, 3] yield {
+    doubled = for item <- [1, 2, 3] {
         if item == 2 {
             continue
         }
-        item * 2
+        yield item * 2
     }
 
     for value <- doubled {

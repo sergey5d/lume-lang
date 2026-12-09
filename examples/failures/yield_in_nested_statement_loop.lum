@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# .*yield targets the innermost loop, and that loop is a statement; yield from the outer loop with 'yield \.\.\.inner' or make the inner loop an expression.*
+
+fn main() {
+    pairs = for x <- [1, 2] {
+        for y <- [10, 20] do yield x + y
+    }
+    println(pairs)
+}

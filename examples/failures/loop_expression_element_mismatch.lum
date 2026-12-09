@@ -1,0 +1,7 @@
+# FAIL_REGEX:
+# .*cannot assign value of type 'Vector\[Int\]' to binding 'names' of type 'Vector\[Str\]'.*
+
+fn main() {
+    names [Str] = for item <- [1, 2] yield item
+    println(names)
+}

@@ -90,6 +90,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::Keyword(Keyword::Return) => self.parse_return_stmt().map(Stmt::Return),
             TokenKind::Keyword(Keyword::Break) => self.parse_break_stmt().map(Stmt::Break),
+            TokenKind::Keyword(Keyword::Yield) => self.parse_yield_stmt().map(Stmt::Yield),
             TokenKind::Keyword(Keyword::Continue) => self.parse_continue_stmt().map(Stmt::Continue),
             _ => {
                 if self.starts_local_callable_decl() {
@@ -473,6 +474,24 @@ impl<'a> Parser<'a> {
         self.at(TokenKind::Identifier) || self.at_keyword(Keyword::Get)
     }
 
+    /// `yield value` or `yield ...iterable` inside a loop used as an expression.
+    pub(super) fn parse_yield_stmt(&mut self) -> Option<YieldStmt> {
+        let start = self.consume_keyword(Keyword::Yield, "expected 'yield'")?;
+        self.parse_yield_stmt_after_keyword(start)
+    }
+
+    pub(super) fn parse_yield_stmt_after_keyword(&mut self, start: Span) -> Option<YieldStmt> {
+        self.skip_newlines();
+        let spread = self.match_token(TokenKind::Ellipsis);
+        let value = self.parse_expr()?;
+        let span = start.cover(value.span());
+        Some(YieldStmt {
+            value,
+            spread,
+            span,
+        })
+    }
+
     pub(super) fn parse_for_let_generator_head(&mut self) -> Option<ForBinding> {
         let pattern = self.parse_pattern()?;
         self.consume_for_generator_arrow()?;
@@ -625,12 +644,14 @@ impl<'a> Parser<'a> {
             }
             return None;
         }
-        let grouped =
-            self.at(TokenKind::LBrace) && !self.is_headless_record_pattern_assignment_start();
-        let bindings = if grouped {
-            self.advance();
-            self.parse_for_binding_block()?
-        } else if self.match_keyword(Keyword::Let) {
+        if self.at(TokenKind::LBrace) {
+            self.error_at_current(
+                "invalid_for_header",
+                "for needs one generator, such as 'for item <- items'; nest loops for several sources",
+            );
+            return None;
+        }
+        let bindings = if self.match_keyword(Keyword::Let) {
             vec![self.parse_for_let_generator_head()?]
         } else {
             let binding = self.parse_plain_for_generator_binding()?;
@@ -648,18 +669,10 @@ impl<'a> Parser<'a> {
         };
         self.skip_newlines();
         let has_do = self.match_keyword(Keyword::Do);
-        if grouped {
-            if !has_do {
-                self.error_at_current(
-                    "grouped_for_body_required",
-                    "expected 'do' or 'yield' after grouped for header",
-                );
-            }
-        }
         if has_do {
             self.skip_newlines();
         }
-        if !grouped && !has_do && !self.at(TokenKind::LBrace) {
+        if !has_do && !self.at(TokenKind::LBrace) {
             self.error_at_current(
                 "for_body_required",
                 "expected 'do' or a '{ ... }' block after for header",

@@ -5,23 +5,23 @@
 # either 7
 # 0
 
-fn optionAdd(left Int?, right Int?) Int? =
-    for {
-        x <- left
-        y <- right
-    } yield x + y
+fn optionAdd(left Int?, right Int?) Int? {
+    x = try left
+    y = try right
+    Some(x + y)
+}
 
-fn resultAdd(left Result[Int, Str], right Result[Int, Str]) Result[Int, Str] =
-    for {
-        x <- left
-        y <- right
-    } yield x + y
+fn resultAdd(left Result[Int, Str], right Result[Int, Str]) Result[Int, Str] {
+    x = try left
+    y = try right
+    Ok(x + y)
+}
 
-fn eitherAdd(left Either[Str, Int], right Either[Str, Int]) Either[Str, Int] =
-    for {
-        x <- left
-        y <- right
-    } yield x + y
+fn eitherAdd(left Either[Str, Int], right Either[Str, Int]) Either[Str, Int] {
+    x = try left
+    y = try right
+    Right(x + y)
+}
 
 fn main() Int {
     optionValue Int? = optionAdd(Some(2), Some(5))

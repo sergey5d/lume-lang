@@ -10,9 +10,7 @@ fn main() {
         item * 2
     after += 1
 
-    grouped = for {
-        item <- [1, 2]
-    } yield
+    grouped = for item <- [1, 2] yield
         { value: item + 10 }.value
 
     blocks = for item <- [1, 2] yield

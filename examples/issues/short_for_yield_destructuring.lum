@@ -23,9 +23,7 @@ fn main() {
     sums = for let (left, right) <- pairs yield left + right
     names = for let { name } <- users yield name
 
-    grouped = for {
-        let (left, right) <- pairs
-    } yield left + right
+    grouped = for let (left, right) <- pairs yield left + right
 
     var loopTotal = 0
     for let (left, right) <- pairs {

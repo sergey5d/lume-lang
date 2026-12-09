@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*yield used outside of a loop.*
+
+fn main() {
+    yield 1
+}

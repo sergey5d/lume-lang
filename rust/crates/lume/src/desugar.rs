@@ -128,6 +128,11 @@ pub fn desugar_stmt(stmt: &ast::Stmt) -> core::Stmt {
             span: stmt.span,
         }),
         ast::Stmt::Break(stmt) => core::Stmt::Break(core::BreakStmt { span: stmt.span }),
+        ast::Stmt::Yield(stmt) => core::Stmt::Yield(core::YieldStmt {
+            value: desugar_expr(&stmt.value),
+            spread: stmt.spread,
+            span: stmt.span,
+        }),
         ast::Stmt::Continue(stmt) => core::Stmt::Continue(core::ContinueStmt { span: stmt.span }),
         ast::Stmt::Expr(stmt) => core::Stmt::Expr(core::ExprStmt {
             expr: desugar_expr(&stmt.expr),

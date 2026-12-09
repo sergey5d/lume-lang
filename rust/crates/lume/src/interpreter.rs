@@ -608,6 +608,7 @@ fn rewrite_stmt_for_runtime(stmt: &mut ast::Stmt, module: &RuntimeModule<'_>, gr
         }
         ast::Stmt::Break(_) => {}
         ast::Stmt::Continue(_) => {}
+        ast::Stmt::Yield(stmt) => rewrite_expr_for_runtime(&mut stmt.value, module, graph),
         ast::Stmt::Expr(stmt) => rewrite_expr_for_runtime(&mut stmt.expr, module, graph),
         ast::Stmt::LocalFunction(function) => rewrite_function_for_runtime(function, module, graph),
     }
@@ -11771,16 +11772,15 @@ mod tests {
     }
 
     #[test]
-    fn runs_grouped_imperative_for_generators() {
+    fn runs_nested_imperative_for_loops() {
         let program = lower_inline(
             r#"
             fn main() Int {
                 var total Int = 0
-                for {
-                    left <- [1, 2]
-                    right <- [10, 20]
-                } do if left < right {
-                    total += left + right
+                for left <- [1, 2] {
+                    for right <- [10, 20] do if left < right {
+                        total += left + right
+                    }
                 }
                 total
             }

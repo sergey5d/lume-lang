@@ -21,10 +21,9 @@ fn main() {
         println("block", item)
     }
 
-    for {
-        left <- [1, 2]
-        right <- [10, 20]
-    } do println("grouped", left + right)
+    for left <- [1, 2] {
+        for right <- [10, 20] do println("grouped", left + right)
+    }
 
     for item <- [4] {
         println("shorthand", item)

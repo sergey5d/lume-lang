@@ -136,11 +136,17 @@ enum Ty {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// A `for` used as an expression collects the values its body yields. `yield`
+/// targets the innermost loop, so it is valid only at the loop depth where the
+/// frame was opened.
+struct YieldFrame {
+    loop_depth: usize,
+    expected: Option<Ty>,
+    types: Vec<Ty>,
+}
+
 enum ForYieldFamily {
     Iterable,
-    Option,
-    Result { error: Ty },
-    Either { left: Ty },
     Unknown,
 }
 
@@ -149,16 +155,6 @@ struct ShapeFieldProvider {
     source: String,
     conflicting_source: Option<String>,
     span: crate::source::Span,
-}
-
-fn describe_for_yield_family(family: &ForYieldFamily) -> &'static str {
-    match family {
-        ForYieldFamily::Iterable => "iterable",
-        ForYieldFamily::Option => "Option",
-        ForYieldFamily::Result { .. } => "Result",
-        ForYieldFamily::Either { .. } => "Either",
-        ForYieldFamily::Unknown => "unknown",
-    }
 }
 
 impl Ty {
@@ -1699,6 +1695,8 @@ struct Checker<'a> {
     local_functions_allowed: bool,
     loop_depth: usize,
     defer_depth: usize,
+    /// Open loop expressions whose bodies may `yield`; see `YieldFrame`.
+    yield_frames: Vec<YieldFrame>,
     next_capture_id: usize,
     capture_labels: HashMap<usize, String>,
     globals: HashMap<String, ValueInfo>,
@@ -1726,6 +1724,7 @@ impl<'a> Checker<'a> {
             callable_depth: 0,
             local_functions_allowed: false,
             loop_depth: 0,
+            yield_frames: Vec::new(),
             defer_depth: 0,
             next_capture_id: 0,
             capture_labels: HashMap::new(),
@@ -3859,6 +3858,9 @@ impl<'a> Checker<'a> {
                 }
             }
             Stmt::Break(_) | Stmt::Continue(_) | Stmt::LocalFunction(_) => {}
+            Stmt::Yield(stmt) => {
+                self.check_field_initializer_expr(&stmt.value, owner, initialized_fields);
+            }
             Stmt::Expr(stmt) => {
                 self.check_field_initializer_expr(&stmt.expr, owner, initialized_fields);
             }
@@ -4393,6 +4395,10 @@ impl<'a> Checker<'a> {
             }
             Stmt::Break(break_stmt) => self.check_break_control_expr(break_stmt.span),
             Stmt::Continue(continue_stmt) => self.check_continue_control_expr(continue_stmt.span),
+            Stmt::Yield(stmt) => {
+                self.check_yield_stmt(stmt);
+                Ty::unit()
+            }
             Stmt::Expr(expr_stmt) => {
                 let ty = self.check_expr(&expr_stmt.expr);
                 self.check_discarded_expr_in_statement(&expr_stmt.expr);
@@ -5094,11 +5100,6 @@ impl<'a> Checker<'a> {
         allow_lifted: bool,
         span: crate::source::Span,
     ) -> (Ty, Option<ForYieldFamily>) {
-        if allow_lifted {
-            if let Some((family, item_ty)) = self.unwrap_known_lifted_type(source_ty) {
-                return (item_ty, Some(family));
-            }
-        }
         if let Some(item_ty) = self.known_iterable_item_type(source_ty) {
             return (item_ty, Some(ForYieldFamily::Iterable));
         }
@@ -5119,131 +5120,6 @@ impl<'a> Checker<'a> {
             span,
         );
         (Ty::Unknown, None)
-    }
-
-    fn unwrap_known_lifted_type(&self, ty: &Ty) -> Option<(ForYieldFamily, Ty)> {
-        match ty {
-            Ty::Named(name, args) if name == "Option" && args.len() == 1 => {
-                Some((ForYieldFamily::Option, args[0].clone()))
-            }
-            Ty::Named(name, args) if name == "Result" && args.len() == 2 => Some((
-                ForYieldFamily::Result {
-                    error: args[1].clone(),
-                },
-                args[0].clone(),
-            )),
-            Ty::Named(name, args) if name == "Either" && args.len() == 2 => Some((
-                ForYieldFamily::Either {
-                    left: args[0].clone(),
-                },
-                args[1].clone(),
-            )),
-            _ => None,
-        }
-    }
-
-    fn choose_for_yield_family(
-        &mut self,
-        current: Option<ForYieldFamily>,
-        next: ForYieldFamily,
-        span: crate::source::Span,
-    ) -> Option<ForYieldFamily> {
-        let Some(current_family) = current else {
-            return Some(next);
-        };
-        match (&current_family, &next) {
-            (ForYieldFamily::Unknown, _) => Some(next),
-            (_, ForYieldFamily::Unknown) => Some(current_family),
-            (ForYieldFamily::Iterable, ForYieldFamily::Iterable) => Some(current_family),
-            (ForYieldFamily::Option, ForYieldFamily::Option) => Some(current_family),
-            (ForYieldFamily::Result { error }, ForYieldFamily::Result { error: next_error }) => {
-                if self.is_assignable(next_error, error) {
-                    Some(current_family)
-                } else {
-                    self.add_error(
-                        "incompatible_for_yield_generator",
-                        format!(
-                            "for-yield Result generator has failure type '{}', but the comprehension already uses Result failure type '{}'; convert the failure explicitly before the generator",
-                            next_error.describe(),
-                            error.describe()
-                        ),
-                        span,
-                    );
-                    Some(current_family)
-                }
-            }
-            (ForYieldFamily::Either { left }, ForYieldFamily::Either { left: next_left }) => {
-                if self.is_assignable(next_left, left) {
-                    Some(current_family)
-                } else {
-                    self.add_error(
-                        "incompatible_for_yield_generator",
-                        format!(
-                            "for-yield Either generator has left type '{}', but the comprehension already uses Either left type '{}'; convert the left value explicitly before the generator",
-                            next_left.describe(),
-                            left.describe()
-                        ),
-                        span,
-                    );
-                    Some(current_family)
-                }
-            }
-            _ => {
-                self.add_error(
-                    "incompatible_for_yield_generator",
-                    format!(
-                        "for-yield generators must use one source family; cannot mix {} with {}",
-                        describe_for_yield_family(&current_family),
-                        describe_for_yield_family(&next)
-                    ),
-                    span,
-                );
-                Some(current_family)
-            }
-        }
-    }
-
-    fn wrap_for_yield_type(&self, family: Option<&ForYieldFamily>, inner: Ty) -> Ty {
-        match family {
-            Some(ForYieldFamily::Option) => Ty::Named("Option".to_string(), vec![inner]),
-            Some(ForYieldFamily::Result { error }) => {
-                Ty::Named("Result".to_string(), vec![inner, error.clone()])
-            }
-            Some(ForYieldFamily::Either { left }) => {
-                Ty::Named("Either".to_string(), vec![left.clone(), inner])
-            }
-            _ => Ty::list(inner),
-        }
-    }
-
-    fn expected_for_yield_payload(
-        &self,
-        family: Option<&ForYieldFamily>,
-        expected: &Ty,
-    ) -> Option<Ty> {
-        match (family?, expected) {
-            (ForYieldFamily::Iterable, Ty::Named(name, args))
-                if (name == "Vector" || name == "Iterable") && args.len() == 1 =>
-            {
-                Some(args[0].clone())
-            }
-            (ForYieldFamily::Option, Ty::Named(name, args))
-                if name == "Option" && args.len() == 1 =>
-            {
-                Some(args[0].clone())
-            }
-            (ForYieldFamily::Result { error }, Ty::Named(name, args))
-                if name == "Result" && args.len() == 2 && self.is_assignable(error, &args[1]) =>
-            {
-                Some(args[0].clone())
-            }
-            (ForYieldFamily::Either { left }, Ty::Named(name, args))
-                if name == "Either" && args.len() == 2 && self.is_assignable(left, &args[0]) =>
-            {
-                Some(args[1].clone())
-            }
-            _ => None,
-        }
     }
 
     fn binding_slot_types(&mut self, binding_stmt: &BindingStmt, value_types: &[Ty]) -> Vec<Ty> {
@@ -6549,40 +6425,45 @@ impl<'a> Checker<'a> {
             Expr::ForYield {
                 bindings,
                 yield_body,
-                ..
+                span,
             } => {
                 self.push_scope();
                 self.loop_depth += 1;
-                let mut family = None;
                 for binding in bindings {
-                    if let Some(next) = self.check_for_binding(binding, true) {
-                        family = self.choose_for_yield_family(family, next, binding.span);
+                    self.check_for_binding(binding, false);
+                }
+                let expected_item = match expected {
+                    Ty::Named(name, args) if name == "Vector" && args.len() == 1 => {
+                        Some(args[0].clone())
                     }
-                }
-                if let Some(family) = &family
-                    && !matches!(family, ForYieldFamily::Iterable | ForYieldFamily::Unknown)
-                    && let Some(control) = loop_control_targeting_current_loop_in_block(yield_body)
-                {
-                    self.add_error(
-                        control.kind.diagnostic_code(),
-                        format!(
-                            "`{}` inside `for ... yield` is only supported for iterable comprehensions; {} comprehensions have no {} state",
-                            control.kind.keyword(),
-                            describe_for_yield_family(family),
-                            control.kind.state_name()
-                        ),
-                        control.span,
-                    );
-                }
-                let expected_yield = self.expected_for_yield_payload(family.as_ref(), expected);
-                let yield_ty = if let Some(expected_yield) = &expected_yield {
-                    self.check_block_against(yield_body, expected_yield)
-                } else {
-                    self.check_block(yield_body)
+                    _ => None,
                 };
+                self.yield_frames.push(YieldFrame {
+                    loop_depth: self.loop_depth,
+                    expected: expected_item.clone(),
+                    types: Vec::new(),
+                });
+                self.check_block(yield_body);
+                let frame = self
+                    .yield_frames
+                    .pop()
+                    .expect("the loop expression frame pushed above");
                 self.loop_depth -= 1;
                 self.pop_scope();
-                self.wrap_for_yield_type(family.as_ref(), yield_ty)
+                if frame.types.is_empty() {
+                    self.add_error(
+                        "loop_without_yield",
+                        "a loop used as an expression must yield; write 'yield value' in its body, or use a statement loop",
+                        *span,
+                    );
+                }
+                // Report the yielded type so the caller checks it against the expected one.
+                let item = if frame.types.is_empty() {
+                    expected_item.unwrap_or(Ty::Unknown)
+                } else {
+                    join_many_types(&frame.types)
+                };
+                Ty::list(item)
             }
             Expr::Lambda { params, body, .. } => {
                 let initialized = self.mixin_initialized_fields.take();
@@ -6620,6 +6501,7 @@ impl<'a> Checker<'a> {
         self.current_return = expected_ret.clone().unwrap_or(Ty::Unknown);
         self.callable_depth += 1;
         self.loop_depth = 0;
+        let previous_yield_frames = std::mem::take(&mut self.yield_frames);
         let mut param_types = Vec::new();
         for (index, param) in params.iter().enumerate() {
             let hint = hinted_params.get(index).cloned().unwrap_or(Ty::Unknown);
@@ -6642,6 +6524,7 @@ impl<'a> Checker<'a> {
         self.current_return = previous_return;
         self.callable_depth = previous_callable_depth;
         self.loop_depth = previous_loop_depth;
+        self.yield_frames = previous_yield_frames;
         self.pop_scope();
         let ret = if expected_ret
             .as_ref()
@@ -7572,8 +7455,7 @@ impl<'a> Checker<'a> {
             | Expr::Return { .. }
             | Expr::Break { .. }
             | Expr::Continue { .. }
-            | Expr::Unit { .. }
-            | Expr::ForYield { .. } => {}
+            | Expr::Unit { .. } => {}
             Expr::RecordLiteral { fields, values, .. }
                 if fields.is_empty() && values.is_empty() => {}
             // `call()!` performs the call and panics on failure; its Unit result may be dropped.
@@ -7618,8 +7500,7 @@ impl<'a> Checker<'a> {
             | Expr::Return { .. }
             | Expr::Break { .. }
             | Expr::Continue { .. }
-            | Expr::Unit { .. }
-            | Expr::ForYield { .. } => {}
+            | Expr::Unit { .. } => {}
             Expr::RecordLiteral { fields, values, .. }
                 if fields.is_empty() && values.is_empty() => {}
             Expr::Unary {
@@ -10986,6 +10867,61 @@ impl<'a> Checker<'a> {
         Ty::never()
     }
 
+    fn check_yield_stmt(&mut self, stmt: &crate::ast::YieldStmt) {
+        if self.defer_depth > 0 {
+            self.add_error(
+                "invalid_defer_control_flow",
+                "defer block cannot contain 'yield'",
+                stmt.span,
+            );
+        }
+        let frame = self
+            .yield_frames
+            .last()
+            .filter(|frame| frame.loop_depth == self.loop_depth)
+            .map(|frame| frame.expected.clone());
+        let Some(expected_item) = frame else {
+            let message = if self.yield_frames.is_empty() {
+                "yield is only valid inside a loop used as an expression, such as 'items = for item <- source { yield item }'"
+            } else {
+                "yield targets the innermost loop, and that loop is a statement; yield from the outer loop with 'yield ...inner' or make the inner loop an expression"
+            };
+            self.add_error("invalid_yield", message, stmt.span);
+            self.check_expr(&stmt.value);
+            return;
+        };
+        let item = if stmt.spread {
+            let source_ty = match &expected_item {
+                Some(item) => self.check_expr_against(&stmt.value, &Ty::list(item.clone())),
+                None => self.check_expr(&stmt.value),
+            };
+            match self.known_iterable_item_type(&source_ty) {
+                Some(item) => item,
+                None => {
+                    if !matches!(source_ty, Ty::Unknown) {
+                        self.add_error(
+                            "invalid_yield_spread",
+                            format!(
+                                "'yield ...' needs an iterable source, got '{}'",
+                                source_ty.describe()
+                            ),
+                            stmt.value.span(),
+                        );
+                    }
+                    Ty::Unknown
+                }
+            }
+        } else {
+            match &expected_item {
+                Some(item) => self.check_expr_against(&stmt.value, item),
+                None => self.check_expr(&stmt.value),
+            }
+        };
+        if let Some(frame) = self.yield_frames.last_mut() {
+            frame.types.push(item);
+        }
+    }
+
     fn check_break_control_expr(&mut self, span: crate::source::Span) -> Ty {
         if self.defer_depth > 0 {
             self.add_error(
@@ -11987,9 +11923,7 @@ impl<'a> Checker<'a> {
             );
         }
 
-        if !matches!(receiver_ty, Ty::Unknown)
-            && self.unwrap_known_lifted_type(receiver_ty).is_some()
-        {
+        if is_lifted_ty(receiver_ty) {
             return format!(
                 "cannot access member '{}' directly on lifted value '{}'; use map or flatMap explicitly",
                 name,
@@ -14791,272 +14725,11 @@ fn constructor_stmt_contains_delegation_attempt(stmt: &Stmt) -> bool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LoopControlKind {
-    Break,
-    Continue,
-}
-
-impl LoopControlKind {
-    fn diagnostic_code(self) -> &'static str {
-        match self {
-            LoopControlKind::Break => "invalid_for_yield_break",
-            LoopControlKind::Continue => "invalid_for_yield_continue",
-        }
-    }
-
-    fn keyword(self) -> &'static str {
-        match self {
-            LoopControlKind::Break => "break",
-            LoopControlKind::Continue => "continue",
-        }
-    }
-
-    fn state_name(self) -> &'static str {
-        match self {
-            LoopControlKind::Break => "early-exit",
-            LoopControlKind::Continue => "skip",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct LoopControlSpan {
-    kind: LoopControlKind,
-    span: crate::source::Span,
-}
-
-fn loop_control_targeting_current_loop_in_block(block: &Block) -> Option<LoopControlSpan> {
-    block
-        .statements
-        .iter()
-        .find_map(loop_control_targeting_current_loop_in_stmt)
-}
-
 fn condition_clause_expr(clause: &IfConditionClause) -> &Expr {
     match clause {
         IfConditionClause::Let(clause) => &clause.value,
         IfConditionClause::Expr(expr) => expr,
     }
-}
-
-fn loop_control_targeting_current_loop_in_stmt(stmt: &Stmt) -> Option<LoopControlSpan> {
-    match stmt {
-        Stmt::Break(stmt) => Some(LoopControlSpan {
-            kind: LoopControlKind::Break,
-            span: stmt.span,
-        }),
-        Stmt::Continue(stmt) => Some(LoopControlSpan {
-            kind: LoopControlKind::Continue,
-            span: stmt.span,
-        }),
-        Stmt::Binding(stmt) => stmt
-            .values
-            .iter()
-            .find_map(loop_control_targeting_current_loop_in_expr),
-        Stmt::PatternBinding(stmt) => stmt
-            .clauses
-            .iter()
-            .find_map(|clause| loop_control_targeting_current_loop_in_expr(&clause.value))
-            .or_else(|| loop_control_targeting_current_loop_in_expr(&stmt.value)),
-        Stmt::Assignment(stmt) => stmt
-            .targets
-            .iter()
-            .chain(stmt.values.iter())
-            .find_map(loop_control_targeting_current_loop_in_expr),
-        Stmt::Defer(stmt) => match &stmt.action {
-            crate::ast::DeferAction::Call(expr) => {
-                loop_control_targeting_current_loop_in_expr(expr)
-            }
-            // Defer blocks have separate control-flow rules; loop control there
-            // never targets this comprehension item.
-            crate::ast::DeferAction::Block(_) => None,
-        },
-        Stmt::If(stmt) => loop_control_targeting_current_loop_in_if_stmt(stmt),
-        Stmt::Match(stmt) => {
-            loop_control_targeting_current_loop_in_expr(&stmt.value).or_else(|| {
-                stmt.cases.iter().find_map(|case| {
-                    case.guard
-                        .as_ref()
-                        .and_then(loop_control_targeting_current_loop_in_expr)
-                        .or_else(|| match &case.body {
-                            MatchCaseBody::Block(block) => {
-                                loop_control_targeting_current_loop_in_block(block)
-                            }
-                            MatchCaseBody::Expr(expr) => {
-                                loop_control_targeting_current_loop_in_expr(expr)
-                            }
-                        })
-                })
-            })
-        }
-        Stmt::While(stmt) => stmt.condition_clauses.iter().find_map(|condition| {
-            loop_control_targeting_current_loop_in_expr(condition_clause_expr(condition))
-        }),
-        Stmt::For(stmt) => stmt.bindings.iter().find_map(|binding| {
-            binding
-                .iterable
-                .as_ref()
-                .and_then(loop_control_targeting_current_loop_in_expr)
-                .or_else(|| {
-                    binding
-                        .values
-                        .iter()
-                        .find_map(loop_control_targeting_current_loop_in_expr)
-                })
-        }),
-        Stmt::LetElse(stmt) => stmt
-            .clauses
-            .iter()
-            .find_map(|clause| loop_control_targeting_current_loop_in_expr(&clause.value))
-            .or_else(|| loop_control_targeting_current_loop_in_expr(&stmt.value))
-            .or_else(|| loop_control_targeting_current_loop_in_block(&stmt.else_block)),
-        Stmt::Expr(stmt) => loop_control_targeting_current_loop_in_expr(&stmt.expr),
-        Stmt::Return(_) | Stmt::LocalFunction(_) => None,
-    }
-}
-
-fn loop_control_targeting_current_loop_in_expr(expr: &Expr) -> Option<LoopControlSpan> {
-    match expr {
-        Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => items
-            .iter()
-            .find_map(loop_control_targeting_current_loop_in_expr),
-        Expr::Call { callee, args, .. } => loop_control_targeting_current_loop_in_expr(callee)
-            .or_else(|| {
-                args.iter()
-                    .find_map(|arg| loop_control_targeting_current_loop_in_expr(&arg.value))
-            }),
-        Expr::ContextualNew { args, .. } => args
-            .iter()
-            .find_map(|arg| loop_control_targeting_current_loop_in_expr(&arg.value)),
-        Expr::Member { receiver, .. } => loop_control_targeting_current_loop_in_expr(receiver),
-        Expr::Index {
-            receiver, index, ..
-        } => loop_control_targeting_current_loop_in_expr(receiver)
-            .or_else(|| loop_control_targeting_current_loop_in_expr(index)),
-        Expr::RecordLiteral { fields, values, .. } => fields
-            .iter()
-            .find_map(|field| loop_control_targeting_current_loop_in_expr(&field.value))
-            .or_else(|| {
-                values
-                    .iter()
-                    .find_map(loop_control_targeting_current_loop_in_expr)
-            }),
-        Expr::Try { value, .. }
-        | Expr::Unary { expr: value, .. }
-        | Expr::Group { inner: value, .. }
-        | Expr::Spread { value, .. } => loop_control_targeting_current_loop_in_expr(value),
-        Expr::ExtractOr {
-            value, fallback, ..
-        } => loop_control_targeting_current_loop_in_expr(value)
-            .or_else(|| loop_control_targeting_current_loop_in_expr(fallback)),
-        Expr::Break { span } => Some(LoopControlSpan {
-            kind: LoopControlKind::Break,
-            span: *span,
-        }),
-        Expr::Continue { span } => Some(LoopControlSpan {
-            kind: LoopControlKind::Continue,
-            span: *span,
-        }),
-        Expr::Return { .. } => None,
-        Expr::Binary { left, right, .. } => loop_control_targeting_current_loop_in_expr(left)
-            .or_else(|| loop_control_targeting_current_loop_in_expr(right)),
-        Expr::Is { left, .. } => loop_control_targeting_current_loop_in_expr(left),
-        Expr::If {
-            condition_clauses,
-            then_block,
-            else_branch,
-            ..
-        } => condition_clauses
-            .iter()
-            .find_map(|clause| {
-                loop_control_targeting_current_loop_in_expr(condition_clause_expr(clause))
-            })
-            .or_else(|| loop_control_targeting_current_loop_in_block(then_block))
-            .or_else(|| match else_branch.as_ref() {
-                ElseExprBranch::If(expr) => loop_control_targeting_current_loop_in_expr(expr),
-                ElseExprBranch::Block(block) => loop_control_targeting_current_loop_in_block(block),
-            }),
-        Expr::Block { body, .. } => loop_control_targeting_current_loop_in_block(body),
-        Expr::Match { value, cases, .. } => loop_control_targeting_current_loop_in_expr(value)
-            .or_else(|| {
-                cases.iter().find_map(|case| {
-                    case.guard
-                        .as_ref()
-                        .and_then(loop_control_targeting_current_loop_in_expr)
-                        .or_else(|| match &case.body {
-                            MatchCaseBody::Block(block) => {
-                                loop_control_targeting_current_loop_in_block(block)
-                            }
-                            MatchCaseBody::Expr(expr) => {
-                                loop_control_targeting_current_loop_in_expr(expr)
-                            }
-                        })
-                })
-            }),
-        Expr::ForYield { bindings, .. } => bindings.iter().find_map(|binding| {
-            binding
-                .iterable
-                .as_ref()
-                .and_then(loop_control_targeting_current_loop_in_expr)
-                .or_else(|| {
-                    binding
-                        .values
-                        .iter()
-                        .find_map(loop_control_targeting_current_loop_in_expr)
-                })
-        }),
-        // Nested callables and anonymous object methods are separate control-flow boundaries.
-        Expr::Lambda { .. } | Expr::AnonymousObject { .. } => None,
-        Expr::Identifier { .. }
-        | Expr::Placeholder { .. }
-        | Expr::Integer { .. }
-        | Expr::Float { .. }
-        | Expr::Decimal { .. }
-        | Expr::String { .. }
-        | Expr::Bool { .. }
-        | Expr::Unit { .. }
-        | Expr::TypeOf { .. } => None,
-    }
-}
-
-fn loop_control_targeting_current_loop_in_if_stmt(stmt: &IfStmt) -> Option<LoopControlSpan> {
-    stmt.condition
-        .as_ref()
-        .and_then(loop_control_targeting_current_loop_in_expr)
-        .or_else(|| {
-            stmt.condition_clauses
-                .iter()
-                .find_map(|clause| match clause {
-                    IfConditionClause::Let(clause) => {
-                        loop_control_targeting_current_loop_in_expr(&clause.value)
-                    }
-                    IfConditionClause::Expr(expr) => {
-                        loop_control_targeting_current_loop_in_expr(expr)
-                    }
-                })
-        })
-        .or_else(|| {
-            stmt.pattern_value
-                .as_ref()
-                .and_then(loop_control_targeting_current_loop_in_expr)
-        })
-        .or_else(|| {
-            stmt.pattern_clauses
-                .iter()
-                .find_map(|clause| loop_control_targeting_current_loop_in_expr(&clause.value))
-        })
-        .or_else(|| {
-            stmt.binding_value
-                .as_ref()
-                .and_then(loop_control_targeting_current_loop_in_expr)
-        })
-        .or_else(|| loop_control_targeting_current_loop_in_block(&stmt.then_block))
-        .or_else(|| match &stmt.else_branch {
-            Some(ElseBranch::If(stmt)) => loop_control_targeting_current_loop_in_if_stmt(stmt),
-            Some(ElseBranch::Block(block)) => loop_control_targeting_current_loop_in_block(block),
-            None => None,
-        })
 }
 
 fn is_constructor_delegation_expr(expr: &Expr) -> bool {
@@ -15493,6 +15166,15 @@ fn join_spread_map_types(expected: &Ty, spread_types: impl IntoIterator<Item = T
         }
     }
     Ty::Named("Map".to_string(), vec![key, value])
+}
+
+fn is_lifted_ty(ty: &Ty) -> bool {
+    matches!(
+        ty,
+        Ty::Named(name, args)
+            if (name == "Option" && args.len() == 1)
+                || ((name == "Result" || name == "Either") && args.len() == 2)
+    )
 }
 
 fn is_unit_ty(ty: &Ty) -> bool {
@@ -17136,43 +16818,15 @@ fn main() Unit {
     pair (Point, Point) = (new(1, 2), new(3, 4))
     points [Point] = for value <- [1, 2] yield new(value, 0)
     rows [[Int]] = for value <- [1, 2] yield []
-    optionalSource Int? = Some(1)
-    optionalPoint Point? = for value <- optionalSource yield new(value, 0)
-    resultSource Result[Int, Str] = Ok(2)
-    resultPoint Result[Point, Str] = for value <- resultSource yield new(value, 0)
-    eitherSource Either[Str, Int] = Right(3)
-    eitherPoint Either[Str, Point] = for value <- eitherSource yield new(value, 0)
+    filtered [Point] = for value <- [1, 2] {
+        if value > 1 { continue }
+        yield new(value, 0)
+    }
 }
 "#,
         );
         let result = check_program(&program);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-    }
-
-    #[test]
-    fn does_not_choose_for_yield_family_from_the_expected_type() {
-        let program = parse_inline(
-            r#"
-shape Point {
-    x Int
-    y Int
-}
-
-fn points(source) [Point] =
-    for value <- source yield new(value, 0)
-"#,
-        );
-        let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "invalid_contextual_construction"
-                    && diagnostic
-                        .message
-                        .contains("requires an expected class or shape")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
     }
 
     #[test]
@@ -22592,33 +22246,6 @@ fn main(value) Int {
     }
 
     #[test]
-    fn rejects_refutable_for_pattern() {
-        let program = parse_inline(
-            r#"
-	fn main() Unit {
-	    values Vector[Option[Int]] = [Some(1), None]
-	    mapped = for {
-	        maybe <- values
-	        let Some { value } = maybe
-	    } yield value
-	    OS.println(mapped.size)
-	}
-	"#,
-        );
-        let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diag| {
-                diag.code == "refutable_for_pattern"
-                    && diag
-                        .message
-                        .contains("for pattern must be irrefutable for value of type 'Option[Int]'")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
-    }
-
-    #[test]
     fn rejects_refutable_pattern_in_short_for_yield_generator() {
         let program = parse_inline(
             r#"
@@ -22637,118 +22264,6 @@ fn values(options [Int?]) [Int] =
             "{:#?}",
             result.diagnostics
         );
-    }
-
-    #[test]
-    fn rejects_continue_in_lifted_for_yield() {
-        let cases = [
-            (
-                "Option",
-                r#"
-fn main() Option[Int] =
-    for item <- Some(1) yield {
-        if item > 0 {
-            continue
-        }
-        item + 1
-    }
-"#,
-            ),
-            (
-                "Result",
-                r#"
-fn main() Result[Int, Str] =
-    for item <- Ok(1) yield {
-        if item > 0 {
-            continue
-        }
-        item + 1
-    }
-"#,
-            ),
-            (
-                "Either",
-                r#"
-fn main() Either[Str, Int] =
-    for item <- Right(1) yield {
-        if item > 0 {
-            continue
-        }
-        item + 1
-    }
-"#,
-            ),
-        ];
-
-        for (family, source) in cases {
-            let program = parse_inline(source);
-            let result = check_program(&program);
-            assert!(
-                result.diagnostics.iter().any(|diag| {
-                    diag.code == "invalid_for_yield_continue"
-                        && diag.message.contains(family)
-                        && diag.message.contains("no skip state")
-                }),
-                "{family}: {:#?}",
-                result.diagnostics
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_break_in_lifted_for_yield() {
-        let cases = [
-            (
-                "Option",
-                r#"
-fn main() Option[Int] =
-    for item <- Some(1) yield {
-        if item > 0 {
-            break
-        }
-        item + 1
-    }
-"#,
-            ),
-            (
-                "Result",
-                r#"
-fn main() Result[Int, Str] =
-    for item <- Ok(1) yield {
-        if item > 0 {
-            break
-        }
-        item + 1
-    }
-"#,
-            ),
-            (
-                "Either",
-                r#"
-fn main() Either[Str, Int] =
-    for item <- Right(1) yield {
-        if item > 0 {
-            break
-        }
-        item + 1
-    }
-"#,
-            ),
-        ];
-
-        for (family, source) in cases {
-            let program = parse_inline(source);
-            let result = check_program(&program);
-            assert!(
-                result.diagnostics.iter().any(|diag| {
-                    diag.code == "invalid_for_yield_break"
-                        && diag.message.contains(family)
-                        && diag.message.contains("no early-exit state")
-                }),
-                "{family}: {:#?}",
-                result.diagnostics
-            );
-        }
     }
 
     #[test]
