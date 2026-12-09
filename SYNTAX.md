@@ -3947,8 +3947,18 @@ Rules:
 
 `for item <- items yield item * 2` lowers approximately to
 `items.map(item => item * 2)`; `continue` corresponds to `filter`, and
-`yield ...` to `flatMap`. `Option`, `Result`, and `Either` are not iterated
-by `for`; chain them with `try`, `??`, `map`, or `match`.
+`yield ...` to `flatMap`. A collecting `for` always produces a vector, and its
+source follows the ordinary iteration rule: `Option[T]` is `Iterable[T]`, so an
+`Option` supplies zero or one element. `Result` and `Either` are not iterable,
+because iteration would drop the failure; chain them with `try`, `??`, `map`,
+or `match`:
+
+```txt
+fn bump(source Int?) [Int] = for value <- source yield value + 1
+
+bump(Some(2))   # [3]
+bump(None)      # []
+```
 
 ## `while`
 
