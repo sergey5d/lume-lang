@@ -270,4 +270,17 @@ public final class LumeVector<T> implements Iterable<T> {
     public List<T> asJava() {
         return List.copyOf(values);
     }
+
+    // Matches the interpreter's rendering: `[1,2,3]`.
+    @Override
+    public String toString() {
+        StringBuilder out = new StringBuilder("[");
+        for (int index = 0; index < values.size(); index++) {
+            if (index > 0) {
+                out.append(',');
+            }
+            out.append(values.get(index));
+        }
+        return out.append(']').toString();
+    }
 }

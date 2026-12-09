@@ -1,0 +1,55 @@
+# EXPECT:
+# [1,2,3,4]
+# [1,2,3,10,20,30]
+# [0,1,2,3,10,20,30,99]
+# [1,2,3,10,20,30,0,1,2,3,10,20,30,99]
+# [a,b,b,c,c,c]
+# [2,4,6]
+# [0,2,4,99,0,6,8,99]
+
+fn main() {
+    rows = [[1, 2], [3, 4]]
+
+    # yield ... appends every element of an iterable
+    flat = for row <- rows yield ...row
+    println(flat)
+
+    # the spread source can be any expression, including a vector literal
+    withTens = for row <- [[1, 2, 3]] {
+        yield ...row
+        yield ...[10, 20, 30]
+    }
+    println(withTens)
+
+    # a vector literal may itself spread a loop expression
+    framed = for step <- [1] {
+        yield ...[0, ...for value <- withTens yield value * step, 99]
+    }
+    println(framed)
+
+    # loop expressions nest and flatten to any depth
+    repeated = for copy <- [withTens, framed] yield ...copy
+    println(repeated)
+
+    # yield and yield ... mix freely in one body
+    letters = for let (letter, count) <- [("a", 1), ("b", 2), ("c", 3)] {
+        yield ...for _ <- Range(0, count) yield letter
+    }
+    println(letters)
+
+    # yield ... of a filtered loop expression
+    evens = for value <- [[1, 2], [3, 4], [5, 6]] {
+        yield ...for item <- value {
+            if item % 2 != 0 { continue }
+            yield item
+        }
+    }
+    println(evens)
+
+    # bind a loop result first, then spread it into the yielded vector
+    bordered = for row <- rows {
+        doubled = for value <- row yield value * 2
+        yield ...[0, ...doubled, 99]
+    }
+    println(bordered)
+}

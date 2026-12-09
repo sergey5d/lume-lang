@@ -3898,10 +3898,21 @@ smallEvens = for item <- items {
 }
 ```
 
-`yield ...iterable` yields every element of an iterable, which flattens:
+`yield ...iterable` yields every element of an iterable, which flattens. The
+source is any iterable expression, including a vector literal that itself
+spreads a loop expression:
 
 ```txt
 flat = for row <- rows yield ...row
+
+framed = for row <- rows {
+    yield ...[0, ...for value <- row yield value * 2, 99]
+}
+
+bordered = for row <- rows {
+    doubled = for value <- row yield value * 2
+    yield ...[0, ...doubled, 99]
+}
 ```
 
 The one-line form `for item <- items yield value` is `{ yield value }`. The
