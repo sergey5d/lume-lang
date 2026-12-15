@@ -10279,7 +10279,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_contextual_empty_brace_construction() {
+    fn runs_contextual_zero_argument_construction() {
         let program = lower_inline(
             r#"
             class Counter {
@@ -10298,11 +10298,11 @@ mod tests {
             fn noop2() = {}
 
             fn main() Unit {
-                counter Counter = {}
-                defaulted Defaulted = {}
-                values Vector[Str] = {}
-                lookup Map[Str, Int] = {}
-                set Set[Str] = {}
+                counter Counter = new()
+                defaulted Defaulted = new()
+                values Vector[Str] = new()
+                lookup Map[Str, Int] = new()
+                set Set[Str] = new()
                 nothing Unit = {}
                 widened Any = nothing
                 positional { x Int, y Int } = new(1, 2)
@@ -11247,7 +11247,7 @@ mod tests {
             }
 
             fn main() Unit {
-                set Set[Str] = {}
+                set Set[Str] = new()
                 map Map[Str, Int] = Map[Str, Int]()
                 inferred = Box("hello")
                 contextual Box[Str] = new("world")

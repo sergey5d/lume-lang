@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# .*invalid_argument_count.*
+
+shape User {
+    name Str
+}
+
+fn main() {
+    user User = new()
+}

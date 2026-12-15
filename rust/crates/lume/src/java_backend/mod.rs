@@ -4583,6 +4583,7 @@ fn main() {
         for (file, main_class) in [
             ("declared_field_defaults.lum", "Declared_field_defaultsMain"),
             ("default_identifier.lum", "Default_identifierMain"),
+            ("empty_construction.lum", "Empty_constructionMain"),
         ] {
             let source = root.join("examples/features").join(file);
             let interpreted = run_path(&source, None).expect("run ordinary construction");
@@ -5139,8 +5140,8 @@ fn main() Unit {
     anonymous = { x: x, y: y }
     positional { x Int, y Int } = new(1, 2)
     reversed { y Int, x Int } = new(3, 4)
-    emptyWorker EmptyWorker = {}
-    emptySet Set[Str] = {}
+    emptyWorker EmptyWorker = new()
+    emptySet Set[Str] = new()
     nothing Unit = {}
     callback fn() Unit = () => {}
     callback()
@@ -8984,7 +8985,7 @@ class Box[T] {
 }
 
 fn main() Unit {
-    set Set[Str] = {}
+    set Set[Str] = new()
     map Map[Str, Int] = Map[Str, Int]()
     inferred = Box("hello")
     contextual Box[Str] = new("world")

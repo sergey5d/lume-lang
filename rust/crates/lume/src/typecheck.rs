@@ -6274,10 +6274,6 @@ impl<'a> Checker<'a> {
                         return self.check_contextual_new_expr(&args, true, span, expected);
                     }
                 }
-                if fields.is_empty() && values.is_empty() {
-                    // Bare `{}` without a construction target is the Unit value.
-                    return Ty::unit();
-                }
                 if !fields.is_empty() {
                     let expected_fields = match expected {
                         Ty::Record(fields) => Some(fields.as_slice()),
@@ -6952,15 +6948,9 @@ impl<'a> Checker<'a> {
         let shapes = args
             .iter()
             .map(|arg| match &arg.value {
-                Expr::Spread { value, .. } => match value.as_ref() {
-                    // `...{}` spreads the Unit value, not an empty shape.
-                    Expr::RecordLiteral { fields, values, .. }
-                        if fields.is_empty() && values.is_empty() =>
-                    {
-                        None
-                    }
-                    _ => self.shape_target_fields(&self.probe_shape_argument_source(value)),
-                },
+                Expr::Spread { value, .. } => {
+                    self.shape_target_fields(&self.probe_shape_argument_source(value))
+                }
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -7550,8 +7540,6 @@ impl<'a> Checker<'a> {
             | Expr::Break { .. }
             | Expr::Continue { .. }
             | Expr::Unit { .. } => {}
-            Expr::RecordLiteral { fields, values, .. }
-                if fields.is_empty() && values.is_empty() => {}
             // `call()!` performs the call and panics on failure; its Unit result may be dropped.
             Expr::Unary {
                 op: crate::ast::UnaryOp::UnsafeExtract,
@@ -7595,8 +7583,6 @@ impl<'a> Checker<'a> {
             | Expr::Break { .. }
             | Expr::Continue { .. }
             | Expr::Unit { .. } => {}
-            Expr::RecordLiteral { fields, values, .. }
-                if fields.is_empty() && values.is_empty() => {}
             Expr::Unary {
                 op: crate::ast::UnaryOp::UnsafeExtract,
                 expr: inner,
@@ -12385,10 +12371,7 @@ impl<'a> Checker<'a> {
                     .map(|item| self.probe_expr_type_with_locals(item, locals))
                     .collect(),
             ),
-            Expr::RecordLiteral { fields, values, .. } => {
-                if fields.is_empty() && values.is_empty() {
-                    return Ty::unit();
-                }
+            Expr::RecordLiteral { fields, .. } => {
                 let explicit_names = fields
                     .iter()
                     .filter_map(|field| field.name.as_ref())
@@ -20624,22 +20607,23 @@ shape State {
 }
 
 fn main() Unit {
-    state State = {}
+    state State = new()
 }
 "#,
         );
         let result = check_program(&program);
         assert!(
-            result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.message.contains("origin") && diagnostic.message.contains("missing")
-            }),
+            result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.code == "invalid_argument_count" }),
             "{:#?}",
             result.diagnostics
         );
     }
 
     #[test]
-    fn checks_empty_braces_from_expression_context() {
+    fn checks_zero_argument_constructor_forms() {
         let program = parse_inline(
             r#"
 class EmptyClass {}
@@ -20654,6 +20638,12 @@ class ExplicitEmpty {
     new() {}
 }
 
+class Holder {
+    instance EmptyClass = new()
+}
+
+globalInstance EmptyClass = new()
+
 fn noop() Unit {}
 fn noop2() = {}
 
@@ -20662,12 +20652,12 @@ fn makeEmpty() EmptyClass = EmptyClass {}
 fn accept(value EmptyClass) Unit = {}
 
 fn main() Unit {
-    instance EmptyClass = {}
-    defaulted DefaultedClass = {}
+    instance EmptyClass = new()
+    defaulted DefaultedClass = new()
     explicit = ExplicitEmpty()
-    values Vector[Str] = {}
-    lookup Map[Str, Int] = {}
-    set Set[Str] = {}
+    values Vector[Str] = new()
+    lookup Map[Str, Int] = new()
+    set Set[Str] = new()
     nothing Unit = {}
     widened Any = nothing
     accept(EmptyClass {})
@@ -20761,26 +20751,80 @@ fn main() Unit {
     }
 
     #[test]
-    fn empty_braces_do_not_bypass_required_construction_or_turn_bodies_into_values() {
+    fn contextual_zero_argument_construction_requires_a_permitted_target() {
         let program = parse_inline(
             r#"
-class Required {
-    value Int
+interface Marker {}
+type Choice = class Left {} | object Right {}
+class Cache { value Int = 7 }
+
+fn generic[T]() T = new()
+fn invalidReturn() Cache = new()
+
+fn main() {
+    unknown = new()
+    arbitrary Any = new()
+    marker Marker = new()
+    choice Choice = new()
 }
-
-fn constructed() Required = {}
-
-fn body() Required {}
 "#,
         );
         let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "no_matching_overload"
-                    && diagnostic
-                        .message
-                        .contains("missing required field 'value'")
-            }),
+        let codes = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            codes,
+            [
+                "invalid_contextual_construction",
+                "class_construction_requires_explicit_target",
+                "invalid_contextual_construction",
+                "invalid_contextual_construction",
+                "invalid_contextual_construction",
+                "invalid_contextual_construction",
+            ],
+            "{:#?}",
+            result.diagnostics
+        );
+    }
+
+    #[test]
+    fn empty_braces_do_not_construct_classes_or_shapes() {
+        let program = parse_inline(
+            r#"
+class Defaulted {
+    value Int = 1
+}
+
+shape Settings {
+    retries Int = 3
+}
+
+fn returnedClass() Defaulted = {}
+fn returnedShape() Settings = {}
+fn body() Defaulted {}
+
+fn main() {
+    instance Defaulted = ({})
+    settings Settings = {}
+    values [Int] = {}
+}
+"#,
+        );
+        let result = check_program(&program);
+        let codes = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            codes,
+            ["invalid_return_type"; 3]
+                .into_iter()
+                .chain(["invalid_binding_type"; 3])
+                .collect::<Vec<_>>(),
             "{:#?}",
             result.diagnostics
         );
@@ -20788,9 +20832,7 @@ fn body() Required {}
             result
                 .diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.code == "invalid_return_type"),
-            "{:#?}",
-            result.diagnostics
+                .all(|diagnostic| diagnostic.message.contains("Unit"))
         );
     }
 
@@ -23337,7 +23379,7 @@ fn main() Unit {
     explicitSet Set[Str] = Set[Str]()
     contextualSet Set[Str] = Set()
     contextualNewSet Set[Str] = new()
-    contextualBraceSet Set[Str] = {}
+    namedBraceSet = Set[Str] {}
     inferredSet = Set[Str]()
     anySet Set[Any] = Set[Any]()
 
@@ -23354,7 +23396,7 @@ fn main() Unit {
         explicitSet.size,
         contextualSet.size,
         contextualNewSet.size,
-        contextualBraceSet.size,
+        namedBraceSet.size,
         inferredSet.size,
         anySet.size,
         explicitMap.size,

@@ -7468,12 +7468,8 @@ impl<'a> SourceBodyEmitter<'a> {
                     "((java.util.function.Supplier<{java_ty}>) () -> {{\n{body}            return {local};\n        }}).get()"
                 ))
             }
-            core::Expr::RecordLiteral { fields, values, .. } => {
-                let ty = match self.expr_type(expr, bindings) {
-                    Some(ty) => ty,
-                    None if fields.is_empty() && values.is_empty() => ir::Type::Unit,
-                    None => return None,
-                };
+            core::Expr::RecordLiteral { .. } => {
+                let ty = self.expr_type(expr, bindings)?;
                 self.emit_expr_against(expr, bindings, &ty)
             }
             core::Expr::TupleLiteral { items, .. } if (2..=8).contains(&items.len()) => {
@@ -8725,23 +8721,6 @@ impl<'a> SourceBodyEmitter<'a> {
                 values,
                 span,
             } => {
-                if fields.is_empty() && values.is_empty() && is_unit_ir_type(expected) {
-                    return Some("lume.core.LumeUnit.INSTANCE".to_string());
-                }
-                if fields.is_empty()
-                    && values.is_empty()
-                    && let ir::Type::Named { name, .. } = expected
-                    && matches!(
-                        name.as_str(),
-                        "Array" | "LinkedList" | "Map" | "Set" | "Vector"
-                    )
-                {
-                    let callee = core::Expr::Identifier {
-                        name: name.clone(),
-                        span: *span,
-                    };
-                    return self.emit_call(&callee, &[], *span, core::CallStyle::Paren, bindings);
-                }
                 if let Some(emitted) =
                     self.emit_record_literal_against(fields, values, bindings, expected)
                 {
@@ -14434,17 +14413,8 @@ fn find_source_call_arg(
     })
 }
 
-fn is_unit_ir_type(ty: &ir::Type) -> bool {
-    matches!(ty, ir::Type::Unit) || is_named_builtin(ty, "Unit")
-}
-
-/// `()` and a bare `{}` without a construction target both denote the Unit value.
 fn is_unit_literal(expr: &core::Expr) -> bool {
-    match expr {
-        core::Expr::Unit { .. } => true,
-        core::Expr::RecordLiteral { fields, values, .. } => fields.is_empty() && values.is_empty(),
-        _ => false,
-    }
+    matches!(expr, core::Expr::Unit { .. })
 }
 
 fn is_named_builtin(ty: &ir::Type, expected: &str) -> bool {

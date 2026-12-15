@@ -51,7 +51,7 @@ fn main() {
     assert(callback().name! == "Str")
     assert(usesOrdinaryIdentifiers[Int]("A", "B") == "ABInt")
 
-    repository Repository[User] = {}
+    repository Repository[User] = new()
     assert(repository.initialType.name! == "User")
     assert(repository.storedType().name! == "User")
     positional = Repository[Int]()

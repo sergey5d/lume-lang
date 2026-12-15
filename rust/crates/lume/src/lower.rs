@@ -5136,9 +5136,6 @@ impl<'a> FunctionLowerer<'a> {
             ),
             Expr::ContextualNew { .. } => ir::Type::Unknown,
             Expr::RecordLiteral { fields, values, .. } => {
-                if fields.is_empty() && values.is_empty() {
-                    return ir::Type::Unit;
-                }
                 if fields.is_empty() && !values.is_empty() {
                     return ir::Type::Tuple(
                         values
@@ -7083,25 +7080,6 @@ impl<'a> FunctionLowerer<'a> {
             }
             Expr::RecordLiteral { fields, values, .. } => {
                 if let Some(expected) = expected {
-                    if fields.is_empty()
-                        && values.is_empty()
-                        && matches!(expected, ir::Type::Named { name, .. } if runtime_collection_constructor_name(name))
-                    {
-                        let ir::Type::Named { name, .. } = expected else {
-                            unreachable!()
-                        };
-                        let span = expr.span();
-                        let call = Expr::Call {
-                            callee: Box::new(Expr::Identifier {
-                                name: name.clone(),
-                                span,
-                            }),
-                            args: Vec::new(),
-                            style: core::CallStyle::Paren,
-                            span,
-                        };
-                        return self.lower_rvalue_with_expected(&call, Some(expected));
-                    }
                     if let ir::Type::Named { name, .. } = expected
                         && self.program.types.iter().any(|ty| {
                             ty.name == *name
@@ -7141,10 +7119,7 @@ impl<'a> FunctionLowerer<'a> {
                     Some(ir::Type::Record(fields)) => Some(fields.as_slice()),
                     _ => None,
                 };
-                if fields.is_empty() && values.is_empty() && expected_fields.is_none() {
-                    // Bare `{}` without a construction target is the Unit value.
-                    Some(ir::RValue::Use(ir::Operand::Const(ir::Constant::Unit)))
-                } else if fields.is_empty() && !values.is_empty() {
+                if fields.is_empty() && !values.is_empty() {
                     Some(ir::RValue::Tuple(
                         values.iter().map(|value| self.lower_expr(value)).collect(),
                     ))

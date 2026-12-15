@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# .*cannot assign value of type 'Unit' to binding 'settings' of type 'Settings'.*
+
+shape Settings {
+    retries Int = 3
+}
+
+fn main() {
+    settings Settings = {}
+}

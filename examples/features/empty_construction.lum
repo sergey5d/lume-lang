@@ -1,10 +1,20 @@
 # EXPECT:
 # 7
 # 7
+# 7
+# 3 3 3 3
 # {}
 
 class Cache {
     value Int = 7
+}
+
+class Holder {
+    cache Cache = new()
+}
+
+shape Settings {
+    retries Int = 3
 }
 
 fn noop() {}
@@ -12,11 +22,15 @@ fn noop() {}
 fn noop2() = {}
 
 fn createCache() Cache = Cache {}
+fn createSettings() Settings = new()
 
 fn accept(cache Cache) Int = cache.value
 
 fn main() {
-    cache Cache = {}
+    cache Cache = new()
+    settings Settings = new()
+    named = Settings()
+    namedBraces = Settings {}
     nothing Unit = {}
     widened Any = nothing
 
@@ -24,5 +38,7 @@ fn main() {
     noop2()
     println(cache.value)
     println(accept(Cache {}))
+    println(Holder().cache.value)
+    println(settings.retries, named.retries, namedBraces.retries, createSettings().retries)
     println(widened)
 }

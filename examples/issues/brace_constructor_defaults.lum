@@ -33,9 +33,9 @@ class Tagged[T] {
 }
 
 fn main() {
-    cfg Config = {}
+    cfg Config = new()
     named = Config {}
-    positional Config = new()
+    positional = Config()
     println(cfg.value, named.value, positional.value)
     assert(cfg.value == 3)
     assert(named.value == 3)

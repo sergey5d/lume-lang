@@ -1244,7 +1244,7 @@ call { x => ... }                # trailing lambda; an explicit lambda head wins
 Type { field: value }            # named construction or union payload
 Type { field }                   # named construction with field punning
 { expression }                   # block
-{}                               # Unit, or empty construction in a directly typed declaration
+{}                               # Unit
 object { ... }                   # anonymous object value, not a constructor call
 object with Interface { ... }
 new(value, other)                # positional construction; parentheses, not braces
@@ -1257,10 +1257,9 @@ new(value, other)                # positional construction; parentheses, not bra
   `=>`, and `yield`.
 - Classification selects only the first expression; postfix and infix parsing
   continue normally.
-- Bare `{}` is the Unit value, so `fn noop() {}`, `fn noop2() = {}`, `x => {}`,
-  and `return {}` all produce Unit. Only as the direct initializer of a typed
-  declaration do empty braces construct that type instead (`settings Settings = {}`).
-  `()` is call syntax, not a value.
+- Bare `{}` is always the Unit value in expression position, even in a typed
+  initializer. `fn noop() {}`, `fn noop2() = {}`, `x => {}`, and `return {}` all
+  produce Unit. `()` is call syntax, not a value.
 - Braces required by declarations and control flow (`class Marker {}`,
   `if ... {}`) remain body delimiters.
 
@@ -1333,7 +1332,7 @@ indexed assignment, and `yield`, class construction names the class:
 
 ```txt
 fn createCache() Cache = Cache {}          # name the class in a return
-fn invalidCache() Cache = {}               # error: not a directly typed declaration
+fn invalidCache() Cache = {}               # error: Unit is not a Cache
 fn createCache() Cache {}                  # error: empty Unit body does not return Cache
 
 save(User { name: "Ada", age: 42 })
@@ -1403,7 +1402,7 @@ shape Person {
 }
 
 person Person = { family: "", nickname: None }  # preserves name == "Alex"
-missing Person = {}                             # invalid: family and nickname must be supplied
+missing Person = new()                          # invalid: family and nickname must be supplied
 
 point Point = {
     x: 1
@@ -1412,19 +1411,23 @@ point Point = {
 }
 ```
 
-**Empty braces** construct only as the direct initializer of a typed
-declaration, where the declared class, named shape, anonymous schema, or
-concrete collection supplies the target and its normal zero-input construction
-rules apply. Everywhere else `{}` is the Unit value:
+**Zero supplied inputs.** `new()` uses the target's ordinary constructor with
+no supplied arguments. Declared defaults and variadic inputs follow the normal
+constructor rules; `new()` does not fabricate values for required inputs.
+`Settings()` and `Settings {}` name the same target explicitly. Bare `{}` never
+selects a constructor:
 
 ```txt
-user EmptyUser = {}       # direct declaration; ordinary zero-input constructor
-settings Settings = {}    # named shape; every field takes its default
-names [Str] = []          # empty Vector literal
+user EmptyUser = new()     # direct declaration supplies a class target
+settings Settings = new()  # expected named shape supplies the target
+named = Settings()
+namedFields = Settings {}
+names [Str] = []            # empty Vector literal
 
 fn noop() = {}            # Unit
 unknown Any = {}          # Unit widened to Any
-marker Marker = {}        # error when Marker is an interface: Unit is not a Marker
+wrong Settings = {}       # error: Unit is not Settings
+unknownTarget = new()      # error: no concrete expected target
 ```
 
 **Declared-union alternatives.** Single-payload alternatives conventionally use

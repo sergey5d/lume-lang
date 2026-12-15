@@ -3068,6 +3068,10 @@ fn rejects_typed_anonymous_shape_literal_fields() {
 #[test]
 fn parses_contextual_new_forms() {
     assert!(matches!(
+        parse_expr_only("new()"),
+        Expr::ContextualNew { args, .. } if args.is_empty()
+    ));
+    assert!(matches!(
         parse_expr_only("new(\"Ada\", 42)"),
         Expr::ContextualNew {
             ref args,
@@ -3103,12 +3107,8 @@ fn default_braces_are_an_ordinary_call() {
 }
 
 #[test]
-fn parses_empty_braces_as_construction_in_expression_positions() {
-    assert!(matches!(
-        parse_expr_only("{}"),
-        Expr::RecordLiteral { fields, values, .. }
-            if fields.is_empty() && values.is_empty()
-    ));
+fn parses_empty_braces_as_unit_even_with_an_expected_type() {
+    assert!(matches!(parse_expr_only("{}"), Expr::Unit { .. }));
 
     let result = parse(
         r#"
@@ -3120,7 +3120,7 @@ fn blockBody() Unit {}
 
 fn lambdas() Unit {
     emptyCallback = () => {}
-    shapeCallback = () => {}
+    shapeCallback = () => { value: 1 }
 }
 "#,
     );
@@ -3132,8 +3132,7 @@ fn lambdas() Unit {
     };
     assert!(matches!(
         expression_body.body,
-        CallableBody::Expr(Expr::RecordLiteral { ref fields, ref values, .. })
-            if fields.is_empty() && values.is_empty()
+        CallableBody::Expr(Expr::Unit { .. })
     ));
 
     let Item::Function(empty_expression) = &program.items[2] else {
@@ -3141,8 +3140,7 @@ fn lambdas() Unit {
     };
     assert!(matches!(
         empty_expression.body,
-        CallableBody::Expr(Expr::RecordLiteral { ref fields, ref values, .. })
-            if fields.is_empty() && values.is_empty()
+        CallableBody::Expr(Expr::Unit { .. })
     ));
 
     let Item::Function(block_body) = &program.items[3] else {
@@ -3164,7 +3162,7 @@ fn lambdas() Unit {
         [Expr::Lambda {
             body: LambdaBody::Expr(expr),
             ..
-        }] if matches!(expr.as_ref(), Expr::RecordLiteral { fields, values, .. } if fields.is_empty() && values.is_empty())
+        }] if matches!(expr.as_ref(), Expr::Unit { .. })
     ));
     let Stmt::Binding(shape_callback) = &body.statements[1] else {
         panic!("expected shape callback binding");
@@ -3179,7 +3177,7 @@ fn lambdas() Unit {
 }
 
 #[test]
-fn parses_empty_lambda_braces_as_construction_across_newline_layout() {
+fn parses_empty_lambda_braces_as_unit_across_newline_layout() {
     let result = parse(
         r#"
 fn main() Unit {
@@ -3207,7 +3205,7 @@ fn main() Unit {
             [Expr::Lambda {
                 body: LambdaBody::Expr(expr),
                 ..
-            }] if matches!(expr.as_ref(), Expr::RecordLiteral { fields, values, .. } if fields.is_empty() && values.is_empty())
+            }] if matches!(expr.as_ref(), Expr::Unit { .. })
         ));
     }
 }

@@ -1858,8 +1858,15 @@ impl<'a> Parser<'a> {
             self.parse_braced_lambda_expr()
                 .map(ExpressionBraceBody::Expression)
         } else if self.looks_like_brace_record_literal(true) {
-            self.parse_brace_record_literal_expr()
-                .map(ExpressionBraceBody::Expression)
+            let expr = match self.parse_brace_record_literal_expr()? {
+                Expr::RecordLiteral {
+                    fields,
+                    values,
+                    span,
+                } if fields.is_empty() && values.is_empty() => Expr::Unit { span },
+                expr => expr,
+            };
+            Some(ExpressionBraceBody::Expression(expr))
         } else {
             self.parse_block().map(ExpressionBraceBody::Block)
         }

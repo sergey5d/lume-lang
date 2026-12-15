@@ -38,7 +38,7 @@ fn createPoint() Point = { x: 4, y: 5 }
 fn main() {
     user User = { rawName: "Ada" }
     named = User { rawName: "Lin" }
-    empty User = {}
+    empty User = new()
     alias Person = { rawName: "alias" }
     positional User = new("positional")
     payload Payload = new({ x: 7 })
