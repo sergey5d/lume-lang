@@ -1,0 +1,12 @@
+# FAIL_REGEX:
+# .*anonymous shape construction has no visible fields.*
+
+shape Hidden {
+    private value Int = 1
+}
+
+fn main() {
+    hidden = Hidden()
+    empty = { ...hidden }
+    println(empty is Unit)
+}

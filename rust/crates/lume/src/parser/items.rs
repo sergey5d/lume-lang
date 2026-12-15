@@ -436,6 +436,8 @@ impl<'a> Parser<'a> {
                 self.skip_newlines();
             }
             let end = self.consume(TokenKind::RBrace, "expected '}' after union variant")?;
+            let span = variant_start.cover(end);
+            self.check_shape_has_fields(kind, &variant_name, !fields.is_empty(), span);
             if kind == TypeKind::Object && !fields.is_empty() {
                 self.diagnostics.push(Diagnostic::error(
                     "object_union_variant_fields",
@@ -443,7 +445,7 @@ impl<'a> Parser<'a> {
                         "object union variant '{}' cannot declare instance fields; use 'class' or 'shape'",
                         variant_name
                     ),
-                    variant_start.cover(end),
+                    span,
                 ));
             }
             members.push(TypeMember::Case(EnumCaseDecl {
@@ -451,7 +453,7 @@ impl<'a> Parser<'a> {
                 kind,
                 name: variant_name,
                 fields,
-                span: variant_start.cover(end),
+                span,
             }));
             self.skip_newlines();
             if !self.match_token(TokenKind::Pipe) {
@@ -906,19 +908,15 @@ impl<'a> Parser<'a> {
         }
 
         let end = self.consume(TokenKind::RBrace, "expected '}' after type body")?;
-        if kind == TypeKind::Record
-            && !members
+        let span = start.cover(end);
+        self.check_shape_has_fields(
+            kind,
+            &name,
+            members
                 .iter()
-                .any(|member| matches!(member, TypeMember::Field(_)))
-        {
-            self.diagnostics.push(Diagnostic::error(
-                "empty_shape",
-                format!(
-                    "shape '{name}' declares no fields; fieldless data is Unit, and a nominal marker is a class or object"
-                ),
-                start.cover(end),
-            ));
-        }
+                .any(|member| matches!(member, TypeMember::Field(_))),
+            span,
+        );
         Some(TypeDecl {
             annotations,
             visibility,
@@ -930,8 +928,20 @@ impl<'a> Parser<'a> {
             mixins,
             mixin_initializers: Vec::new(),
             members,
-            span: start.cover(end),
+            span,
         })
+    }
+
+    fn check_shape_has_fields(&mut self, kind: TypeKind, name: &str, has_fields: bool, span: Span) {
+        if kind == TypeKind::Record && !has_fields {
+            self.diagnostics.push(Diagnostic::error(
+                "empty_shape",
+                format!(
+                    "shape '{name}' declares no fields; fieldless data is Unit, and a nominal marker is a class or object"
+                ),
+                span,
+            ));
+        }
     }
 
     fn starts_type_alias_decl(&self) -> bool {

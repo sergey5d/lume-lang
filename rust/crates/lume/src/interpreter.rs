@@ -4795,6 +4795,11 @@ impl<'a> Interpreter<'a> {
                 }
             }
         }
+        if out.is_empty() {
+            return Err(
+                self.runtime_error(span, "anonymous shape construction has no visible fields")
+            );
+        }
         Ok(Value::Record(Rc::new(RefCell::new(out))))
     }
 

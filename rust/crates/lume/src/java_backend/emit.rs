@@ -9310,6 +9310,9 @@ impl<'a> SourceBodyEmitter<'a> {
         expected: &ir::Type,
     ) -> Option<String> {
         if let ir::Type::Record(expected_fields) = expected {
+            if expected_fields.is_empty() {
+                return None;
+            }
             let emit_value = |value: &core::Expr, ty: &ir::Type| {
                 let value = self.emit_expr_against(value, bindings, ty)?;
                 // LumeShape.of accepts Object values, so Java lambdas need an

@@ -230,7 +230,7 @@ Inline union rules:
 - a declared union contains at least two alternatives
 - alternatives use `class`, `shape`, or `object`
 - a class alternative has nominal class semantics
-- a shape alternative has structural shape semantics with read-only field bindings
+- a shape alternative must declare at least one field and has structural shape semantics with read-only field bindings
 - an object alternative is fieldless and denotes one singleton value
 - alternatives declare data only; shared behavior belongs in `ext UnionName`
 - a declared union may list shared interfaces after its type parameters; the
@@ -1206,7 +1206,10 @@ selected = {
 
 Spread entries copy fields from a class, shape, or anonymous-shape value.
 Without a concrete expected shape target they produce a new anonymous shape;
-with one, they construct that target. Ordinary spreads are collision-protected.
+with one, they construct that target. An anonymous result must have at least one
+field after visibility and projection are applied. A spread that contributes no
+fields is allowed if other entries supply fields or the named target supplies
+construction defaults. Ordinary spreads are collision-protected.
 The compiler checks the complete literal, and every resulting field must have
 one unambiguous final provider. A field has a final provider when it comes from
 only one source or an explicit `field: value` selects it.

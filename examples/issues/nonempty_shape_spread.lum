@@ -1,0 +1,22 @@
+# EXPECT:
+# 7 42 9 true
+
+module examples/issues/nonempty_shape_spread
+
+shape Hidden {
+    private value Int = 1
+}
+
+shape Settings {
+    value Int = 42
+}
+
+fn main() {
+    hidden = Hidden()
+    explicit = { ...hidden, value: 7 }
+    defaults Settings = { ...hidden }
+    data = { value: 9 }
+    merged = { ...hidden, ...data }
+    unit = {}
+    println(explicit.value, defaults.value, merged.value, unit is Unit)
+}

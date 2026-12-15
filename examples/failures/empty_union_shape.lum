@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*shape 'Missing' declares no fields; fieldless data is Unit.*
+
+type Outcome = class Ready {} | shape Missing {} | object Cancelled {}
+
+fn main() {}

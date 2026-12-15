@@ -4088,6 +4088,140 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn check_shape_literal_fields(
+        &mut self,
+        fields: &[crate::ast::CallArg],
+        expected_fields: Option<&[(String, Ty)]>,
+    ) -> Vec<(String, Ty)> {
+        let explicit_names = fields
+            .iter()
+            .filter_map(|field| field.name.clone())
+            .collect::<HashSet<_>>();
+        let mut explicit_seen = HashSet::new();
+        let mut providers = HashMap::<String, ShapeFieldProvider>::new();
+        let mut actual_fields = Vec::new();
+        for field in fields {
+            if let Some(name) = &field.name {
+                let annotated_ty = field.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
+                if expected_fields.is_some_and(|fields| {
+                    !fields
+                        .iter()
+                        .any(|(expected_name, _)| expected_name == name)
+                }) {
+                    self.add_error(
+                        "invalid_contextual_construction",
+                        format!(
+                            "anonymous shape target has no construction field '{}'",
+                            name
+                        ),
+                        field.span,
+                    );
+                }
+                let expected_ty = annotated_ty.clone().unwrap_or_else(|| {
+                    expected_fields
+                        .and_then(|fields| {
+                            fields
+                                .iter()
+                                .find(|(expected_name, _)| expected_name == name)
+                        })
+                        .map(|(_, ty)| ty.clone())
+                        .unwrap_or(Ty::Unknown)
+                });
+                let actual = self.check_expr_against(&field.value, &expected_ty);
+                let field_ty = if let Some(annotated_ty) = annotated_ty {
+                    self.require_assignable(
+                        &actual,
+                        &annotated_ty,
+                        field.span,
+                        "invalid_field_initializer_type",
+                        format!(
+                            "field '{}' is annotated as '{}' but initializer has type '{}'",
+                            name,
+                            annotated_ty.describe(),
+                            actual.describe()
+                        ),
+                    );
+                    annotated_ty
+                } else {
+                    actual
+                };
+                if !explicit_seen.insert(name.clone()) {
+                    self.add_error(
+                        "duplicate_shape_field",
+                        format!("duplicate shape field '{}'", name),
+                        field.span,
+                    );
+                }
+                upsert_shape_field(&mut actual_fields, name.clone(), field_ty);
+                providers.insert(
+                    name.clone(),
+                    ShapeFieldProvider {
+                        source: format!("explicit field '{}'", name),
+                        conflicting_source: None,
+                        span: field.span,
+                    },
+                );
+            } else {
+                let Expr::Spread { value, .. } = &field.value else {
+                    self.add_error(
+                        "invalid_shape_spread",
+                        "internal shape spread representation is invalid",
+                        field.span,
+                    );
+                    continue;
+                };
+                let spread_ty = self.check_expr(value);
+                if let Some(spread_fields) = self.record_spread_shape_fields(&spread_ty, field.span)
+                {
+                    let source = self
+                        .describe_member_path(value)
+                        .unwrap_or_else(|| "spread expression".to_string());
+                    for (name, ty) in spread_fields {
+                        if explicit_names.contains(&name) {
+                            if !actual_fields.iter().any(|(existing, _)| existing == &name) {
+                                actual_fields.push((name, ty));
+                            }
+                            continue;
+                        }
+
+                        if let Some(provider) = providers.get_mut(&name) {
+                            provider.conflicting_source = Some(source.clone());
+                            provider.span = field.span;
+                        } else {
+                            actual_fields.push((name.clone(), ty));
+                            providers.insert(
+                                name,
+                                ShapeFieldProvider {
+                                    source: source.clone(),
+                                    conflicting_source: None,
+                                    span: field.span,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        for (name, provider) in providers {
+            if let Some(conflicting_source) = provider.conflicting_source {
+                self.add_error(
+                    "ambiguous_shape_field",
+                    format!(
+                        "field '{}' is provided by both '{}' and '{}'; select a value explicitly",
+                        name, provider.source, conflicting_source
+                    ),
+                    provider.span,
+                );
+            }
+        }
+        if let Some(expected_fields) = expected_fields {
+            // Only an explicit construction may discard spread-provided fields.
+            actual_fields
+                .retain(|(name, _)| expected_fields.iter().any(|(expected, _)| expected == name));
+        }
+        actual_fields
+    }
+
     fn check_block(&mut self, block: &Block) -> Ty {
         self.check_block_against(block, &Ty::Unknown)
     }
@@ -6149,137 +6283,17 @@ impl<'a> Checker<'a> {
                         Ty::Record(fields) => Some(fields.as_slice()),
                         _ => None,
                     };
-                    let explicit_names = fields
-                        .iter()
-                        .filter_map(|field| field.name.clone())
-                        .collect::<HashSet<_>>();
-                    let mut explicit_seen = HashSet::new();
-                    let mut providers = HashMap::<String, ShapeFieldProvider>::new();
-                    let mut actual_fields = Vec::new();
-                    for field in fields {
-                        if let Some(name) = &field.name {
-                            let annotated_ty =
-                                field.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
-                            if expected_fields.is_some_and(|fields| {
-                                !fields
-                                    .iter()
-                                    .any(|(expected_name, _)| expected_name == name)
-                            }) {
-                                self.add_error(
-                                    "invalid_contextual_construction",
-                                    format!(
-                                        "anonymous shape target has no construction field '{}'",
-                                        name
-                                    ),
-                                    field.span,
-                                );
-                            }
-                            let expected_ty = annotated_ty.clone().unwrap_or_else(|| {
-                                expected_fields
-                                    .and_then(|fields| {
-                                        fields
-                                            .iter()
-                                            .find(|(expected_name, _)| expected_name == name)
-                                    })
-                                    .map(|(_, ty)| ty.clone())
-                                    .unwrap_or(Ty::Unknown)
-                            });
-                            let actual = self.check_expr_against(&field.value, &expected_ty);
-                            let field_ty = if let Some(annotated_ty) = annotated_ty {
-                                self.require_assignable(
-                                    &actual,
-                                    &annotated_ty,
-                                    field.span,
-                                    "invalid_field_initializer_type",
-                                    format!(
-                                        "field '{}' is annotated as '{}' but initializer has type '{}'",
-                                        name,
-                                        annotated_ty.describe(),
-                                        actual.describe()
-                                    ),
-                                );
-                                annotated_ty
-                            } else {
-                                actual
-                            };
-                            if !explicit_seen.insert(name.clone()) {
-                                self.add_error(
-                                    "duplicate_shape_field",
-                                    format!("duplicate shape field '{}'", name),
-                                    field.span,
-                                );
-                            }
-                            upsert_shape_field(&mut actual_fields, name.clone(), field_ty);
-                            providers.insert(
-                                name.clone(),
-                                ShapeFieldProvider {
-                                    source: format!("explicit field '{}'", name),
-                                    conflicting_source: None,
-                                    span: field.span,
-                                },
-                            );
-                        } else {
-                            let Expr::Spread { value, .. } = &field.value else {
-                                self.add_error(
-                                    "invalid_shape_spread",
-                                    "internal shape spread representation is invalid",
-                                    field.span,
-                                );
-                                continue;
-                            };
-                            let spread_ty = self.check_expr(value);
-                            if let Some(spread_fields) =
-                                self.record_spread_shape_fields(&spread_ty, field.span)
-                            {
-                                let source = self
-                                    .describe_member_path(value)
-                                    .unwrap_or_else(|| "spread expression".to_string());
-                                for (name, ty) in spread_fields {
-                                    if explicit_names.contains(&name) {
-                                        if !actual_fields
-                                            .iter()
-                                            .any(|(existing, _)| existing == &name)
-                                        {
-                                            actual_fields.push((name, ty));
-                                        }
-                                        continue;
-                                    }
-
-                                    if let Some(provider) = providers.get_mut(&name) {
-                                        provider.conflicting_source = Some(source.clone());
-                                        provider.span = field.span;
-                                    } else {
-                                        actual_fields.push((name.clone(), ty));
-                                        providers.insert(
-                                            name,
-                                            ShapeFieldProvider {
-                                                source: source.clone(),
-                                                conflicting_source: None,
-                                                span: field.span,
-                                            },
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    for (name, provider) in providers {
-                        if let Some(conflicting_source) = provider.conflicting_source {
+                    let diagnostics_before = self.diagnostics.len();
+                    let actual_fields = self.check_shape_literal_fields(fields, expected_fields);
+                    if actual_fields.is_empty() {
+                        if self.diagnostics.len() == diagnostics_before {
                             self.add_error(
-                                "ambiguous_shape_field",
-                                format!(
-                                    "field '{}' is provided by both '{}' and '{}'; select a value explicitly",
-                                    name, provider.source, conflicting_source
-                                ),
-                                provider.span,
+                                "empty_shape",
+                                "anonymous shape construction has no visible fields; add an explicit field or use '()' for Unit",
+                                expr.span(),
                             );
                         }
-                    }
-                    if let Some(expected_fields) = expected_fields {
-                        // Only an explicit construction may discard spread-provided fields.
-                        actual_fields.retain(|(name, _)| {
-                            expected_fields.iter().any(|(expected, _)| expected == name)
-                        });
+                        return Ty::Unknown;
                     }
                     return Ty::Record(actual_fields);
                 }
@@ -12883,14 +12897,11 @@ impl<'a> Checker<'a> {
             }
         }
 
-        let expected_record = Ty::Record(
-            constructor_fields
-                .iter()
-                .map(|field| (field.name.clone(), field.ty.clone()))
-                .collect(),
-        );
-        let actual = self.check_expr_against(expr, &expected_record);
-        let actual_fields = self.structural_fields_for_type(&actual).unwrap_or_default();
+        let expected_fields = constructor_fields
+            .iter()
+            .map(|field| (field.name.clone(), field.ty.clone()))
+            .collect::<Vec<_>>();
+        let actual_fields = self.check_shape_literal_fields(fields, Some(&expected_fields));
 
         for field in &constructor_fields {
             let Some((_, actual_ty)) = actual_fields.iter().find(|(name, _)| name == &field.name)
