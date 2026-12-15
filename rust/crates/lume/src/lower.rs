@@ -1584,11 +1584,12 @@ impl<'a> FunctionLowerer<'a> {
                     self.invariant("yield should be rejected before lowering", stmt.span);
                     return;
                 };
-                let value = if stmt.spread {
-                    self.lower_expr(&stmt.value)
+                let expected = if stmt.spread {
+                    expected_item.map(ir::Type::list)
                 } else {
-                    self.lower_expr_with_expected(&stmt.value, expected_item.as_ref())
+                    expected_item
                 };
+                let value = self.lower_expr_with_expected(&stmt.value, expected.as_ref());
                 let intrinsic = if stmt.spread {
                     ir::Intrinsic::ListExtend
                 } else {
@@ -2859,13 +2860,15 @@ impl<'a> FunctionLowerer<'a> {
         &mut self,
         bindings: &[core::ForBinding],
         yield_body: &Block,
+        checked_item: Option<&TypeRef>,
         span: Span,
         expected: Option<&ir::Type>,
     ) -> ir::Operand {
-        let expected_item = expected.and_then(iterable_for_yield_expected_payload);
-        let item_ty = expected_item
-            .clone()
+        let item_ty = checked_item
+            .map(|ty| self.lower_type_ref(ty))
+            .or_else(|| expected.and_then(expected_vector_item_type).cloned())
             .unwrap_or_else(|| self.infer_yield_item_type(bindings, yield_body, &[]));
+        let expected_item = (!matches!(item_ty, ir::Type::Unknown)).then(|| item_ty.clone());
         let result = self.add_temp(ir::Type::list(item_ty));
         self.push_statement(ir::Statement {
             span: Some(span),
@@ -4465,15 +4468,6 @@ impl<'a> FunctionLowerer<'a> {
                     Some(*span),
                 )
             }
-            Expr::ListLiteral { items, .. }
-                if items.is_empty()
-                    && matches!(
-                        expected,
-                        ir::Type::Named { name, args } if name == "Vector" && args.len() == 1
-                    ) =>
-            {
-                self.lower_expr_from_rvalue_with_expected(expr, Some(expected))
-            }
             Expr::ListLiteral { items, span }
                 if list_literal_has_spread(items)
                     && self.spread_only_literal_is_map(items, Some(expected)) =>
@@ -4481,7 +4475,11 @@ impl<'a> FunctionLowerer<'a> {
                 self.lower_spread_map_literal(items, *span, Some(expected))
             }
             Expr::ListLiteral { items, span } if list_literal_has_spread(items) => {
-                self.lower_spread_list_literal(items, *span)
+                self.lower_spread_list_literal(items, *span, expected_vector_item_type(expected))
+            }
+            Expr::ListLiteral { .. } if let Some(item) = expected_vector_item_type(expected) => {
+                let vector = ir::Type::list(item.clone());
+                self.lower_expr_from_rvalue_with_expected(expr, Some(&vector))
             }
             Expr::Match { value, cases, span } => {
                 self.lower_match_expr_with_expected(value, cases, *span, Some(expected))
@@ -4509,10 +4507,17 @@ impl<'a> FunctionLowerer<'a> {
             Expr::ForYield {
                 bindings,
                 yield_body,
+                checked_item,
                 span,
             } => {
                 self.retain_source_expr(expr, Some(expected));
-                self.lower_for_yield_expr(bindings, yield_body, *span, Some(expected))
+                self.lower_for_yield_expr(
+                    bindings,
+                    yield_body,
+                    checked_item.as_ref(),
+                    *span,
+                    Some(expected),
+                )
             }
             Expr::Call { .. }
             | Expr::ContextualNew { .. }
@@ -4681,16 +4686,17 @@ impl<'a> FunctionLowerer<'a> {
             Expr::ForYield {
                 bindings,
                 yield_body,
+                checked_item,
                 span,
             } => {
                 self.retain_source_expr(expr, None);
-                self.lower_for_yield_expr(bindings, yield_body, *span, None)
+                self.lower_for_yield_expr(bindings, yield_body, checked_item.as_ref(), *span, None)
             }
             Expr::ListLiteral { items, span } if self.spread_only_literal_is_map(items, None) => {
                 self.lower_spread_map_literal(items, *span, None)
             }
             Expr::ListLiteral { items, span } if list_literal_has_spread(items) => {
-                self.lower_spread_list_literal(items, *span)
+                self.lower_spread_list_literal(items, *span, None)
             }
             Expr::ListLiteral { .. }
             | Expr::TupleLiteral { .. }
@@ -4763,8 +4769,15 @@ impl<'a> FunctionLowerer<'a> {
         self.lower_expr_from_rvalue_with_expected(expr, None)
     }
 
-    fn lower_spread_list_literal(&mut self, items: &[Expr], span: Span) -> ir::Operand {
-        let list = self.add_temp(ir::Type::list(ir::Type::Unknown));
+    fn lower_spread_list_literal(
+        &mut self,
+        items: &[Expr],
+        span: Span,
+        expected_item: Option<&ir::Type>,
+    ) -> ir::Operand {
+        let list = self.add_temp(ir::Type::list(
+            expected_item.cloned().unwrap_or(ir::Type::Unknown),
+        ));
         self.push_statement(ir::Statement {
             span: Some(span),
             kind: ir::StatementKind::Assign {
@@ -4780,7 +4793,7 @@ impl<'a> FunctionLowerer<'a> {
                 }
                 _ => (
                     ir::Intrinsic::ListAppend,
-                    self.lower_expr(item),
+                    self.lower_expr_with_expected(item, expected_item),
                     item.span(),
                 ),
             };
@@ -5307,8 +5320,14 @@ impl<'a> FunctionLowerer<'a> {
             Expr::ForYield {
                 bindings,
                 yield_body,
+                checked_item,
                 ..
-            } => ir::Type::list(self.infer_yield_item_type(bindings, yield_body, overrides)),
+            } => ir::Type::list(
+                checked_item
+                    .as_ref()
+                    .map(|ty| self.lower_type_ref(ty))
+                    .unwrap_or_else(|| self.infer_yield_item_type(bindings, yield_body, overrides)),
+            ),
             Expr::Match { .. } | Expr::Unary { .. } | Expr::Placeholder { .. } => ir::Type::Unknown,
         }
     }
@@ -7031,9 +7050,15 @@ impl<'a> FunctionLowerer<'a> {
             }
         }
         match expr {
-            Expr::ListLiteral { items, .. } if !list_literal_has_spread(items) => Some(
-                ir::RValue::List(items.iter().map(|item| self.lower_expr(item)).collect()),
-            ),
+            Expr::ListLiteral { items, .. } if !list_literal_has_spread(items) => {
+                let expected_item = expected.and_then(expected_vector_item_type);
+                Some(ir::RValue::List(
+                    items
+                        .iter()
+                        .map(|item| self.lower_expr_with_expected(item, expected_item))
+                        .collect(),
+                ))
+            }
             Expr::TupleLiteral { items, .. } => {
                 let expected_items = match expected {
                     Some(ir::Type::Tuple(expected_items))
@@ -10292,12 +10317,12 @@ fn unwrap_lifted_ir_type(ty: &ir::Type) -> Option<(LiftedIrFamily, ir::Type)> {
     }
 }
 
-fn iterable_for_yield_expected_payload(expected: &ir::Type) -> Option<ir::Type> {
+fn expected_vector_item_type(expected: &ir::Type) -> Option<&ir::Type> {
     match expected {
         ir::Type::Named { name, args }
             if (name == "Vector" || name == "Iterable") && args.len() == 1 =>
         {
-            Some(args[0].clone())
+            args.first()
         }
         _ => None,
     }

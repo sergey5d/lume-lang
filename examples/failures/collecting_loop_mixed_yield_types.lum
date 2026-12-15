@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# invalid_yield_type .*: cannot yield 'Str' in a loop collecting 'Int'
+
+fn main() {
+    mixed = for x <- [1] {
+        yield x
+        yield "text"
+    }
+    println(mixed.size)
+}

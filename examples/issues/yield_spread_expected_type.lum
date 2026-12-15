@@ -1,0 +1,33 @@
+# EXPECT:
+# 1 0
+# 2 3
+# 4 5
+# 6 7
+# 8 9
+
+module examples/issues/yield_spread_expected_type
+
+shape Point {
+    x Int
+    y Int
+}
+
+fn main() {
+    literal [Point] = for x <- [1] {
+        yield ...[new(x, 0)]
+    }
+    nested [Point] = for x <- [2] {
+        yield ...(for y <- [3] yield new(x, y))
+    }
+    tail Point? = ^Point(8, 9)
+    mixed [Point] = for x <- [4] {
+        yield ...[new(x, 5), ...[Point(6, 7)]]
+        yield ...tail
+    }
+
+    println(literal[0].x, literal[0].y)
+    println(nested[0].x, nested[0].y)
+    for point <- mixed {
+        println(point.x, point.y)
+    }
+}

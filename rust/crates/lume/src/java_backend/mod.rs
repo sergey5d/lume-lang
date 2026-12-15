@@ -4428,6 +4428,65 @@ fn main() {
     }
 
     #[test]
+    fn collecting_loop_values_match_interpreter() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        for (name, main, expected) in [
+            (
+                "collecting_loop_control_flow",
+                "Collecting_loop_control_flowMain",
+                "77\n2 3\n2 5\n2 4\nfirst 77\n4 99\n",
+            ),
+            (
+                "collecting_loop_element_type",
+                "Collecting_loop_element_typeMain",
+                "Int 5\nNamed 2\nNamed 2\n2\n2\nInt\n",
+            ),
+            (
+                "yield_spread_expected_type",
+                "Yield_spread_expected_typeMain",
+                "1 0\n2 3\n4 5\n6 7\n8 9\n",
+            ),
+        ] {
+            let source = root.join(format!("examples/issues/{name}.lum"));
+            let interpreted = run_path(&source, None).expect("run collecting loop");
+            assert!(
+                interpreted.diagnostics.is_empty(),
+                "{:?}",
+                interpreted.diagnostics
+            );
+            assert_eq!(interpreted.output, expected);
+            if !command_available("javac") || !command_available("java") {
+                continue;
+            }
+            let temp = temp_path(name);
+            let out = temp.join("out");
+            let classes = temp.join("classes");
+            let generated = generate_java_path(&source, JavaBackendOptions::new(&out)).unwrap();
+            assert!(
+                generated.diagnostics.is_empty(),
+                "{:?}",
+                generated.diagnostics
+            );
+            let mut sources = core_runtime_sources();
+            collect_java_sources(&out, &mut sources).unwrap();
+            fs::create_dir_all(&classes).unwrap();
+            run_checked(
+                Command::new("javac").arg("-d").arg(&classes).args(&sources),
+                "javac collecting loop",
+            );
+            let output = run_checked(
+                Command::new("java")
+                    .arg("-cp")
+                    .arg(&classes)
+                    .arg(format!("examples.issues.{name}.{main}")),
+                "java collecting loop",
+            );
+            assert_eq!(String::from_utf8_lossy(&output.stdout), interpreted.output);
+            let _ = fs::remove_dir_all(temp);
+        }
+    }
+
+    #[test]
     fn brace_construction_preserves_nonconstant_class_defaults() {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let source = root.join("examples/issues/brace_constructor_defaults.lum");

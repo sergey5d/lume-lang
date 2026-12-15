@@ -1,0 +1,59 @@
+# EXPECT:
+# 77
+# 2 3
+# 2 5
+# 2 4
+# first 77
+# 4 99
+
+module examples/issues/collecting_loop_control_flow
+
+fn compute() [Int] {
+    values = for x <- [1, 2] {
+        if x == 2 { return [77] }
+        yield x
+    }
+    [5000]
+}
+
+fn doubled() [Int] = for x <- [1, 2, 3] {
+    if x == 1 { continue }
+    if x == 3 { break }
+    yield ...for y <- [1, 2] yield x * y
+}
+
+fn prefix() Str {
+    print("first ")
+    "prefix"
+}
+
+fn finish(_prefix Str, values [Int]) [Int] = values
+
+fn callWithLoop() [Int] {
+    return finish(prefix(), for x <- [1, 2] {
+        if x == 2 { return [77] }
+        yield x
+    })
+}
+
+fn framed() [Int] = [0, ...for x <- [1, 2] yield x * 2, 99]
+
+fn main() {
+    println(compute()[0])
+    var xs = [1, 2]
+    xs := for x <- xs { yield x + 1 }
+    println(xs[0], xs[1])
+
+    var total = 0
+    counts = for x <- xs {
+        total += x
+        yield total
+    }
+    println(counts[0], counts[1])
+    assert(total == 5)
+
+    values = doubled()
+    println(values[0], values[1])
+    println(callWithLoop()[0])
+    println((for x <- [2, 3] yield x * 2)[0], framed()[3])
+}

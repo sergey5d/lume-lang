@@ -887,8 +887,10 @@ fn expression(expr: &mut Expr, subst: &HashMap<String, TypeRef>) {
         Expr::ForYield {
             bindings,
             yield_body,
+            checked_item,
             ..
         } => {
+            optional_type(checked_item, subst);
             for_bindings(bindings, subst);
             block(yield_body, subst);
         }

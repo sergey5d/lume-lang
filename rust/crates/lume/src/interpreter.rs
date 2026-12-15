@@ -27,7 +27,7 @@ use crate::{
     resolver::{LoadedModule, LocatedDiagnostic, ModuleGraph, load_module_graph},
     runtime,
     source::{LineColumn, Span},
-    typecheck::check_path,
+    typecheck::{CheckedYieldTypes, YieldTypes, check_graph},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -122,23 +122,23 @@ pub fn run_path_with_args(
     program_args: &[String],
 ) -> Result<PathRunResult, String> {
     let path = path.as_ref();
-    let checked = check_path(path)?;
-    if !checked.diagnostics.is_empty() {
+    let (graph, root_path) = load_module_graph(path)?;
+    let checked = check_graph(graph.clone(), root_path.clone())?;
+    if !checked.result.diagnostics.is_empty() {
         return Ok(PathRunResult {
-            diagnostics: checked.diagnostics,
-            warnings: checked.warnings,
+            diagnostics: checked.result.diagnostics,
+            warnings: checked.result.warnings,
             output: String::new(),
             return_value: None,
         });
     }
-    let warnings = checked.warnings;
+    let warnings = checked.result.warnings;
 
-    let (graph, root_path) = load_module_graph(path)?;
     let root_module = graph
         .modules
         .get(&root_path)
         .ok_or_else(|| format!("loaded root module missing {}", root_path.display()))?;
-    let program = merged_runtime_program(&graph, &root_path)?;
+    let program = merged_runtime_program(&graph, &root_path, &checked.yield_types)?;
 
     let lowered = lower_program(&program);
     if !lowered.diagnostics.is_empty() {
@@ -178,23 +178,23 @@ pub fn run_path_with_args(
 
 pub fn test_path(path: impl AsRef<Path>) -> Result<PathRunResult, String> {
     let path = path.as_ref();
-    let checked = check_path(path)?;
-    if !checked.diagnostics.is_empty() {
+    let (graph, root_path) = load_module_graph(path)?;
+    let checked = check_graph(graph.clone(), root_path.clone())?;
+    if !checked.result.diagnostics.is_empty() {
         return Ok(PathRunResult {
-            diagnostics: checked.diagnostics,
-            warnings: checked.warnings,
+            diagnostics: checked.result.diagnostics,
+            warnings: checked.result.warnings,
             output: String::new(),
             return_value: None,
         });
     }
-    let warnings = checked.warnings;
+    let warnings = checked.result.warnings;
 
-    let (graph, root_path) = load_module_graph(path)?;
     let root_module = graph
         .modules
         .get(&root_path)
         .ok_or_else(|| format!("loaded root module missing {}", root_path.display()))?;
-    let program = merged_runtime_program(&graph, &root_path)?;
+    let program = merged_runtime_program(&graph, &root_path, &checked.yield_types)?;
 
     let lowered = lower_program(&program);
     if !lowered.diagnostics.is_empty() {
@@ -235,6 +235,7 @@ pub fn test_path(path: impl AsRef<Path>) -> Result<PathRunResult, String> {
 pub(crate) fn merged_runtime_program(
     graph: &ModuleGraph,
     root: &PathBuf,
+    yield_types: &CheckedYieldTypes,
 ) -> Result<ast::Program, String> {
     let mut order = Vec::new();
     let mut seen = HashSet::new();
@@ -254,9 +255,16 @@ pub(crate) fn merged_runtime_program(
 
     let function_names = runtime_function_names(graph, &order, root);
 
-    merged
-        .items
-        .extend(prepare_runtime_module(root_module, graph, true, &function_names).items);
+    merged.items.extend(
+        prepare_runtime_module(
+            root_module,
+            graph,
+            true,
+            &function_names,
+            yield_types.get(root),
+        )
+        .items,
+    );
     for path in order {
         if &path == root {
             continue;
@@ -264,9 +272,16 @@ pub(crate) fn merged_runtime_program(
         let Some(module) = graph.modules.get(&path) else {
             continue;
         };
-        merged
-            .items
-            .extend(prepare_runtime_module(module, graph, false, &function_names).items);
+        merged.items.extend(
+            prepare_runtime_module(
+                module,
+                graph,
+                false,
+                &function_names,
+                yield_types.get(&path),
+            )
+            .items,
+        );
     }
 
     Ok(merged)
@@ -334,6 +349,7 @@ fn runtime_function_names(
 struct RuntimeModule<'a> {
     module: &'a LoadedModule,
     names: HashMap<(usize, usize), String>,
+    yield_types: Option<&'a YieldTypes>,
 }
 
 impl std::ops::Deref for RuntimeModule<'_> {
@@ -349,6 +365,7 @@ fn prepare_runtime_module(
     graph: &ModuleGraph,
     is_root: bool,
     function_names: &RuntimeFunctionNames,
+    yield_types: Option<&YieldTypes>,
 ) -> ast::Program {
     let mut program = module.program.clone();
     let mut names = HashMap::new();
@@ -369,7 +386,11 @@ fn prepare_runtime_module(
             }
         }
     }
-    let module = RuntimeModule { module, names };
+    let module = RuntimeModule {
+        module,
+        names,
+        yield_types,
+    };
     rewrite_program_for_runtime(&mut program, &module, graph);
     program.imports.clear();
     if module.source == crate::resolver::ModuleSource::Library {
@@ -897,8 +918,17 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
         ast::Expr::ForYield {
             bindings,
             yield_body,
-            ..
+            checked_item,
+            span,
         } => {
+            if let Some(item) = module
+                .yield_types
+                .and_then(|types| types.get(&(span.start, span.end)))
+            {
+                let mut item = item.clone();
+                rewrite_type_ref_for_runtime(&mut item, module);
+                *checked_item = Some(item);
+            }
             for binding in bindings {
                 rewrite_for_binding_for_runtime(binding, module, graph);
             }
@@ -9926,7 +9956,7 @@ fn upsert_runtime_record_field(fields: &mut Vec<(String, Value)>, name: String, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{SourceFile, check_program, lex, parse_program};
+    use crate::{SourceFile, check_path, check_program, lex, parse_program};
     use std::{
         fs,
         path::{Path, PathBuf},

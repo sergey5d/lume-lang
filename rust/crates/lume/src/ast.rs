@@ -847,6 +847,8 @@ pub enum Expr {
     ForYield {
         bindings: Vec<ForBinding>,
         yield_body: Block,
+        // Filled from the checker when preparing a program for lowering.
+        checked_item: Option<TypeRef>,
         span: Span,
     },
     Lambda {

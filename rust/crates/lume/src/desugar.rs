@@ -338,10 +338,12 @@ pub fn desugar_expr(expr: &ast::Expr) -> core::Expr {
         ast::Expr::ForYield {
             bindings,
             yield_body,
+            checked_item,
             span,
         } => core::Expr::ForYield {
             bindings: bindings.iter().map(desugar_for_binding).collect(),
             yield_body: desugar_block(yield_body),
+            checked_item: checked_item.clone(),
             span: *span,
         },
         ast::Expr::Lambda { params, body, span } => core::Expr::Lambda {

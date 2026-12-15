@@ -244,6 +244,7 @@ impl<'a> Parser<'a> {
             span: start.cover(yield_body.span),
             bindings: vec![binding],
             yield_body,
+            checked_item: None,
         })
     }
 

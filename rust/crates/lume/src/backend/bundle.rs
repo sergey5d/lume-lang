@@ -48,21 +48,21 @@ pub(crate) fn build_backend_bundle_from_graph(
     root_path: PathBuf,
 ) -> Result<BackendBundleResult, String> {
     let checked = check_graph(graph.clone(), root_path.clone())?;
-    if !checked.diagnostics.is_empty() {
+    if !checked.result.diagnostics.is_empty() {
         return Ok(BackendBundleResult {
-            diagnostics: checked.diagnostics,
-            warnings: checked.warnings,
+            diagnostics: checked.result.diagnostics,
+            warnings: checked.result.warnings,
             bundle: None,
         });
     }
-    let warnings = checked.warnings;
+    let warnings = checked.result.warnings;
 
     let root_module = graph
         .modules
         .get(&root_path)
         .ok_or_else(|| format!("loaded root module missing {}", root_path.display()))?;
     let root_display_path = root_module.display_path.clone();
-    let ast = merged_runtime_program(&graph, &root_path)?;
+    let ast = merged_runtime_program(&graph, &root_path, &checked.yield_types)?;
 
     let lowered = lower_program(&ast);
     if !lowered.diagnostics.is_empty() {

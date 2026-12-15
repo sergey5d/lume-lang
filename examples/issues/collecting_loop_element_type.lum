@@ -1,0 +1,56 @@
+# EXPECT:
+# Int 5
+# Named 2
+# Named 2
+# 2
+# 2
+# Int
+
+module examples/issues/collecting_loop_element_type
+
+interface Named {
+    get name Str
+}
+
+class Person with Named {
+    name Str
+}
+
+class Company with Named {
+    name Str
+}
+
+fn elementType[T](values [T]) Str = typeOf[T].name!
+
+fn main() {
+    inferred = for let (x, y) <- [(2, 3)] {
+        total = x + y
+        yield total
+    }
+    println(elementType(inferred), inferred[0])
+
+    contextual [Named] = for _ <- [1] {
+        yield Person("Ada")
+        yield Company("Acme")
+    }
+    println(elementType(contextual), contextual.size)
+
+    common = for _ <- [1] {
+        yield Company("Acme")
+        yield Person("Ada")
+    }
+    println(elementType(common), common.size)
+
+    explicitAny [Any] = for _ <- [1] {
+        yield 1
+        yield "text"
+    }
+    println(explicitAny.size)
+
+    explicitUnion [Int | Str] = for _ <- [1] {
+        yield 1
+        yield "text"
+    }
+    println(explicitUnion.size)
+    println(elementType(for x <- [1] yield x))
+}

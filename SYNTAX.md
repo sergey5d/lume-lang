@@ -3939,8 +3939,14 @@ Rules:
   through a lambda, and not in a `defer` block.
 - A loop expression must yield at least once in its body; a loop whose body
   never yields is a statement.
-- The element type is the join of the yielded types; an expected `[T]` type
-  flows into each `yield`. `yield ...source` requires an iterable source.
+- An expected `[T]` or `Iterable[T]` supplies the element type. Otherwise the
+  first yield determines it. Later yields must fit that type or share one
+  unambiguous most specific interface with the preceding yields. A loop does not
+  infer `Any` as a common type or synthesize a union from incompatible yields.
+  To collect unrelated values, write an element type such as `[Int | Str]` or
+  `[Any]` explicitly. `yield ...source` uses the source's iterable element type.
+  A known element type also supplies context to a vector literal or collecting
+  loop used as the spread source.
 - A loop expression is an ordinary expression: an initializer, an argument, a
   callable body, or the tail of a block. In statement position its result would
   be discarded, which is an error.

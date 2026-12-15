@@ -2312,6 +2312,13 @@ impl<'a> SourceBodyEmitter<'a> {
         format!("__{prefix}{}", self.synthetic_id(group, source_id))
     }
 
+    fn fresh_synthetic_name(&self, prefix: &'static str) -> String {
+        let mut names = self.synthetic_names.borrow_mut();
+        let group = names.entry(prefix).or_default();
+        group.next += 1;
+        format!("__{prefix}{}", group.next)
+    }
+
     fn emit_body(&self, body: &core::CallableBody) -> Option<String> {
         self.emit_body_with_bindings(body, HashMap::new(), HashMap::new())
     }
@@ -2507,50 +2514,37 @@ impl<'a> SourceBodyEmitter<'a> {
                             binding_types.insert(binding.name.clone(), local_ty);
                             continue;
                         }
+                        let emitted = self.emit_statement_value(
+                            out,
+                            value,
+                            Some(&local_ty),
+                            indent,
+                            bindings,
+                            binding_types,
+                            used_locals,
+                            loop_depth,
+                        )?;
                         out.push_str(indent);
                         out.push_str(&self.names.value_type(&local_ty));
                         out.push(' ');
                         out.push_str(&java_name);
                         out.push_str(" = ");
-                        out.push_str(&self.emit_expr_against(value, &bindings, &local_ty)?);
+                        out.push_str(&emitted);
                         out.push_str(";\n");
                         bindings.insert(binding.name.clone(), java_name);
                         binding_types.insert(binding.name.clone(), local_ty);
                     }
                 }
                 core::Stmt::Return(statement) => {
-                    if self.lambda_returns_unit() {
-                        if let Some(value) = &statement.value {
-                            self.emit_returning_expr(out, value, indent, bindings, binding_types)?;
-                        } else {
-                            out.push_str(indent);
-                            out.push_str("return lume.core.LumeUnit.INSTANCE;\n");
-                        }
-                        continue;
-                    }
-                    if is_java_void_type(&self.function.return_ty) {
-                        if let Some(value) = &statement.value
-                            && !is_unit_literal(value)
-                        {
-                            out.push_str(indent);
-                            out.push_str(&self.emit_expr(value, &bindings)?);
-                            out.push_str(";\n");
-                        }
-                        out.push_str(indent);
-                        out.push_str("return;\n");
-                        continue;
-                    }
-                    out.push_str(indent);
-                    out.push_str("return");
-                    if let Some(value) = &statement.value {
-                        out.push(' ');
-                        out.push_str(&self.emit_expr_against(
-                            value,
-                            &bindings,
-                            &self.function.return_ty,
-                        )?);
-                    }
-                    out.push_str(";\n");
+                    self.emit_explicit_return(
+                        out,
+                        statement.value.as_ref(),
+                        indent,
+                        bindings,
+                        binding_types,
+                        used_locals,
+                        loop_depth,
+                    )?;
                 }
                 core::Stmt::Assignment(statement)
                     if statement.targets.len() == 1
@@ -2663,6 +2657,30 @@ impl<'a> SourceBodyEmitter<'a> {
                         }
                         return None;
                     }
+                    if collecting_value(&statement.values[0]) {
+                        let receiver = self.emit_expr(receiver, bindings)?;
+                        let index = self.emit_expr_against(index, bindings, &args[0])?;
+                        let base =
+                            self.synthetic_name("assignmentMap", "map", statement.span.start);
+                        let key = self.synthetic_name("assignmentKey", "key", statement.span.start);
+                        out.push_str(&format!("{indent}var {base} = {receiver};\n"));
+                        out.push_str(&format!(
+                            "{indent}{} {key} = {index};\n",
+                            self.names.value_type(&args[0])
+                        ));
+                        let value = self.emit_statement_value(
+                            out,
+                            &statement.values[0],
+                            Some(&args[1]),
+                            indent,
+                            bindings,
+                            binding_types,
+                            used_locals,
+                            loop_depth,
+                        )?;
+                        out.push_str(&format!("{indent}{base}.set({key}, {value});\n"));
+                        continue;
+                    }
                     out.push_str(indent);
                     out.push_str(&self.emit_expr(receiver, bindings).or_else(|| {
                         if std::env::var_os("LUME_JAVA_DEBUG_STUBS").is_some() {
@@ -2726,17 +2744,46 @@ impl<'a> SourceBodyEmitter<'a> {
                 {
                     let mut target =
                         self.emit_assignment_target(&statement.targets[0], &bindings)?;
+                    if collecting_value(&statement.values[0])
+                        && let core::Expr::Member { receiver, name, .. } = &statement.targets[0]
+                    {
+                        let local = self.synthetic_name(
+                            "assignmentReceiver",
+                            "receiver",
+                            statement.span.start,
+                        );
+                        out.push_str(&format!(
+                            "{indent}var {local} = {};\n",
+                            self.emit_expr(receiver, bindings)?
+                        ));
+                        target = format!("{local}.{}", java_member_name(name));
+                    }
                     let value = match statement.operator {
-                        ast::AssignOp::Assign | ast::AssignOp::Reassign => self
-                            .assignment_target_type(
+                        ast::AssignOp::Assign | ast::AssignOp::Reassign => {
+                            let target_ty = self.assignment_target_type(
                                 &statement.targets[0],
-                                &bindings,
-                                &binding_types,
-                            )
-                            .and_then(|target_ty| {
-                                self.emit_expr_against(&statement.values[0], &bindings, &target_ty)
-                            })
-                            .or_else(|| self.emit_expr(&statement.values[0], &bindings))?,
+                                bindings,
+                                binding_types,
+                            );
+                            let value = &statement.values[0];
+                            if collecting_value(value) {
+                                self.emit_statement_value(
+                                    out,
+                                    value,
+                                    target_ty.as_ref(),
+                                    indent,
+                                    bindings,
+                                    binding_types,
+                                    used_locals,
+                                    loop_depth,
+                                )?
+                            } else {
+                                target_ty
+                                    .as_ref()
+                                    .and_then(|ty| self.emit_expr_against(value, bindings, ty))
+                                    .or_else(|| self.emit_expr(value, bindings))?
+                            }
+                        }
                         _ => self.emit_expr(&statement.values[0], &bindings)?,
                     };
                     let operator = match statement.operator {
@@ -2852,7 +2899,16 @@ impl<'a> SourceBodyEmitter<'a> {
                 )?,
                 core::Stmt::Yield(statement) => {
                     let target = self.yield_targets.borrow().last().cloned()?;
-                    let value = self.emit_expr(&statement.value, &bindings)?;
+                    let value = self.emit_statement_value(
+                        out,
+                        &statement.value,
+                        None,
+                        indent,
+                        bindings,
+                        binding_types,
+                        used_locals,
+                        loop_depth,
+                    )?;
                     let method = if statement.spread { "addAll" } else { "add" };
                     out.push_str(indent);
                     out.push_str(&format!("{target}.{method}({value});\n"));
@@ -2875,15 +2931,40 @@ impl<'a> SourceBodyEmitter<'a> {
                     self.emit_try_statement(out, value, *span, indent, bindings)?;
                 }
                 core::Stmt::Expr(statement) if is_tail && returns_tail => {
-                    self.emit_returning_expr(
-                        out,
-                        &statement.expr,
-                        indent,
-                        &bindings,
-                        &binding_types,
-                    )?;
+                    if collecting_value(&statement.expr) {
+                        self.emit_explicit_return(
+                            out,
+                            Some(&statement.expr),
+                            indent,
+                            bindings,
+                            binding_types,
+                            used_locals,
+                            loop_depth,
+                        )?;
+                    } else {
+                        self.emit_returning_expr(
+                            out,
+                            &statement.expr,
+                            indent,
+                            bindings,
+                            binding_types,
+                        )?;
+                    }
                 }
                 core::Stmt::Expr(statement) if is_unit_literal(&statement.expr) => {}
+                core::Stmt::Expr(statement) if collecting_value(&statement.expr) => {
+                    let value = self.emit_statement_value(
+                        out,
+                        &statement.expr,
+                        None,
+                        indent,
+                        bindings,
+                        binding_types,
+                        used_locals,
+                        loop_depth,
+                    )?;
+                    out.push_str(&format!("{indent}{value};\n"));
+                }
                 core::Stmt::Expr(statement) => {
                     out.push_str(indent);
                     // `value!` lowers to a cast, which Java does not accept as a statement.
@@ -2976,7 +3057,7 @@ impl<'a> SourceBodyEmitter<'a> {
         out.push_str(&self.names.value_type(&value_ty));
         out.push(' ');
         out.push_str(&temp);
-        if matches!(value, core::Expr::If { .. }) {
+        if matches!(value, core::Expr::If { .. }) || collecting_value(value) {
             out.push_str(" = ");
             out.push_str(&java_default_value(&value_ty));
             out.push_str(";\n");
@@ -3627,34 +3708,15 @@ impl<'a> SourceBodyEmitter<'a> {
         loop_depth: usize,
     ) -> Option<()> {
         match expr {
-            core::Expr::Return { value, .. } => {
-                if self.lambda_returns_unit() {
-                    if let Some(value) = value {
-                        return self.emit_returning_expr(
-                            out,
-                            value,
-                            indent,
-                            bindings,
-                            binding_types,
-                        );
-                    }
-                    out.push_str(indent);
-                    out.push_str("return lume.core.LumeUnit.INSTANCE;\n");
-                    return Some(());
-                }
-                out.push_str(indent);
-                out.push_str("return");
-                if let Some(value) = value {
-                    out.push(' ');
-                    out.push_str(&self.emit_expr_against(
-                        value,
-                        bindings,
-                        &self.function.return_ty,
-                    )?);
-                }
-                out.push_str(";\n");
-                Some(())
-            }
+            core::Expr::Return { value, .. } => self.emit_explicit_return(
+                out,
+                value.as_deref(),
+                indent,
+                bindings,
+                binding_types,
+                &mut HashSet::new(),
+                loop_depth,
+            ),
             core::Expr::Break { .. } if loop_depth > 0 => {
                 out.push_str(indent);
                 out.push_str("break;\n");
@@ -3676,6 +3738,9 @@ impl<'a> SourceBodyEmitter<'a> {
         bindings: &HashMap<String, String>,
         binding_types: &HashMap<String, ir::Type>,
     ) -> Option<String> {
+        if collecting_value(expr) {
+            return None;
+        }
         let core::Expr::If {
             condition_clauses,
             then_block,
@@ -3791,31 +3856,243 @@ impl<'a> SourceBodyEmitter<'a> {
             core::Expr::Return { .. } | core::Expr::Break { .. } | core::Expr::Continue { .. } => {
                 self.emit_jump_expr(out, expr, indent, bindings, binding_types, loop_depth)
             }
-            core::Expr::ForYield {
-                bindings: generators,
-                yield_body,
-                span,
-            } => self.emit_for_yield_assignment(
+            core::Expr::Block { body, .. } if collecting_value(expr) => {
+                out.push_str(&format!("{indent}{{\n"));
+                self.emit_assigning_block(
+                    out,
+                    target,
+                    target_ty,
+                    body,
+                    &format!("{indent}    "),
+                    bindings,
+                    binding_types,
+                    used_locals,
+                    loop_depth,
+                )?;
+                out.push_str(&format!("{indent}}}\n"));
+                Some(())
+            }
+            core::Expr::ForYield { .. } => {
+                let local = self.emit_collecting_loop(
+                    out,
+                    expr,
+                    indent,
+                    bindings,
+                    binding_types,
+                    used_locals,
+                    loop_depth,
+                )?;
+                out.push_str(&format!("{indent}{target} = {local};\n"));
+                Some(())
+            }
+            _ => {
+                let value = self.emit_statement_value(
+                    out,
+                    expr,
+                    Some(target_ty),
+                    indent,
+                    bindings,
+                    binding_types,
+                    used_locals,
+                    loop_depth,
+                )?;
+                out.push_str(indent);
+                out.push_str(target);
+                out.push_str(" = ");
+                out.push_str(&value);
+                out.push_str(";\n");
+                Some(())
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_statement_value(
+        &self,
+        out: &mut String,
+        expr: &core::Expr,
+        expected: Option<&ir::Type>,
+        indent: &str,
+        bindings: &HashMap<String, String>,
+        binding_types: &HashMap<String, ir::Type>,
+        used_locals: &mut HashSet<ir::LocalId>,
+        loop_depth: usize,
+    ) -> Option<String> {
+        if !collecting_value(expr) {
+            return match expected {
+                Some(ty) => self.emit_expr_against(expr, bindings, ty),
+                None => self.emit_expr(expr, bindings),
+            };
+        }
+        if matches!(expr, core::Expr::ForYield { .. }) {
+            return self.emit_collecting_loop(
                 out,
-                target,
-                generators,
-                yield_body,
-                *span,
+                expr,
                 indent,
                 bindings,
                 binding_types,
                 used_locals,
                 loop_depth,
-            ),
-            _ => {
-                out.push_str(indent);
-                out.push_str(target);
-                out.push_str(" = ");
-                out.push_str(&self.emit_expr_against(expr, bindings, target_ty)?);
-                out.push_str(";\n");
-                Some(())
-            }
+            );
         }
+        if let core::Expr::ListLiteral { items, span } = expr {
+            let item_ty = expected
+                .and_then(vector_element_type)
+                .cloned()
+                .or_else(|| {
+                    self.source_expr_expected(*span)
+                        .filter(|ty| vector_element_type(ty).is_some())
+                        .or_else(|| self.source_expr_type(*span))
+                        .or_else(|| self.expr_type(expr, bindings))
+                        .as_ref()
+                        .and_then(vector_element_type)
+                        .cloned()
+                })?;
+            let ty = ir::Type::list(item_ty.clone());
+            let local = self.synthetic_name("loopList", "loopList", span.start);
+            out.push_str(&format!(
+                "{indent}{} {local} = lume.core.LumeVector.of();\n",
+                self.names.value_type(&ty)
+            ));
+            for item in items {
+                let (method, value, expected) = match item {
+                    core::Expr::Spread { value, .. } => ("addAll", value.as_ref(), None),
+                    value => ("add", value, Some(&item_ty)),
+                };
+                let emitted = self.emit_statement_value(
+                    out,
+                    value,
+                    expected,
+                    indent,
+                    bindings,
+                    binding_types,
+                    used_locals,
+                    loop_depth,
+                )?;
+                out.push_str(&format!("{indent}{local}.{method}({emitted});\n"));
+            }
+            return Some(local);
+        }
+        if matches!(
+            expr,
+            core::Expr::Call { .. }
+                | core::Expr::TupleLiteral { .. }
+                | core::Expr::Member { .. }
+                | core::Expr::Index { .. }
+        ) {
+            let mut rewritten = expr.clone();
+            let mut rewritten_bindings = bindings.clone();
+            let mut snapshot = |operand: &mut core::Expr| -> Option<()> {
+                let ty = self.source_expr_type(operand.span()).or_else(|| {
+                    self.expr_type_with_binding_types(operand, bindings, binding_types)
+                })?;
+                let value = self.emit_statement_value(
+                    out,
+                    operand,
+                    Some(&ty),
+                    indent,
+                    bindings,
+                    binding_types,
+                    used_locals,
+                    loop_depth,
+                )?;
+                let span = operand.span();
+                let local = self.fresh_synthetic_name("beforeLoop");
+                out.push_str(&format!(
+                    "{indent}{} {local} = {value};\n",
+                    self.names.value_type(&ty)
+                ));
+                rewritten_bindings.insert(local.clone(), local.clone());
+                *operand = core::Expr::Identifier { name: local, span };
+                Some(())
+            };
+            // Snapshot preceding operands too: moving only the loop would reorder effects.
+            match &mut rewritten {
+                core::Expr::Call {
+                    callee, args, span, ..
+                } => {
+                    let callee_only = !args
+                        .iter()
+                        .any(|arg| collecting_value(spread_value(&arg.value)));
+                    let call = self.source_call(*span);
+                    if call.is_some_and(|call| matches!(call.callee, ir::Callee::Indirect(_))) {
+                        snapshot(callee)?;
+                    } else {
+                        let target = match callee.as_mut() {
+                            core::Expr::Index {
+                                receiver,
+                                explicit_type_args: Some(_),
+                                ..
+                            } => receiver.as_mut(),
+                            target => target,
+                        };
+                        if let core::Expr::Member { receiver, .. } = target
+                            && (collecting_value(receiver)
+                                || !callee_only
+                                    && call.is_some_and(|call| {
+                                        matches!(call.callee, ir::Callee::Method { .. })
+                                    }))
+                        {
+                            snapshot(receiver)?;
+                        }
+                    }
+                    if let Some(last) = args
+                        .iter()
+                        .rposition(|arg| collecting_value(spread_value(&arg.value)))
+                    {
+                        for arg in &mut args[..=last] {
+                            snapshot(spread_value_mut(&mut arg.value))?;
+                        }
+                    }
+                }
+                core::Expr::TupleLiteral { items, .. } => {
+                    let last = items
+                        .iter()
+                        .rposition(|item| collecting_value(spread_value(item)))?;
+                    for item in &mut items[..=last] {
+                        snapshot(spread_value_mut(item))?;
+                    }
+                }
+                core::Expr::Member { receiver, .. } => snapshot(receiver)?,
+                core::Expr::Index {
+                    receiver,
+                    index,
+                    explicit_type_args,
+                    ..
+                } => {
+                    snapshot(receiver)?;
+                    if explicit_type_args.is_none() && collecting_value(index) {
+                        snapshot(index)?;
+                    }
+                }
+                _ => unreachable!(),
+            }
+            return match expected {
+                Some(ty) => self.emit_expr_against(&rewritten, &rewritten_bindings, ty),
+                None => self.emit_expr(&rewritten, &rewritten_bindings),
+            };
+        }
+        let ty = expected
+            .cloned()
+            .or_else(|| self.source_expr_type(expr.span()))
+            .or_else(|| self.expr_type_with_binding_types(expr, bindings, binding_types))?;
+        let local = self.synthetic_name("collectedValue", "collectedValue", expr.span().start);
+        out.push_str(&format!(
+            "{indent}{} {local};\n",
+            self.names.value_type(&ty)
+        ));
+        self.emit_assigning_expr(
+            out,
+            &local,
+            &ty,
+            expr,
+            indent,
+            bindings,
+            binding_types,
+            used_locals,
+            loop_depth,
+        )?;
+        Some(local)
     }
 
     fn emit_assigning_block(
@@ -4770,32 +5047,42 @@ impl<'a> SourceBodyEmitter<'a> {
         }
     }
 
+    /// Collect into a fresh local so the source assignment happens only after
+    /// the loop completes, even if the generator reads the assignment target.
     #[allow(clippy::too_many_arguments)]
-    /// A loop used as an expression: `target` starts empty and the body's `yield`
-    /// statements append to it.
-    #[allow(clippy::too_many_arguments)]
-    fn emit_for_yield_assignment(
+    fn emit_collecting_loop(
         &self,
         out: &mut String,
-        target: &str,
-        generators: &[core::ForBinding],
-        yield_body: &core::Block,
-        span: crate::source::Span,
+        expr: &core::Expr,
         indent: &str,
         bindings: &HashMap<String, String>,
         binding_types: &HashMap<String, ir::Type>,
         used_locals: &mut HashSet<ir::LocalId>,
         loop_depth: usize,
-    ) -> Option<()> {
-        out.push_str(indent);
-        out.push_str(target);
-        out.push_str(" = lume.core.LumeVector.of();\n");
+    ) -> Option<String> {
+        let core::Expr::ForYield {
+            bindings: generators,
+            yield_body,
+            span,
+            ..
+        } = expr
+        else {
+            return None;
+        };
+        let ty = self
+            .source_expr_type(*span)
+            .or_else(|| self.expr_type(expr, bindings))?;
+        let target = self.synthetic_name("loopResult", "loopResult", span.start);
+        out.push_str(&format!(
+            "{indent}{} {target} = lume.core.LumeVector.of();\n",
+            self.names.value_type(&ty)
+        ));
         let statement = core::ForStmt {
             bindings: generators.to_vec(),
             body: yield_body.clone(),
-            span,
+            span: *span,
         };
-        self.yield_targets.borrow_mut().push(target.to_string());
+        self.yield_targets.borrow_mut().push(target.clone());
         let result = self.emit_for_statement(
             out,
             &statement,
@@ -4806,7 +5093,7 @@ impl<'a> SourceBodyEmitter<'a> {
             loop_depth,
         );
         self.yield_targets.borrow_mut().pop();
-        result
+        result.map(|()| target)
     }
 
     fn emit_for_statement(
@@ -4847,7 +5134,16 @@ impl<'a> SourceBodyEmitter<'a> {
                     .and_then(|binding| self.source_binding_local(&binding.name, used_locals))
                     .map(|local| local.ty.clone())
             })?;
-        let iterable = self.emit_expr(iterable_source, bindings)?;
+        let iterable = self.emit_statement_value(
+            out,
+            iterable_source,
+            None,
+            indent,
+            bindings,
+            binding_types,
+            used_locals,
+            loop_depth,
+        )?;
         let iterator = self.synthetic_name("iterator", "iterator", generator.span.start);
 
         out.push_str(indent);
@@ -5601,6 +5897,17 @@ impl<'a> SourceBodyEmitter<'a> {
         bindings: &HashMap<String, String>,
         binding_types: &HashMap<String, ir::Type>,
     ) -> Option<()> {
+        if collecting_value(expr) {
+            return self.emit_explicit_return(
+                out,
+                Some(expr),
+                indent,
+                bindings,
+                binding_types,
+                &mut HashSet::new(),
+                0,
+            );
+        }
         if self.lambda_returns_unit() {
             if !is_unit_literal(expr) {
                 let emitted = self.emit_expr(expr, bindings)?;
@@ -5666,6 +5973,61 @@ impl<'a> SourceBodyEmitter<'a> {
                 Some(())
             }
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_explicit_return(
+        &self,
+        out: &mut String,
+        value: Option<&core::Expr>,
+        indent: &str,
+        bindings: &HashMap<String, String>,
+        binding_types: &HashMap<String, ir::Type>,
+        used_locals: &mut HashSet<ir::LocalId>,
+        loop_depth: usize,
+    ) -> Option<()> {
+        if self.lambda_returns_unit()
+            && let Some(value) = value
+            && !collecting_value(value)
+        {
+            return self.emit_returning_expr(out, value, indent, bindings, binding_types);
+        }
+        if is_java_void_type(&self.function.return_ty) {
+            if let Some(value) = value.filter(|value| !is_unit_literal(value)) {
+                let value = self.emit_statement_value(
+                    out,
+                    value,
+                    None,
+                    indent,
+                    bindings,
+                    binding_types,
+                    used_locals,
+                    loop_depth,
+                )?;
+                out.push_str(&format!("{indent}{value};\n"));
+            }
+            let unit = if self.lambda_returns_unit() {
+                " lume.core.LumeUnit.INSTANCE"
+            } else {
+                ""
+            };
+            out.push_str(&format!("{indent}return{unit};\n"));
+        } else if let Some(value) = value {
+            let emitted = self.emit_statement_value(
+                out,
+                value,
+                Some(&self.function.return_ty),
+                indent,
+                bindings,
+                binding_types,
+                used_locals,
+                loop_depth,
+            )?;
+            out.push_str(&format!("{indent}return {emitted};\n"));
+        } else {
+            out.push_str(&format!("{indent}return;\n"));
+        }
+        Some(())
     }
 
     fn emit_if_return(
@@ -7098,30 +7460,29 @@ impl<'a> SourceBodyEmitter<'a> {
                 };
                 self.emit_expr(&statement.expr, bindings)
             }
-            core::Expr::ForYield {
-                bindings: generators,
-                yield_body,
-                span,
-            } => {
+            core::Expr::ForYield { span, .. } => {
+                // Expression-only sites cannot use a synthetic callable when
+                // a return in this loop must leave the surrounding callable.
+                if self.function.blocks.iter().any(|block| {
+                    matches!(block.terminator.kind, ir::TerminatorKind::Return(_))
+                        && block.terminator.span.is_some_and(|ret| ret.start >= span.start && ret.end <= span.end && ret != *span)
+                }) {
+                    return None;
+                }
                 let ty = self.expr_type(expr, bindings)?;
                 let java_ty = self.names.value_type(&ty);
-                let local = self.synthetic_name("loopResult", "loopResult", span.start);
                 let mut body = String::new();
-                let mut used_locals = HashSet::new();
-                self.emit_for_yield_assignment(
+                let local = self.emit_collecting_loop(
                     &mut body,
-                    &local,
-                    generators,
-                    yield_body,
-                    *span,
+                    expr,
                     "            ",
                     bindings,
                     &HashMap::new(),
-                    &mut used_locals,
+                    &mut HashSet::new(),
                     0,
                 )?;
                 Some(format!(
-                    "((java.util.function.Supplier<{java_ty}>) () -> {{\n            {java_ty} {local};\n{body}            return {local};\n        }}).get()"
+                    "((java.util.function.Supplier<{java_ty}>) () -> {{\n{body}            return {local};\n        }}).get()"
                 ))
             }
             core::Expr::RecordLiteral { fields, values, .. } => {
@@ -7525,7 +7886,9 @@ impl<'a> SourceBodyEmitter<'a> {
                         None
                     })
             }
-            core::Expr::ContextualNew { .. } => None,
+            core::Expr::ContextualNew { span, .. } => {
+                self.emit_expr_against(expr, bindings, &self.source_expr_expected(*span)?)
+            }
             core::Expr::ExtractOr {
                 value,
                 fallback,
@@ -8130,7 +8493,7 @@ impl<'a> SourceBodyEmitter<'a> {
             names: self.names,
             owner: self.owner,
             synthetic_names: Rc::clone(&self.synthetic_names),
-            yield_targets: Rc::clone(&self.yield_targets),
+            yield_targets: Rc::new(RefCell::new(Vec::new())),
         };
 
         let emitted_body = if let core::Expr::Block { body, .. } = body {
@@ -8158,6 +8521,17 @@ impl<'a> SourceBodyEmitter<'a> {
                 }
             }
             lambda_emitter.emit_inline_block(body, lambda_bindings, lambda_types, true)?
+        } else if collecting_value(body) {
+            let mut emitted = "{\n".to_string();
+            lambda_emitter.emit_returning_expr(
+                &mut emitted,
+                body,
+                "            ",
+                &lambda_bindings,
+                &HashMap::new(),
+            )?;
+            emitted.push_str("        }");
+            emitted
         } else {
             lambda_emitter.emit_expr_against(body, &lambda_bindings, &typed_lambda.return_ty)?
         };
@@ -11554,8 +11928,71 @@ fn block_tail_is_jump(block: &core::Block) -> bool {
 fn match_needs_statement_form(cases: &[core::MatchCase]) -> bool {
     cases.iter().any(|case| match &case.body {
         core::MatchCaseBody::Block(_) => true,
-        core::MatchCaseBody::Expr(expr) => expr_is_jump(expr),
+        core::MatchCaseBody::Expr(expr) => expr_is_jump(expr) || collecting_value(expr),
     })
+}
+
+fn collecting_value(expr: &core::Expr) -> bool {
+    fn collecting_tail(block: &core::Block) -> bool {
+        matches!(block.statements.last(), Some(core::Stmt::Expr(stmt)) if collecting_value(&stmt.expr))
+    }
+    match expr {
+        core::Expr::ForYield { .. } => true,
+        core::Expr::Block { body, .. } => collecting_tail(body),
+        core::Expr::If {
+            then_block,
+            else_branch,
+            ..
+        } => {
+            collecting_tail(then_block)
+                || match else_branch.as_ref() {
+                    core::ElseExprBranch::If(expr) => collecting_value(expr),
+                    core::ElseExprBranch::Block(block) => collecting_tail(block),
+                }
+        }
+        core::Expr::Match { cases, .. } => cases.iter().any(|case| match &case.body {
+            core::MatchCaseBody::Expr(expr) => collecting_value(expr),
+            core::MatchCaseBody::Block(block) => collecting_tail(block),
+        }),
+        core::Expr::Call { callee, args, .. } => {
+            collecting_value(callee)
+                || args
+                    .iter()
+                    .any(|arg| collecting_value(spread_value(&arg.value)))
+        }
+        core::Expr::ListLiteral { items, .. } | core::Expr::TupleLiteral { items, .. } => items
+            .iter()
+            .any(|item| collecting_value(spread_value(item))),
+        core::Expr::Member { receiver, .. } => collecting_value(receiver),
+        core::Expr::Index {
+            receiver,
+            index,
+            explicit_type_args,
+            ..
+        } => collecting_value(receiver) || explicit_type_args.is_none() && collecting_value(index),
+        _ => false,
+    }
+}
+
+fn spread_value(expr: &core::Expr) -> &core::Expr {
+    match expr {
+        core::Expr::Spread { value, .. } => value,
+        expr => expr,
+    }
+}
+
+fn spread_value_mut(expr: &mut core::Expr) -> &mut core::Expr {
+    match expr {
+        core::Expr::Spread { value, .. } => value,
+        expr => expr,
+    }
+}
+
+fn vector_element_type(ty: &ir::Type) -> Option<&ir::Type> {
+    match ty {
+        ir::Type::Named { name, args } if name == "Vector" || name == "Iterable" => args.first(),
+        _ => None,
+    }
 }
 
 fn java_wildcard_type_args(count: usize) -> String {

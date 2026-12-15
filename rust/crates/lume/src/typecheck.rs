@@ -33,6 +33,14 @@ pub struct PathCheckResult {
     pub warnings: Vec<crate::resolver::LocatedDiagnostic>,
 }
 
+pub(crate) type YieldTypes = HashMap<(usize, usize), TypeRef>;
+pub(crate) type CheckedYieldTypes = HashMap<PathBuf, YieldTypes>;
+
+pub(crate) struct CheckedGraph {
+    pub(crate) result: PathCheckResult,
+    pub(crate) yield_types: CheckedYieldTypes,
+}
+
 pub fn check_program(program: &Program) -> CheckResult {
     let world = World::from_program(program);
     let Some(module) = world.root_module.as_ref() else {
@@ -58,45 +66,50 @@ pub(crate) fn check_path_with_load_options(
     options: &ModuleLoadOptions,
 ) -> Result<PathCheckResult, String> {
     let (graph, root_path) = load_module_graph_with_options(path.as_ref(), options)?;
-    check_graph(graph, root_path)
+    Ok(check_graph(graph, root_path)?.result)
 }
 
-pub(crate) fn check_graph(
-    graph: ModuleGraph,
-    root_path: PathBuf,
-) -> Result<PathCheckResult, String> {
+pub(crate) fn check_graph(graph: ModuleGraph, root_path: PathBuf) -> Result<CheckedGraph, String> {
     let resolved = crate::resolver::resolve_graph(&graph, &root_path);
     let (resolve_errors, mut warnings): (Vec<_>, Vec<_>) = resolved
         .diagnostics
         .into_iter()
         .partition(|located| located.diagnostic.severity == crate::Severity::Error);
     if !resolve_errors.is_empty() {
-        return Ok(PathCheckResult {
-            diagnostics: resolve_errors,
-            warnings,
+        return Ok(CheckedGraph {
+            result: PathCheckResult {
+                diagnostics: resolve_errors,
+                warnings,
+            },
+            yield_types: HashMap::new(),
         });
     }
 
     let mut world = World::from_graph(graph, root_path)?;
 
     let mut diagnostics = Vec::new();
+    let mut yield_types = HashMap::new();
     for module_path in world.order.clone() {
         let Some(module) = world.modules.get(&module_path) else {
             continue;
         };
         let display_path = module.display_path.clone();
-        let (module_diagnostics, module_warnings, checked_globals) = {
+        let (module_diagnostics, module_warnings, checked_globals, module_yield_types) = {
             let mut checker = Checker::new(&world, module);
             checker.check_module();
             (
                 checker.diagnostics,
                 checker.warnings,
-                checker.globals.clone(),
+                checker.globals,
+                checker.checked_yield_types,
             )
         };
         world
             .checked_globals
             .insert(module_path.clone(), checked_globals);
+        if !module_yield_types.is_empty() {
+            yield_types.insert(module_path, module_yield_types);
+        }
         diagnostics.extend(module_diagnostics.into_iter().map(|diagnostic| {
             crate::resolver::LocatedDiagnostic {
                 path: display_path.clone(),
@@ -111,14 +124,71 @@ pub(crate) fn check_graph(
         }));
     }
 
-    Ok(PathCheckResult {
-        diagnostics,
-        warnings,
+    Ok(CheckedGraph {
+        result: PathCheckResult {
+            diagnostics,
+            warnings,
+        },
+        yield_types,
     })
 }
 
 fn default_inline_ambient() -> AmbientInfo {
     AmbientInfo::from_declarations(crate::stdlib::declarations())
+}
+
+fn checked_yield_type_ref(ty: &Ty, span: crate::source::Span) -> TypeRef {
+    let convert = |ty| checked_yield_type_ref(ty, span);
+    match ty {
+        Ty::Unknown | Ty::Wildcard | Ty::Capture(_) => TypeRef::Wildcard { span },
+        Ty::Never => TypeRef::Named {
+            name: "Never".into(),
+            args: Vec::new(),
+            span,
+        },
+        Ty::TypeParam(name) => TypeRef::Named {
+            name: name.clone(),
+            args: Vec::new(),
+            span,
+        },
+        Ty::Named(name, args) => TypeRef::Named {
+            name: enum_case_view_parts(name)
+                .map_or(name.as_str(), |(owner, _)| owner)
+                .into(),
+            args: args.iter().map(convert).collect(),
+            span,
+        },
+        Ty::Tuple(items) => TypeRef::Tuple {
+            fields: items
+                .iter()
+                .map(|item| crate::ast::TupleTypeField {
+                    ty: convert(item),
+                    span,
+                })
+                .collect(),
+            span,
+        },
+        Ty::Record(fields) => TypeRef::Record {
+            fields: fields
+                .iter()
+                .map(|(name, ty)| crate::ast::RecordTypeField {
+                    name: name.clone(),
+                    ty: convert(ty),
+                    span,
+                })
+                .collect(),
+            span,
+        },
+        Ty::Function(params, ret) => TypeRef::Function {
+            params: params.iter().map(convert).collect(),
+            ret: Box::new(convert(ret)),
+            span,
+        },
+        Ty::Union(members) => TypeRef::Union {
+            members: members.iter().map(convert).collect(),
+            span,
+        },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,7 +211,9 @@ enum Ty {
 /// frame was opened.
 struct YieldFrame {
     loop_depth: usize,
-    expected: Option<Ty>,
+    contextual: bool,
+    item: Option<Ty>,
+    saw_yield: bool,
     types: Vec<Ty>,
 }
 
@@ -1697,6 +1769,7 @@ struct Checker<'a> {
     defer_depth: usize,
     /// Open loop expressions whose bodies may `yield`; see `YieldFrame`.
     yield_frames: Vec<YieldFrame>,
+    checked_yield_types: YieldTypes,
     next_capture_id: usize,
     capture_labels: HashMap<usize, String>,
     globals: HashMap<String, ValueInfo>,
@@ -1725,6 +1798,7 @@ impl<'a> Checker<'a> {
             local_functions_allowed: false,
             loop_depth: 0,
             yield_frames: Vec::new(),
+            checked_yield_types: HashMap::new(),
             defer_depth: 0,
             next_capture_id: 0,
             capture_labels: HashMap::new(),
@@ -6426,6 +6500,7 @@ impl<'a> Checker<'a> {
                 bindings,
                 yield_body,
                 span,
+                ..
             } => {
                 self.push_scope();
                 self.loop_depth += 1;
@@ -6433,14 +6508,20 @@ impl<'a> Checker<'a> {
                     self.check_for_binding(binding, false);
                 }
                 let expected_item = match expected {
-                    Ty::Named(name, args) if name == "Vector" && args.len() == 1 => {
+                    Ty::Named(name, args)
+                        if (name == "Vector" || name == "Iterable")
+                            && args.len() == 1
+                            && !matches!(args[0], Ty::Unknown | Ty::Wildcard) =>
+                    {
                         Some(args[0].clone())
                     }
                     _ => None,
                 };
                 self.yield_frames.push(YieldFrame {
                     loop_depth: self.loop_depth,
-                    expected: expected_item.clone(),
+                    contextual: expected_item.is_some(),
+                    item: expected_item,
+                    saw_yield: false,
                     types: Vec::new(),
                 });
                 self.check_block(yield_body);
@@ -6450,19 +6531,18 @@ impl<'a> Checker<'a> {
                     .expect("the loop expression frame pushed above");
                 self.loop_depth -= 1;
                 self.pop_scope();
-                if frame.types.is_empty() {
+                if !frame.saw_yield {
                     self.add_error(
                         "loop_without_yield",
                         "a loop used as an expression must yield; write 'yield value' in its body, or use a statement loop",
                         *span,
                     );
                 }
-                // Report the yielded type so the caller checks it against the expected one.
-                let item = if frame.types.is_empty() {
-                    expected_item.unwrap_or(Ty::Unknown)
-                } else {
-                    join_many_types(&frame.types)
-                };
+                let item = frame.item.unwrap_or(Ty::Unknown);
+                if !matches!(item, Ty::Unknown) {
+                    self.checked_yield_types
+                        .insert((span.start, span.end), checked_yield_type_ref(&item, *span));
+                }
                 Ty::list(item)
             }
             Expr::Lambda { params, body, .. } => {
@@ -10879,8 +10959,8 @@ impl<'a> Checker<'a> {
             .yield_frames
             .last()
             .filter(|frame| frame.loop_depth == self.loop_depth)
-            .map(|frame| frame.expected.clone());
-        let Some(expected_item) = frame else {
+            .map(|frame| (frame.contextual, frame.item.clone()));
+        let Some((contextual, expected_item)) = frame else {
             let message = if self.yield_frames.is_empty() {
                 "yield is only valid inside a loop used as an expression, such as 'items = for item <- source { yield item }'"
             } else {
@@ -10917,9 +10997,96 @@ impl<'a> Checker<'a> {
                 None => self.check_expr(&stmt.value),
             }
         };
-        if let Some(frame) = self.yield_frames.last_mut() {
-            frame.types.push(item);
+        let frame = self.yield_frames.last_mut().expect("checked yield frame");
+        frame.saw_yield = true;
+        if matches!(item, Ty::Unknown | Ty::Never) {
+            return;
         }
+        let Some(expected) = expected_item else {
+            frame.item = Some(item.clone());
+            frame.types.push(item);
+            return;
+        };
+        let inferred_any = !contextual && expected.is_any() && !item.is_any();
+        if !inferred_any && self.is_assignable(&item, &expected) {
+            self.yield_frames.last_mut().unwrap().types.push(item);
+            return;
+        }
+        if !contextual
+            && let Some(interface) =
+                self.common_yield_interface(&self.yield_frames.last().unwrap().types, &item)
+        {
+            let frame = self.yield_frames.last_mut().unwrap();
+            frame.item = Some(interface);
+            frame.types.push(item);
+            return;
+        }
+        self.add_error(
+            "invalid_yield_type",
+            format!(
+                "cannot yield {} in a loop collecting {}",
+                self.diagnostic_type_phrase(&item),
+                self.diagnostic_type_phrase(&expected)
+            ),
+            stmt.value.span(),
+        );
+    }
+
+    fn common_yield_interface(&self, previous: &[Ty], item: &Ty) -> Option<Ty> {
+        let mut pending = vec![(previous.first()?.clone(), Vec::<String>::new())];
+        let mut visited = Vec::new();
+        let mut candidates = Vec::new();
+        while let Some((ty, mut path)) = pending.pop() {
+            if ty.is_any() || visited.contains(&ty) {
+                continue;
+            }
+            if let Ty::Named(name, _) | Ty::TypeParam(name) = &ty {
+                if path.contains(name) {
+                    continue;
+                }
+                path.push(name.clone());
+            }
+            visited.push(ty.clone());
+            match &ty {
+                Ty::TypeParam(name) => pending.extend(
+                    self.type_param_bounds(name)
+                        .into_iter()
+                        .map(|bound| (bound, path.clone())),
+                ),
+                Ty::Named(name, args) => {
+                    let Some(sig) = self.lookup_any_type(name) else {
+                        continue;
+                    };
+                    let subst = sig
+                        .type_params
+                        .iter()
+                        .cloned()
+                        .zip(args.iter().cloned())
+                        .collect();
+                    pending.extend(
+                        sig.with_bounds
+                            .iter()
+                            .map(|bound| (substitute_type(bound, &subst), path.clone())),
+                    );
+                    if sig.kind == TypeKind::Interface
+                        && self.is_assignable(item, &ty)
+                        && previous
+                            .iter()
+                            .all(|actual| self.is_assignable(actual, &ty))
+                    {
+                        candidates.push(ty);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut best = candidates.iter().filter(|candidate| {
+            candidates
+                .iter()
+                .all(|other| *candidate == other || self.is_assignable(candidate, other))
+        });
+        let selected = best.next()?;
+        best.next().is_none().then(|| selected.clone())
     }
 
     fn check_break_control_expr(&mut self, span: crate::source::Span) -> Ty {
@@ -16800,6 +16967,27 @@ class LocalApi {
             "{:#?}",
             result.diagnostics
         );
+    }
+
+    #[test]
+    fn reports_the_conflicting_yield_instead_of_inventing_a_union() {
+        for (first, second, expected, actual) in [
+            ("1", "\"text\"", "Int", "Str"),
+            ("\"text\"", "1", "Str", "Int"),
+            ("1", "...[\"text\"]", "Int", "Str"),
+        ] {
+            let program = parse_inline(&format!(
+                "fn main() {{\n    values = for _ <- [1] {{\n        yield {first}\n        yield {second}\n    }}\n    println(values)\n}}"
+            ));
+            let result = check_program(&program);
+            assert_eq!(result.diagnostics.len(), 1, "{:?}", result.diagnostics);
+            let error = &result.diagnostics[0];
+            assert_eq!(error.code, "invalid_yield_type");
+            assert_eq!(error.span.start_pos.line, 4);
+            assert!(error.message.contains(&format!(
+                "cannot yield '{actual}' in a loop collecting '{expected}'"
+            )));
+        }
     }
 
     #[test]

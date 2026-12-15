@@ -416,6 +416,7 @@ pub enum Expr {
     ForYield {
         bindings: Vec<ForBinding>,
         yield_body: Block,
+        checked_item: Option<TypeRef>,
         span: Span,
     },
     Lambda {

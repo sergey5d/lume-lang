@@ -14,7 +14,7 @@ pub(crate) fn function_source_paths(
     let mut type_origins = HashMap::new();
     for path in order {
         let module = &graph.modules[&path];
-        let program = prepare_runtime_module(module, graph, &path == root, &names);
+        let program = prepare_runtime_module(module, graph, &path == root, &names, None);
         for item in &program.items {
             match item {
                 ast::Item::Function(function) => {
