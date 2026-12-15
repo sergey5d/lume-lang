@@ -106,6 +106,8 @@ button:disabled, select:disabled { opacity: .35; cursor: default; }
 .source-footer span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-footer span:last-child { flex-shrink: 0; }
 .result-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 16px; border-bottom: 1px solid var(--border-1); background: var(--bg-elevated); color: var(--fg-1); font-size: 15px; font-weight: 500; }
+.result-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#clear-output { flex-shrink: 0; padding: 4px 8px; font-size: 13px; }
 #status { color: var(--fg-3); font-size: 13px; font-weight: 400; text-align: right; }
 #status[data-state="error"] { color: var(--rose-600); }
 #status[data-state="success"] { color: var(--green-600); }

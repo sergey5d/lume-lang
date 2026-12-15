@@ -26,7 +26,7 @@ test('opening the HTML file directly explains how to serve it', async ({ page })
   await page.goto(new URL('../../index.html', import.meta.url).href);
   await expect(page.getByRole('alert')).toContainText('npm --prefix web run serve');
   await expect(page.locator('#status')).toHaveText('HTTP server required');
-  for (const name of ['Run', 'Check', 'Format']) {
+  for (const name of ['Run', 'Check', 'Format', 'Clear output']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
   }
   await expect(page.getByRole('link', { name: 'http://127.0.0.1:8787/' })).toHaveAttribute('href', 'http://127.0.0.1:8787/');
@@ -39,6 +39,29 @@ test('a startup module failure is visible instead of leaving inert controls', as
   await expect(page.locator('#status')).toHaveText('Playground failed to load');
   await expect(page.getByLabel('Program output')).toContainText('Could not load the playground modules');
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
+});
+
+test('clear output removes the printed output and return value without changing the program', async ({ page }) => {
+  const editor = page.getByLabel('Source editor');
+  const output = page.getByLabel('Program output');
+  const returned = page.locator('#return-value');
+  const diagnostics = page.getByLabel('Diagnostics');
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await editor.fill('fn main() Int {\n    var result Int = 7\n    println("clear me")\n    result\n}');
+  await run.click();
+  await expect(output).toHaveText('clear me');
+  await expect(returned).toHaveText('Returned / 7');
+  await expect(diagnostics).toContainText('never reassigned');
+
+  await page.getByRole('button', { name: 'Clear output', exact: true }).click();
+  await expect(output).toBeEmpty();
+  await expect(returned).toBeHidden();
+  await expect(diagnostics).toContainText('never reassigned');
+  await expect(page.locator('#status')).toHaveText('Finished');
+
+  await run.click();
+  await expect(output).toHaveText('clear me');
+  await expect(returned).toHaveText('Returned / 7');
 });
 
 for (const [example, expected] of [
@@ -348,6 +371,7 @@ test('the mobile layout fits the viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear output', exact: true })).toBeVisible();
   await expect(page.getByLabel('Source editor')).toBeVisible();
 });
 

@@ -4,6 +4,7 @@ import { createSourceEditor } from './pkg/editor.js';
 
 const client = new LumeClient();
 const element = id => document.getElementById(id);
+const idleControls = ['check', 'format', 'run', 'clear-output'];
 let project;
 let activeFile;
 let operation;
@@ -91,7 +92,7 @@ async function perform(action) {
   const start = performance.now();
   const sourcePath = activeFile;
   const snapshot = structuredClone(project);
-  for (const id of ['check', 'format', 'run']) element(id).disabled = true;
+  for (const id of idleControls) element(id).disabled = true;
   element('examples').disabled = true;
   element('stop').disabled = false;
   element('diagnostics').replaceChildren();
@@ -133,7 +134,7 @@ async function perform(action) {
   } finally {
     if (operation === controller) {
       operation = null;
-      for (const id of ['check', 'format', 'run']) element(id).disabled = false;
+      for (const id of idleControls) element(id).disabled = false;
       element('examples').disabled = false;
       element('stop').disabled = true;
     }
@@ -142,9 +143,15 @@ async function perform(action) {
 
 for (const action of ['check', 'format', 'run']) element(action).addEventListener('click', () => perform(action));
 element('stop').addEventListener('click', () => operation?.abort());
+element('clear-output').addEventListener('click', () => {
+  element('output').textContent = '';
+  const returnValue = element('return-value');
+  returnValue.textContent = '';
+  returnValue.hidden = true;
+});
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); perform('run'); }
 });
 window.addEventListener('pagehide', () => client.dispose());
 loadExample('hello');
-for (const id of ['examples', 'add-file', 'check', 'format', 'run']) element(id).disabled = false;
+for (const id of ['examples', 'add-file', ...idleControls]) element(id).disabled = false;
