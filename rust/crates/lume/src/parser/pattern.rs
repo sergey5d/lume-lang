@@ -461,19 +461,7 @@ impl<'a> Parser<'a> {
                 })
             }
             TokenKind::LBracket => self.parse_list_pattern(depth),
-            TokenKind::LBrace => {
-                let start = self.current_span();
-                if self.at_next(TokenKind::RBrace) {
-                    self.advance();
-                    self.advance();
-                    let span = start.cover(self.previous_span());
-                    return Some(Pattern::Literal {
-                        span,
-                        value: Expr::Unit { span },
-                    });
-                }
-                self.parse_record_pattern(Vec::new(), start, depth)
-            }
+            TokenKind::LBrace => self.parse_record_pattern(Vec::new(), self.current_span(), depth),
             TokenKind::Identifier | TokenKind::Keyword(Keyword::Get) => {
                 let (name, start) = self.expect_identifier("expected match pattern")?;
                 if !looks_like_constructor_pattern(&name)
@@ -557,6 +545,13 @@ impl<'a> Parser<'a> {
     ) -> Option<Pattern> {
         self.consume(TokenKind::LBrace, "expected '{' after record pattern type")?;
         self.skip_newlines();
+        if path.is_empty() && self.match_token(TokenKind::RBrace) {
+            let span = start.cover(self.previous_span());
+            return Some(Pattern::Literal {
+                value: Expr::Unit { span },
+                span,
+            });
+        }
         let mut fields = Vec::new();
         let mut names = std::collections::HashSet::new();
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {

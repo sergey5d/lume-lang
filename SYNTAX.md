@@ -4132,7 +4132,8 @@ Supported pattern families:
 - whole-value alias: `_ as x`, `42 as value`, `None as none`,
   `Some { value } as some`, `[first, ...rest] as list`,
   `User { name } as user`
-- literal/value patterns: `1`, `-1`, `-3.5`, `"hello"`, `true`
+- literal/value patterns: `1`, `-1`, `-3.5`, `"hello"`, `true`, and `{}` for Unit
+  (with or without a newline inside the braces)
 - case alternatives: `case A | B => ...`
 - tuple patterns: `(x, y)`
 - zero-payload cases and singletons: `None`, `Pending`, `Ready`

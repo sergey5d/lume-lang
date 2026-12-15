@@ -2466,9 +2466,7 @@ impl<'a> SourceBodyEmitter<'a> {
                 {
                     for (binding, value) in binding.bindings.iter().zip(&binding.values) {
                         if binding.name == "_" {
-                            out.push_str(indent);
-                            out.push_str(&self.emit_expr(value, &bindings)?);
-                            out.push_str(";\n");
+                            self.emit_effect_statement(out, value, indent, bindings)?;
                             continue;
                         }
                         let local = self.source_binding_local(&binding.name, &used_locals)?;
@@ -2963,27 +2961,10 @@ impl<'a> SourceBodyEmitter<'a> {
                         used_locals,
                         loop_depth,
                     )?;
-                    out.push_str(&format!("{indent}{value};\n"));
+                    self.discard_emitted_value(out, &value, indent, statement.span.start);
                 }
                 core::Stmt::Expr(statement) => {
-                    out.push_str(indent);
-                    // `value!` lowers to a cast, which Java does not accept as a statement.
-                    if matches!(
-                        statement.expr,
-                        core::Expr::Unary {
-                            op: ast::UnaryOp::UnsafeExtract,
-                            ..
-                        }
-                    ) {
-                        let ignored = self.synthetic_name(
-                            "unitResult",
-                            "ignored",
-                            statement.expr.span().start,
-                        );
-                        out.push_str(&format!("Object {ignored} = "));
-                    }
-                    out.push_str(&self.emit_expr(&statement.expr, &bindings)?);
-                    out.push_str(";\n");
+                    self.emit_effect_statement(out, &statement.expr, indent, bindings)?;
                 }
                 unsupported => {
                     if std::env::var_os("LUME_JAVA_DEBUG_STUBS").is_some() {
@@ -3249,13 +3230,10 @@ impl<'a> SourceBodyEmitter<'a> {
             };
         }
 
-        Some(Some(self.emit_call(
-            callee,
-            &rewritten,
-            *span,
-            *style,
-            &rewritten_bindings,
-        )?))
+        let invocation = self.emit_call(callee, &rewritten, *span, *style, &rewritten_bindings)?;
+        Some(Some(
+            self.emit_call_result_value(expr, invocation, bindings),
+        ))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4790,9 +4768,7 @@ impl<'a> SourceBodyEmitter<'a> {
                         )?,
                     core::MatchCaseBody::Expr(expr) if is_unit_literal(expr) => {}
                     core::MatchCaseBody::Expr(expr) => {
-                        out.push_str(&branch_indent);
-                        out.push_str(&self.emit_expr(expr, &branch_bindings)?);
-                        out.push_str(";\n");
+                        self.emit_effect_statement(out, expr, &branch_indent, &branch_bindings)?;
                     }
                     core::MatchCaseBody::Block(block) => self.emit_statement_block(
                         out,
@@ -4882,9 +4858,7 @@ impl<'a> SourceBodyEmitter<'a> {
                 )?,
                 core::MatchCaseBody::Expr(expr) if is_unit_literal(expr) => {}
                 core::MatchCaseBody::Expr(expr) => {
-                    out.push_str(&branch_indent);
-                    out.push_str(&self.emit_expr(expr, &branch_bindings)?);
-                    out.push_str(";\n");
+                    self.emit_effect_statement(out, expr, &branch_indent, &branch_bindings)?;
                 }
                 core::MatchCaseBody::Block(block) => self.emit_statement_block(
                     out,
@@ -5029,10 +5003,7 @@ impl<'a> SourceBodyEmitter<'a> {
             }
             core::MatchCaseBody::Expr(expr) if is_unit_literal(expr) => Some(()),
             core::MatchCaseBody::Expr(expr) => {
-                out.push_str(indent);
-                out.push_str(&self.emit_expr(expr, &branch_bindings)?);
-                out.push_str(";\n");
-                Some(())
+                self.emit_effect_statement(out, expr, indent, &branch_bindings)
             }
             core::MatchCaseBody::Block(block) => self.emit_statement_block(
                 out,
@@ -5889,6 +5860,46 @@ impl<'a> SourceBodyEmitter<'a> {
         })
     }
 
+    fn discard_emitted_value(&self, out: &mut String, value: &str, indent: &str, source_id: usize) {
+        let ignored = self.synthetic_name("unitResult", "ignored", source_id);
+        out.push_str(&format!("{indent}Object {ignored} = {value};\n"));
+    }
+
+    fn emit_effect_statement(
+        &self,
+        out: &mut String,
+        expr: &core::Expr,
+        indent: &str,
+        bindings: &HashMap<String, String>,
+    ) -> Option<()> {
+        match expr {
+            expr if is_unit_literal(expr) => {}
+            core::Expr::Block { body, .. } => {
+                let [core::Stmt::Expr(statement)] = body.statements.as_slice() else {
+                    return None;
+                };
+                return self.emit_effect_statement(out, &statement.expr, indent, bindings);
+            }
+            core::Expr::Call {
+                callee,
+                args,
+                span,
+                style,
+            } if !matches!(callee.as_ref(), core::Expr::Identifier { name, .. } if name == "Any") =>
+            {
+                let call = self.emit_call(callee, args, *span, *style, bindings)?;
+                out.push_str(&format!("{indent}{call};\n"));
+            }
+            _ => self.discard_emitted_value(
+                out,
+                &self.emit_expr(expr, bindings)?,
+                indent,
+                expr.span().start,
+            ),
+        }
+        Some(())
+    }
+
     fn emit_returning_expr(
         &self,
         out: &mut String,
@@ -5909,16 +5920,7 @@ impl<'a> SourceBodyEmitter<'a> {
             );
         }
         if self.lambda_returns_unit() {
-            if !is_unit_literal(expr) {
-                let emitted = self.emit_expr(expr, bindings)?;
-                out.push_str(indent);
-                if !matches!(expr, core::Expr::Call { .. }) {
-                    let ignored = self.synthetic_name("unitResult", "ignored", expr.span().start);
-                    out.push_str(&format!("Object {ignored} = "));
-                }
-                out.push_str(&emitted);
-                out.push_str(";\n");
-            }
+            self.emit_effect_statement(out, expr, indent, bindings)?;
             out.push_str(indent);
             out.push_str("return lume.core.LumeUnit.INSTANCE;\n");
             return Some(());
@@ -5942,9 +5944,8 @@ impl<'a> SourceBodyEmitter<'a> {
                 self.emit_match_return(out, value, cases, *span, indent, bindings, binding_types)
             }
             _ => {
-                if is_java_void_type(&self.function.return_ty) && is_unit_literal(expr) {
-                    // A bare Unit value in a void body emits no statement.
-                    return Some(());
+                if is_java_void_type(&self.function.return_ty) {
+                    return self.emit_effect_statement(out, expr, indent, bindings);
                 }
                 out.push_str(indent);
                 let source_ty = self
@@ -5962,14 +5963,9 @@ impl<'a> SourceBodyEmitter<'a> {
                         emitted
                     );
                 }
-                if is_java_void_type(&self.function.return_ty) {
-                    out.push_str(&emitted);
-                    out.push_str(";\n");
-                } else {
-                    out.push_str("return ");
-                    out.push_str(&emitted);
-                    out.push_str(";\n");
-                }
+                out.push_str("return ");
+                out.push_str(&emitted);
+                out.push_str(";\n");
                 Some(())
             }
         }
@@ -5993,18 +5989,22 @@ impl<'a> SourceBodyEmitter<'a> {
             return self.emit_returning_expr(out, value, indent, bindings, binding_types);
         }
         if is_java_void_type(&self.function.return_ty) {
-            if let Some(value) = value.filter(|value| !is_unit_literal(value)) {
-                let value = self.emit_statement_value(
-                    out,
-                    value,
-                    None,
-                    indent,
-                    bindings,
-                    binding_types,
-                    used_locals,
-                    loop_depth,
-                )?;
-                out.push_str(&format!("{indent}{value};\n"));
+            if let Some(value) = value {
+                if collecting_value(value) {
+                    let emitted = self.emit_statement_value(
+                        out,
+                        value,
+                        None,
+                        indent,
+                        bindings,
+                        binding_types,
+                        used_locals,
+                        loop_depth,
+                    )?;
+                    self.discard_emitted_value(out, &emitted, indent, value.span().start);
+                } else {
+                    self.emit_effect_statement(out, value, indent, bindings)?;
+                }
             }
             let unit = if self.lambda_returns_unit() {
                 " lume.core.LumeUnit.INSTANCE"
@@ -6092,32 +6092,15 @@ impl<'a> SourceBodyEmitter<'a> {
             core::Stmt::Expr(statement) => {
                 self.emit_returning_expr(out, &statement.expr, indent, bindings, binding_types)
             }
-            core::Stmt::Return(statement) => {
-                if is_java_void_type(&self.function.return_ty) {
-                    if let Some(value) = &statement.value
-                        && !is_unit_literal(value)
-                    {
-                        out.push_str(indent);
-                        out.push_str(&self.emit_expr(value, bindings)?);
-                        out.push_str(";\n");
-                    }
-                    out.push_str(indent);
-                    out.push_str("return;\n");
-                    return Some(());
-                }
-                out.push_str(indent);
-                out.push_str("return");
-                if let Some(value) = &statement.value {
-                    out.push(' ');
-                    out.push_str(&self.emit_expr_against(
-                        value,
-                        bindings,
-                        &self.function.return_ty,
-                    )?);
-                }
-                out.push_str(";\n");
-                Some(())
-            }
+            core::Stmt::Return(statement) => self.emit_explicit_return(
+                out,
+                statement.value.as_ref(),
+                indent,
+                bindings,
+                binding_types,
+                &mut HashSet::new(),
+                0,
+            ),
             _ => None,
         }
     }
@@ -8027,10 +8010,35 @@ impl<'a> SourceBodyEmitter<'a> {
                         self.function.name, callee
                     );
                 }
-                emitted
+                emitted.map(|call| self.emit_call_result_value(expr, call, bindings))
             }
             _ => None,
         }
+    }
+
+    fn emit_call_result_value(
+        &self,
+        expr: &core::Expr,
+        call: String,
+        bindings: &HashMap<String, String>,
+    ) -> String {
+        if self.source_call(expr.span()).is_some_and(|source| {
+            matches!(
+                source.callee,
+                ir::Callee::Direct(_) | ir::Callee::Method { .. } | ir::Callee::Named { .. }
+            )
+        }) && self
+            .expr_type(expr, bindings)
+            .as_ref()
+            .is_some_and(is_java_void_type)
+        {
+            // A switch expression sequences the call and its Unit result without
+            // capturing the source operands in a synthetic lambda.
+            return format!(
+                "(switch (0) {{ default -> {{ {call}; yield lume.core.LumeUnit.INSTANCE; }} }})"
+            );
+        }
+        call
     }
 
     fn emit_match_expression(

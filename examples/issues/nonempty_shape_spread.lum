@@ -17,6 +17,6 @@ fn main() {
     defaults Settings = { ...hidden }
     data = { value: 9 }
     merged = { ...hidden, ...data }
-    unit = {}
+    unit Unit = {}
     println(explicit.value, defaults.value, merged.value, unit is Unit)
 }

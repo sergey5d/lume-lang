@@ -6289,7 +6289,7 @@ impl<'a> Checker<'a> {
                         if self.diagnostics.len() == diagnostics_before {
                             self.add_error(
                                 "empty_shape",
-                                "anonymous shape construction has no visible fields; add an explicit field or use '()' for Unit",
+                                "anonymous shape construction has no visible fields; add an explicit field or use '{}' for Unit",
                                 expr.span(),
                             );
                         }

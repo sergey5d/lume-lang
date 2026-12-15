@@ -1,7 +1,9 @@
 # EXPECT:
 # {}
-# Ok({})
+# {}
 # true
+# 7
+# {} unit
 # done
 
 fn noop() = {}
@@ -13,11 +15,28 @@ fn report(value Int?) Unit = match value {
     case None => {}
 }
 
+fn classify(value Any) Str = match value {
+    case {
+    } => "unit"
+    case _ => "other"
+}
+
+class Logger {
+    fn log(value Int) {
+        println(value)
+    }
+}
+
 fn main() {
     println(noop())
-    println(finish())
+    println(finish()!)
     report(None)
     explicit Unit = noop()
     println(explicit == noop())
+    logger = Logger()
+    var number = 0
+    number := 7
+    println(logger.log(number), classify(explicit))
+    assert(classify(7) == "other")
     println("done")
 }

@@ -3798,6 +3798,51 @@ fn main() Unit {
     }
 
     #[test]
+    fn unit_calls_materialize_a_value_on_java_and_interpreter() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let source = root.join("examples/features/unit_value.lum");
+        let interpreted = run_path(&source, None).expect("run Unit example");
+        assert!(
+            interpreted.diagnostics.is_empty(),
+            "{:?}",
+            interpreted.diagnostics
+        );
+        assert_eq!(interpreted.output, "{}\n{}\ntrue\n7\n{} unit\ndone\n");
+        if !command_available("javac") || !command_available("java") {
+            return;
+        }
+
+        let temp = temp_path("lume-java-unit-value");
+        let out = temp.join("out");
+        let classes = temp.join("classes");
+        let generated = generate_java_path(&source, JavaBackendOptions::new(&out)).unwrap();
+        assert!(
+            generated.diagnostics.is_empty(),
+            "{:?}",
+            generated.diagnostics
+        );
+        let module = fs::read_to_string(out.join("Unit_valueModule.java")).unwrap();
+        assert!(module.contains("static void noop()"), "{module}");
+
+        let mut sources = core_runtime_sources();
+        collect_java_sources(&out, &mut sources).unwrap();
+        fs::create_dir_all(&classes).unwrap();
+        run_checked(
+            Command::new("javac").arg("-d").arg(&classes).args(&sources),
+            "javac Unit example",
+        );
+        let java = run_checked(
+            Command::new("java")
+                .arg("-cp")
+                .arg(&classes)
+                .arg("Unit_valueMain"),
+            "java Unit example",
+        );
+        assert_eq!(String::from_utf8_lossy(&java.stdout), interpreted.output);
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
     fn generated_java_defaults_unannotated_equals_block_to_unit() {
         if !command_available("javac") || !command_available("java") {
             eprintln!("skipping implicit Unit Java test because a JDK tool is unavailable");
