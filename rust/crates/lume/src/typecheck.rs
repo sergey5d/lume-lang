@@ -3337,11 +3337,11 @@ impl<'a> Checker<'a> {
         let previous_defer_depth = self.defer_depth;
         let previous_callable_depth = self.callable_depth;
         self.push_ast_type_params(&method.type_params, &method.type_conditions);
-        if method.getter && (!method.type_params.is_empty() || !method.type_conditions.is_empty()) {
+        if method.getter && !method.type_params.is_empty() {
             self.add_error(
                 "generic_getter",
                 format!(
-                    "getter '{}' cannot declare type parameters or generic conditions",
+                    "getter '{}' cannot declare type parameters; a getter has no arguments to infer them from. Use a method, or restrict availability with '[when ...]'",
                     method.name
                 ),
                 method.span,
@@ -6148,13 +6148,25 @@ impl<'a> Checker<'a> {
                 if self.reject_inaccessible_member(&receiver_ty, name, *span) {
                     return Ty::Unknown;
                 }
-                let value_member = self.field_sig_for_member(&receiver_ty, name).is_some()
-                    || self.member_getter_sig(&receiver_ty, name).is_some();
+                let getter = self.member_getter_sig(&receiver_ty, name);
+                let value_member =
+                    self.field_sig_for_member(&receiver_ty, name).is_some() || getter.is_some();
                 if !value_member
                     && let Some(methods) = self.member_method_sigs(&receiver_ty, name)
                     && !methods.is_empty()
                 {
                     return self.select_callable_reference_type(name, &methods, expected, *span);
+                }
+                // A getter's `[when ...]` conditions gate its availability on this receiver,
+                // exactly as a method's do at a call.
+                if let Some(getter) = &getter
+                    && !getter.generic_conditions.is_empty()
+                {
+                    self.check_call_generic_conditions(
+                        &getter.generic_conditions,
+                        &HashMap::new(),
+                        *span,
+                    );
                 }
                 self.member_type(&receiver_ty, name).unwrap_or_else(|| {
                     self.add_error(
@@ -24336,6 +24348,46 @@ ext Item {
             .filter(|diagnostic| diagnostic.code == "member_name_collision")
             .count();
         assert_eq!(collisions, 2, "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn getters_may_restrict_availability_with_when_conditions() {
+        let program = parse_inline(
+            r#"
+interface Named {
+    fn label() Str
+}
+
+class Pair[L, R] {
+    left L
+    right R
+
+    get same[when L = R] L = left
+    get leftLabel[when L with Named] Str = left.label()
+}
+
+fn main() Unit {
+    println(Pair(1, 1).same)
+    println(Pair(1, "x").same)
+    println(Pair(1, 2).leftLabel)
+}
+"#,
+        );
+        let result = check_program(&program);
+        let codes = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            codes,
+            vec![
+                "generic_equality_not_satisfied",
+                "generic_bound_not_satisfied"
+            ],
+            "{:#?}",
+            result.diagnostics
+        );
     }
 
     #[test]

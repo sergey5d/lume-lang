@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# .*generic equality condition 'Int = Str' is not satisfied.*
+
+class Pair[L, R] {
+    left L
+    right R
+
+    get same[when L = R] L = left
+}
+
+fn main() {
+    println(Pair(1, "x").same)
+}

@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# .*getter 'wrapped' cannot declare type parameters; a getter has no arguments to infer them from.*
+
+class Box {
+    get wrapped[X] [X] = []
+}
+
+fn main() {
+    println(Box {}.wrapped)
+}

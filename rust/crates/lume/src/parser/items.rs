@@ -1301,11 +1301,11 @@ impl<'a> Parser<'a> {
                 ));
             }
         }
-        if getter && (!generic_clause.params.is_empty() || !generic_clause.conditions.is_empty()) {
+        if getter && !generic_clause.params.is_empty() {
             self.diagnostics.push(Diagnostic::error(
                 "generic_getter",
                 format!(
-                    "getter '{}' cannot declare type parameters or generic conditions",
+                    "getter '{}' cannot declare type parameters; a getter has no arguments to infer them from. Use a method, or restrict availability with '[when ...]'",
                     name
                 ),
                 start,

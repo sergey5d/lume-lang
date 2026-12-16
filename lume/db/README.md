@@ -36,7 +36,7 @@ fn replaceUser(db Database, id Int, name Str) Result[Unit, DbError] {
     db.transactionally(tx => {
         try tx.exec("delete from users where id = ?", id)
         try tx.exec("insert into users(id, name) values (?, ?)", id, name)
-        Ok(())
+        Ok({})
     })
 }
 ```

@@ -1,0 +1,34 @@
+# EXPECT:
+# 1
+# a
+# 3
+
+interface Named {
+    fn label() Str
+}
+
+class Tag with Named {
+    text Str
+
+    fn label() Str = text
+}
+
+class Pair[L, R] {
+    left L
+    right R
+
+    # available only when both sides have the same type
+    get same[when L = R] L = left
+
+    # available only when the left side is Named
+    get leftLabel[when L with Named] Str = left.label()
+
+    # ordinary getters stay available on every Pair
+    get count Int = 2
+}
+
+fn main() {
+    println(Pair(1, 1).same)
+    println(Pair(Tag("a"), 2).leftLabel)
+    println(Pair(1, "x").count + 1)
+}

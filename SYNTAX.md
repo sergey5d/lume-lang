@@ -1620,8 +1620,22 @@ interface Positioned {
 ```
 
 The keyword makes bracket-leading return types unambiguous. A bracket touching
-a method name begins a generic clause; after a getter name it is the return
-type.
+a method or getter name begins a generic clause; after a space it is the return
+type. A getter's clause may only hold `when` conditions, which make the getter
+available on receivers that satisfy them:
+
+```txt
+class Pair[L, R] {
+    left L
+    right R
+
+    get same[when L = R] L = left
+    get leftLabel[when L with Named] Str = left.label()
+}
+
+Pair(1, 1).same          # Int
+Pair(1, "x").same        # error: generic equality condition 'Int = Str' is not satisfied
+```
 
 Stored fields, computed getters, and methods share one member-name namespace.
 A type cannot reuse a name across those categories, including through an
@@ -1706,7 +1720,9 @@ Getter rules:
 - getters require an explicit return type
 - getters cannot return `Unit`; use a method for behavior that does not produce
   a value
-- getters cannot declare type parameters or generic conditions
+- getters cannot declare type parameters, since a getter has no arguments to
+  infer them from; they may restrict their availability with `[when ...]`
+  conditions on the enclosing type's parameters, exactly like methods
 - getters may declare local bindings
 - direct mutation of class or shape fields is rejected, including indexed
   mutation rooted in a field
