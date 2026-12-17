@@ -174,14 +174,6 @@ fn describe_type(ty: &ir::Type) -> String {
             .map(describe_type)
             .collect::<Vec<_>>()
             .join(" | "),
-        ir::Type::Tuple(items) => {
-            let items = items
-                .iter()
-                .map(describe_type)
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("({items})")
-        }
         ir::Type::Record(fields) => {
             let fields = fields
                 .iter()

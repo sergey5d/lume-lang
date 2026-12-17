@@ -1416,10 +1416,17 @@ impl<'a> FunctionLowerer<'a> {
                     binding.destructure.is_some() && binding.values.len() == 1;
                 let source_value =
                     destructure_single_value.then(|| self.lower_expr(&binding.values[0]));
-                let destructure_fields =
-                    matches!(binding.destructure, Some(DestructureKind::Record)).then(|| {
-                        self.destructure_field_names(&binding.values[0], &binding.bindings)
-                    });
+                let destructure_fields = match binding.destructure {
+                    Some(DestructureKind::Record) => {
+                        Some(self.destructure_field_names(&binding.values[0], &binding.bindings))
+                    }
+                    Some(DestructureKind::Tuple) => source_value.as_ref().map(|base| {
+                        (0..binding.bindings.len())
+                            .map(|index| self.positional_field_name(base, index))
+                            .collect()
+                    }),
+                    None => None,
+                };
                 for (index, local) in binding.bindings.iter().enumerate() {
                     if local.name == "_" {
                         if let Some(value) = if destructure_single_value {
@@ -2952,7 +2959,7 @@ impl<'a> FunctionLowerer<'a> {
                         Some(DestructureKind::Tuple) => self.emit_temp_from_rvalue(
                             ir::RValue::Field {
                                 base: source_value.clone(),
-                                name: format!("_{}", index + 1),
+                                name: self.positional_field_name(&source_value, index),
                             },
                             ir::Type::Unknown,
                             Some(binding.span),
@@ -3113,7 +3120,7 @@ impl<'a> FunctionLowerer<'a> {
                     let field_value = self.emit_temp_from_rvalue(
                         ir::RValue::Field {
                             base: item.clone(),
-                            name: format!("_{}", index + 1),
+                            name: self.positional_field_name(&item, index),
                         },
                         ir::Type::Unknown,
                         Some(local.span),
@@ -3205,6 +3212,48 @@ impl<'a> FunctionLowerer<'a> {
         });
     }
 
+    /// The name of the field a positional pattern reads at `index` from `base`:
+    /// anonymous-shape fields, the visible fields of a shape or class, or the
+    /// fields of a stdlib shape such as `Pair`, all in declaration order. Falls
+    /// back to the ordinal `_N` spelling when the type is not known here.
+    fn positional_field_name(&self, base: &ir::Operand, index: usize) -> String {
+        let ordinal = || format!("_{}", index + 1);
+        match self.operand_type(base) {
+            Some(ir::Type::Record(fields)) => fields
+                .get(index)
+                .map(|field| field.name.clone())
+                .unwrap_or_else(ordinal),
+            Some(ir::Type::Named { name, .. }) => {
+                if let Some(ty) = self.program.types.iter().find(|ty| ty.name == name) {
+                    let owner = self.lexical_owner_name();
+                    return ty
+                        .fields
+                        .iter()
+                        .filter(|field| {
+                            field.visibility == ast::Visibility::Default
+                                || owner.as_deref() == Some(ty.name.as_str())
+                        })
+                        .nth(index)
+                        .map(|field| field.name.clone())
+                        .unwrap_or_else(ordinal);
+                }
+                crate::stdlib::type_declaration(&name, ast::TypeKind::Record)
+                    .and_then(|declaration| {
+                        declaration
+                            .members
+                            .iter()
+                            .filter_map(|member| match member {
+                                ast::TypeMember::Field(field) => Some(field.name.clone()),
+                                _ => None,
+                            })
+                            .nth(index)
+                    })
+                    .unwrap_or_else(ordinal)
+            }
+            _ => ordinal(),
+        }
+    }
+
     fn destructure_field_names(&self, _expr: &Expr, bindings: &[ast::Binding]) -> Vec<String> {
         bindings
             .iter()
@@ -3243,7 +3292,7 @@ impl<'a> FunctionLowerer<'a> {
             let field_value = self.emit_temp_from_rvalue(
                 ir::RValue::Field {
                     base: item.clone(),
-                    name: format!("_{}", index + 1),
+                    name: self.positional_field_name(&item, index),
                 },
                 ir::Type::Unknown,
                 Some(binding.span),
@@ -3610,7 +3659,7 @@ impl<'a> FunctionLowerer<'a> {
                     let field = self.emit_temp_from_rvalue(
                         ir::RValue::Field {
                             base: scrutinee.clone(),
-                            name: format!("_{}", index + 1),
+                            name: self.positional_field_name(&scrutinee, index),
                         },
                         ir::Type::Unknown,
                         Some(*span),
@@ -4522,7 +4571,7 @@ impl<'a> FunctionLowerer<'a> {
             Expr::Call { .. }
             | Expr::ContextualNew { .. }
             | Expr::RecordLiteral { .. }
-            | Expr::TupleLiteral { .. }
+            | Expr::ExprList { .. }
             | Expr::Lambda { .. }
             | Expr::AnonymousObject { .. }
             | Expr::Unary {
@@ -4699,7 +4748,7 @@ impl<'a> FunctionLowerer<'a> {
                 self.lower_spread_list_literal(items, *span, None)
             }
             Expr::ListLiteral { .. }
-            | Expr::TupleLiteral { .. }
+            | Expr::ExprList { .. }
             | Expr::RecordLiteral { .. }
             | Expr::AnonymousObject { .. }
             | Expr::Unary { .. }
@@ -5092,6 +5141,7 @@ impl<'a> FunctionLowerer<'a> {
         overrides: &[(String, ir::Type)],
     ) -> ir::Type {
         match expr {
+            Expr::ExprList { .. } => ir::Type::Unknown,
             Expr::Identifier { name, .. } => self
                 .lookup_override_type(name, overrides)
                 .or_else(|| self.lookup_scoped_type(name))
@@ -5128,21 +5178,11 @@ impl<'a> FunctionLowerer<'a> {
                 ir::Type::list(item_ty)
             }
             Expr::Spread { value, .. } => self.infer_expr_type_with_overrides(value, overrides),
-            Expr::TupleLiteral { items, .. } => ir::Type::Tuple(
-                items
-                    .iter()
-                    .map(|item| self.infer_expr_type_with_overrides(item, overrides))
-                    .collect(),
-            ),
             Expr::ContextualNew { .. } => ir::Type::Unknown,
             Expr::RecordLiteral { fields, values, .. } => {
                 if fields.is_empty() && !values.is_empty() {
-                    return ir::Type::Tuple(
-                        values
-                            .iter()
-                            .map(|value| self.infer_expr_type_with_overrides(value, overrides))
-                            .collect(),
-                    );
+                    // Positional values only mean something against a named target.
+                    return ir::Type::Unknown;
                 }
                 let explicit_names = fields
                     .iter()
@@ -5216,16 +5256,9 @@ impl<'a> FunctionLowerer<'a> {
                 self.infer_member_type(&receiver_ty, name)
                     .unwrap_or(ir::Type::Unknown)
             }
-            Expr::Index {
-                receiver, index, ..
-            } => {
+            Expr::Index { receiver, .. } => {
                 let receiver_ty = self.infer_expr_type_with_overrides(receiver, overrides);
-                match (&receiver_ty, static_tuple_index(index)) {
-                    (ir::Type::Tuple(items), Some(index)) => {
-                        items.get(index).cloned().unwrap_or(ir::Type::Unknown)
-                    }
-                    _ => index_result_ir_type(&receiver_ty),
-                }
+                index_result_ir_type(&receiver_ty)
             }
             Expr::ExtractOr {
                 value, fallback, ..
@@ -5920,6 +5953,47 @@ impl<'a> FunctionLowerer<'a> {
                 );
             }
         }
+        if path.len() == 1
+            && !self.program.types.iter().any(|ty| ty.name == path[0])
+            && let Some(declaration) =
+                crate::stdlib::type_declaration(&path[0], ast::TypeKind::Record)
+        {
+            let type_params = declaration
+                .type_params
+                .iter()
+                .map(|param| param.name.clone())
+                .collect::<Vec<_>>();
+            let mut subst = type_params
+                .iter()
+                .cloned()
+                .zip(explicit_type_args)
+                .collect::<HashMap<_, _>>();
+            if subst.is_empty() {
+                let fields = declaration
+                    .members
+                    .iter()
+                    .filter_map(|member| match member {
+                        ast::TypeMember::Field(field) => Some(field),
+                        _ => None,
+                    });
+                for (field, arg) in fields.zip(args) {
+                    let Some(field_ty) = &field.ty else {
+                        continue;
+                    };
+                    let expected =
+                        lower_type_ref_with_type_params(field_ty, &type_params, &HashMap::new());
+                    let actual = self.infer_expr_type_with_overrides(&arg.value, overrides);
+                    infer_ir_type_subst(&expected, &actual, &mut subst, self.program);
+                }
+            }
+            return Some(ir::Type::Named {
+                name: declaration.name.clone(),
+                args: type_params
+                    .iter()
+                    .map(|param| subst.get(param).cloned().unwrap_or(ir::Type::Unknown))
+                    .collect(),
+            });
+        }
         if declared_name.is_some()
             || (path.len() == 1 && runtime_collection_constructor_name(&path[0]))
         {
@@ -5962,12 +6036,13 @@ impl<'a> FunctionLowerer<'a> {
                 let mut key = ir::Type::Unknown;
                 let mut value = ir::Type::Unknown;
                 for arg in args {
-                    if let ir::Type::Tuple(items) =
+                    if let ir::Type::Record(fields) =
                         self.infer_expr_type_with_overrides(&arg.value, overrides)
-                        && items.len() == 2
+                        && let Some(entry_key) = fields.iter().find(|field| field.name == "key")
+                        && let Some(entry_value) = fields.iter().find(|field| field.name == "value")
                     {
-                        key = join_ir_types(key, items[0].clone());
-                        value = join_ir_types(value, items[1].clone());
+                        key = join_ir_types(key, entry_key.ty.clone());
+                        value = join_ir_types(value, entry_value.ty.clone());
                     }
                 }
                 if let Some(param) = type_params.first()
@@ -7056,28 +7131,6 @@ impl<'a> FunctionLowerer<'a> {
                         .collect(),
                 ))
             }
-            Expr::TupleLiteral { items, .. } => {
-                let expected_items = match expected {
-                    Some(ir::Type::Tuple(expected_items))
-                        if expected_items.len() == items.len() =>
-                    {
-                        Some(expected_items)
-                    }
-                    _ => None,
-                };
-                Some(ir::RValue::Tuple(
-                    items
-                        .iter()
-                        .enumerate()
-                        .map(|(index, item)| {
-                            expected_items
-                                .and_then(|expected| expected.get(index))
-                                .map(|expected| self.lower_expr_with_expected(item, Some(expected)))
-                                .unwrap_or_else(|| self.lower_expr(item))
-                        })
-                        .collect(),
-                ))
-            }
             Expr::RecordLiteral { fields, values, .. } => {
                 if let Some(expected) = expected {
                     if let ir::Type::Named { name, .. } = expected
@@ -7120,8 +7173,15 @@ impl<'a> FunctionLowerer<'a> {
                     _ => None,
                 };
                 if fields.is_empty() && !values.is_empty() {
-                    Some(ir::RValue::Tuple(
-                        values.iter().map(|value| self.lower_expr(value)).collect(),
+                    Some(ir::RValue::Record(
+                        values
+                            .iter()
+                            .enumerate()
+                            .map(|(index, value)| ir::NamedOperand {
+                                name: format!("_{}", index + 1),
+                                value: self.lower_expr(value),
+                            })
+                            .collect(),
                     ))
                 } else if fields.iter().any(|field| field.name.is_none()) {
                     Some(ir::RValue::RecordSpread(
@@ -8132,9 +8192,11 @@ impl<'a> FunctionLowerer<'a> {
         expected: Option<&ir::Type>,
         explicit_type_args: &[ir::Type],
     ) -> Option<Vec<Option<ExpectedArgSpec>>> {
-        let ty = self.program.types.iter().find(|ty| {
+        let Some(ty) = self.program.types.iter().find(|ty| {
             ty.name == name && matches!(ty.kind, ast::TypeKind::Class | ast::TypeKind::Record)
-        })?;
+        }) else {
+            return self.ambient_shape_expected_arg_specs(name, args, expected, explicit_type_args);
+        };
         // Instantiate callback types before lowering arguments and retaining source call specs.
         let mut subst = match expected {
             Some(ir::Type::Named { name, args }) if name == &ty.name => ir_type_subst(ty, args),
@@ -8207,6 +8269,84 @@ impl<'a> FunctionLowerer<'a> {
                         ty: substitute_ir_type(&field.ty, &subst),
                         variadic: false,
                         default: field.initializer.clone(),
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    /// Field specs for constructing a stdlib shape such as `Pair`, which has
+    /// an ambient declaration but no entry in `program.types`.
+    fn ambient_shape_expected_arg_specs(
+        &self,
+        name: &str,
+        args: &[core::CallArg],
+        expected: Option<&ir::Type>,
+        explicit_type_args: &[ir::Type],
+    ) -> Option<Vec<Option<ExpectedArgSpec>>> {
+        let declaration = crate::stdlib::type_declaration(name, ast::TypeKind::Record)?;
+        let type_params = declaration
+            .type_params
+            .iter()
+            .map(|param| param.name.clone())
+            .collect::<Vec<_>>();
+        let fields = declaration
+            .members
+            .iter()
+            .filter_map(|member| match member {
+                ast::TypeMember::Field(field) => Some((
+                    field.name.clone(),
+                    lower_type_ref_with_type_params(
+                        field.ty.as_ref()?,
+                        &type_params,
+                        &HashMap::new(),
+                    ),
+                )),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let mut subst = match expected {
+            Some(ir::Type::Named {
+                name: expected_name,
+                args,
+            }) if expected_name == name && args.len() == type_params.len() => type_params
+                .iter()
+                .cloned()
+                .zip(args.iter().cloned())
+                .collect::<HashMap<_, _>>(),
+            _ => HashMap::new(),
+        };
+        subst.extend(
+            type_params
+                .iter()
+                .cloned()
+                .zip(explicit_type_args.iter().cloned()),
+        );
+        let mut positional = 0;
+        for arg in args {
+            let field = if let Some(arg_name) = &arg.name {
+                fields.iter().find(|(field_name, _)| field_name == arg_name)
+            } else {
+                let field = fields.get(positional);
+                positional += 1;
+                field
+            };
+            if let Some((_, field_ty)) = field {
+                let expected = substitute_ir_type(field_ty, &subst);
+                let actual =
+                    self.infer_expr_type_against_with_overrides(&arg.value, &expected, &[]);
+                infer_ir_type_subst(&expected, &actual, &mut subst, self.program);
+            }
+        }
+        Some(
+            fields
+                .into_iter()
+                .map(|(field_name, field_ty)| {
+                    Some(ExpectedArgSpec {
+                        name: Some(field_name),
+                        ty: substitute_ir_type(&field_ty, &subst),
+                        variadic: false,
+                        default: None,
                     })
                 })
                 .collect(),
@@ -8505,9 +8645,16 @@ impl<'a> FunctionLowerer<'a> {
 
     fn lower_binary_rvalue(&mut self, left: &Expr, op: AstBinaryOp, right: &Expr) -> ir::RValue {
         match op {
-            AstBinaryOp::Colon => {
-                ir::RValue::Tuple(vec![self.lower_expr(left), self.lower_expr(right)])
-            }
+            AstBinaryOp::Colon => ir::RValue::Record(vec![
+                ir::NamedOperand {
+                    name: "key".to_string(),
+                    value: self.lower_expr(left),
+                },
+                ir::NamedOperand {
+                    name: "value".to_string(),
+                    value: self.lower_expr(right),
+                },
+            ]),
             AstBinaryOp::Eq | AstBinaryOp::NotEq => {
                 let left_ty = self.infer_expr_type(left);
                 if self.type_uses_declared_equality(&left_ty) {
@@ -9736,7 +9883,7 @@ fn canonicalize_nested_ir_type_with_aliases(
                 *name = canonical;
             }
         }
-        ir::Type::Union(members) | ir::Type::Tuple(members) => {
+        ir::Type::Union(members) => {
             for member in members {
                 canonicalize_nested_ir_type_with_aliases(
                     member,
@@ -9836,12 +9983,6 @@ fn lower_type_ref_inner(
                 .map(|member| lower_type_ref_inner(member, type_aliases, visiting))
                 .collect(),
         ),
-        TypeRef::Tuple { fields, .. } => ir::Type::Tuple(
-            fields
-                .iter()
-                .map(|field| lower_type_ref_inner(&field.ty, type_aliases, visiting))
-                .collect(),
-        ),
         TypeRef::Record { fields, .. } => ir::Type::Record(
             fields
                 .iter()
@@ -9864,9 +10005,6 @@ fn lower_type_ref_inner(
 fn lower_runtime_type_ref_has_arguments(reference: &TypeRef) -> bool {
     match reference {
         TypeRef::Named { args, .. } => !args.is_empty(),
-        TypeRef::Tuple { fields, .. } => fields
-            .iter()
-            .any(|field| lower_runtime_type_ref_has_arguments(&field.ty)),
         TypeRef::Record { fields, .. } => fields
             .iter()
             .any(|field| lower_runtime_type_ref_has_arguments(&field.ty)),
@@ -9953,19 +10091,6 @@ fn lower_type_ref_with_type_params_inner(
                 .collect(),
         ),
         TypeRef::Wildcard { .. } => ir::Type::Unknown,
-        TypeRef::Tuple { fields, .. } => ir::Type::Tuple(
-            fields
-                .iter()
-                .map(|field| {
-                    lower_type_ref_with_type_params_inner(
-                        &field.ty,
-                        type_params,
-                        type_aliases,
-                        visiting,
-                    )
-                })
-                .collect(),
-        ),
         TypeRef::Record { fields, .. } => ir::Type::Record(
             fields
                 .iter()
@@ -10209,19 +10334,8 @@ fn lower_lambda_param_type(
         return expected.clone();
     }
     match destructure.kind {
-        DestructureKind::Tuple => ir::Type::Tuple(
-            destructure
-                .bindings
-                .iter()
-                .map(|binding| {
-                    binding
-                        .ty
-                        .as_ref()
-                        .map(|ty| lower_type_ref_with_aliases(ty, type_aliases))
-                        .unwrap_or(ir::Type::Unknown)
-                })
-                .collect(),
-        ),
+        // A positional pattern names no fields, so it describes no type by itself.
+        DestructureKind::Tuple => ir::Type::Unknown,
         DestructureKind::Record => ir::Type::Record(
             destructure
                 .bindings
@@ -10266,7 +10380,15 @@ fn join_ir_types(left: ir::Type, right: ir::Type) -> ir::Type {
         (ir::Type::Unknown, _) => right,
         (_, ir::Type::Unknown) => left,
         _ if left == right => left,
-        _ => ir::Type::Unknown,
+        _ => {
+            // Declared primitives lower as named types while literals and
+            // natives use the primitive variants; compare them canonically.
+            if normalize_contract_type(left.clone()) == normalize_contract_type(right) {
+                left
+            } else {
+                ir::Type::Unknown
+            }
+        }
     }
 }
 
@@ -10316,20 +10438,8 @@ fn index_result_ir_type(ty: &ir::Type) -> ir::Type {
         ir::Type::Named { name, args } if name == "Map" && args.len() == 2 => {
             ir::Type::option(args[1].clone())
         }
-        ir::Type::Tuple(items) => items
-            .iter()
-            .cloned()
-            .reduce(join_ir_types)
-            .unwrap_or(ir::Type::Unknown),
         ir::Type::Unknown => ir::Type::Unknown,
         _ => ir::Type::Unknown,
-    }
-}
-
-fn static_tuple_index(expr: &Expr) -> Option<usize> {
-    match expr {
-        Expr::Integer { raw, .. } => usize::try_from(parse_integer_literal(raw, false)?).ok(),
-        _ => None,
     }
 }
 
@@ -10397,9 +10507,6 @@ fn normalize_contract_type(ty: ir::Type) -> ir::Type {
             name,
             args: args.into_iter().map(normalize_contract_type).collect(),
         },
-        ir::Type::Tuple(items) => {
-            ir::Type::Tuple(items.into_iter().map(normalize_contract_type).collect())
-        }
         ir::Type::Union(items) => {
             ir::Type::Union(items.into_iter().map(normalize_contract_type).collect())
         }
@@ -10505,7 +10612,7 @@ fn inferred_storage_type(ty: ir::Type) -> ir::Type {
 fn contains_type_param(ty: &ir::Type) -> bool {
     match ty {
         ir::Type::TypeParam(_) => true,
-        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => {
+        ir::Type::Named { args, .. } | ir::Type::Union(args) => {
             args.iter().any(contains_type_param)
         }
         ir::Type::Record(fields) => fields.iter().any(|field| contains_type_param(&field.ty)),
@@ -10525,7 +10632,7 @@ fn contains_type_param(ty: &ir::Type) -> bool {
 fn collect_ir_type_params(ty: &ir::Type, names: &mut Vec<String>) {
     match ty {
         ir::Type::TypeParam(name) if !names.contains(name) => names.push(name.clone()),
-        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => {
+        ir::Type::Named { args, .. } | ir::Type::Union(args) => {
             for arg in args {
                 collect_ir_type_params(arg, names);
             }
@@ -10702,12 +10809,6 @@ fn substitute_ir_type(ty: &ir::Type, subst: &HashMap<String, ir::Type>) -> ir::T
                 .map(|member| substitute_ir_type(member, subst))
                 .collect(),
         ),
-        ir::Type::Tuple(items) => ir::Type::Tuple(
-            items
-                .iter()
-                .map(|item| substitute_ir_type(item, subst))
-                .collect(),
-        ),
         ir::Type::Record(fields) => ir::Type::Record(
             fields
                 .iter()
@@ -10766,7 +10867,7 @@ fn ir_type_is_hashable(
         ir::Type::Record(fields) => fields
             .iter()
             .all(|field| ir_type_is_hashable(&field.ty, owner, types, seen)),
-        ir::Type::Tuple(items) | ir::Type::Union(items) => items
+        ir::Type::Union(items) => items
             .iter()
             .all(|item| ir_type_is_hashable(item, owner, types, seen)),
         ir::Type::Named { name, args } => {
@@ -10853,7 +10954,7 @@ fn ir_type_is_equality(
         ir::Type::Record(fields) => fields
             .iter()
             .all(|field| ir_type_is_equality(&field.ty, owner, types, seen)),
-        ir::Type::Tuple(items) | ir::Type::Union(items) => items
+        ir::Type::Union(items) => items
             .iter()
             .all(|item| ir_type_is_equality(item, owner, types, seen)),
         ir::Type::Named { name, args } => {
@@ -11106,13 +11207,6 @@ fn infer_ir_type_subst(
                 }
             }
         }
-        ir::Type::Tuple(expected_items) => {
-            if let ir::Type::Tuple(actual_items) = actual {
-                for (expected_item, actual_item) in expected_items.iter().zip(actual_items.iter()) {
-                    infer_ir_type_subst(expected_item, actual_item, subst, program);
-                }
-            }
-        }
         ir::Type::Record(expected_fields) => {
             if let ir::Type::Record(actual_fields) = actual {
                 for expected_field in expected_fields {
@@ -11226,7 +11320,6 @@ fn erase_ir_type_params(ty: &ir::Type) -> ir::Type {
         ir::Type::Union(members) => {
             ir::Type::Union(members.iter().map(erase_ir_type_params).collect())
         }
-        ir::Type::Tuple(items) => ir::Type::Tuple(items.iter().map(erase_ir_type_params).collect()),
         ir::Type::Record(fields) => ir::Type::Record(
             fields
                 .iter()
@@ -11246,7 +11339,7 @@ fn erase_ir_type_params(ty: &ir::Type) -> ir::Type {
 
 fn generic_call_type_arg_refs_from_expr(expr: &Expr) -> Option<Vec<TypeRef>> {
     match expr {
-        Expr::TupleLiteral { items, .. } => items
+        Expr::ExprList { items, .. } => items
             .iter()
             .map(generic_call_type_ref_from_expr)
             .collect::<Option<Vec<_>>>(),
@@ -11449,6 +11542,7 @@ fn is_named_runtime_callee_path(program: &ir::Program, path: &[String]) -> bool 
     if path.len() == 1 {
         return runtime_callable_root_name(&path[0])
             || declared_type_exists(program, &path[0])
+            || ambient_shape_exists(&path[0])
             || unique_bare_enum_case_exists(program, &path[0]);
     }
     explicit_enum_case_exists(program, &path[0], &path[1])
@@ -11459,6 +11553,12 @@ fn is_named_runtime_callee_path(program: &ir::Program, path: &[String]) -> bool 
 
 fn declared_type_exists(program: &ir::Program, name: &str) -> bool {
     program.types.iter().any(|ty| ty.name == name)
+}
+
+/// A shape declared by the standard library, such as `Pair`, that user code may
+/// construct positionally or by field name.
+fn ambient_shape_exists(name: &str) -> bool {
+    crate::stdlib::type_declaration(name, ast::TypeKind::Record).is_some()
 }
 
 // Standard-library factory signatures are checked from source declarations.
@@ -12680,7 +12780,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
                 matches!(
                     stmt.kind,
                     ir::StatementKind::Assign {
-                        value: ir::RValue::Tuple(_),
+                        value: ir::RValue::Record(_),
                         ..
                     }
                 )

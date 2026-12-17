@@ -16,9 +16,9 @@ type Identity[T] = T
 type T = Str
 type Values[T] = [T]
 type Maybe[T] = T?
-type Pair[T] = (T, T)
+type Twin[T] = [T, T]
 type Choice[T] = T | Str
-type Same[A, B when A = B] = (A, B)
+type Same[A, B when A = B] = [A, B]
 
 shape Customer {
     id Int
@@ -68,7 +68,7 @@ fn main() {
     lookup Lookup[Str, Int] = ["answer": 42]
     ordinary [Str: Int] = lookup
     assert(ordinary["answer"] == Some(42))
-    pair Pair[Int] = (1, 2)
+    pair Twin[Int] = (1, 2)
     let (left, right) = pair
     assert(left + right == 3)
     nested Identity[Identity[Int]] = sameValue(4)

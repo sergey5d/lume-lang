@@ -246,10 +246,11 @@ public final class LumeVector<T> implements Iterable<T> {
         return this;
     }
 
-    public LumeVector<Tuple2<T, Long>> zipWithIndex() {
-        var indexed = new ArrayList<Tuple2<T, Long>>(values.size());
+    /** Pairs each item with its position as {@code { item, index }} shapes. */
+    public LumeVector<LumeShape> zipWithIndex() {
+        var indexed = new ArrayList<LumeShape>(values.size());
         for (var index = 0; index < values.size(); index++) {
-            indexed.add(new Tuple2<>(values.get(index), (long) index));
+            indexed.add(LumeShape.of("item", values.get(index), "index", (long) index));
         }
         return new LumeVector<>(indexed);
     }

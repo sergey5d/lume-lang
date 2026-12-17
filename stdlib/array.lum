@@ -24,8 +24,8 @@ interface ArrayApi[T] with Iterable[T] {
 
     fn indexOf(value T) Int?
 
-    fn zip[X](other Array[X]) Array[(T, X)]
-    fn zipWithIndex() Array[(T, Int)]
+    fn zip[X](other Array[X]) Array[{ left T, right X }]
+    fn zipWithIndex() Array[{ item T, index Int }]
 
     get size Int
 }

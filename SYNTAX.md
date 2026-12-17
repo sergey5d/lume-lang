@@ -64,7 +64,7 @@ syntax. The remaining collection classes are provided by the standard library.
 Vector and map shorthand can be nested, for example:
 
 - `[[Int]]`
-- `[[[(Str, Int)]]]`
+- `[[[[Str, Int]]]]`
 - `[Str: [Int]]`
 - `[Str: [Int: Bool]]`
 
@@ -84,11 +84,34 @@ optional type is intentional.
 union payloads, such as `(fn(Int) Str)?` and `(Int | Str)?`. Explicit wrappers
 remain where needed for nested options, such as `Option[Int?]`.
 
-### Tuple and Function Types
+### Pair and Function Types
 
-Tuple types:
+Lume has no tuples. The standard library declares one positional shape:
 
-- `(Int, Str)`
+```txt
+public shape Pair[A, B] {
+    first A
+    second B
+}
+```
+
+`[A, B]` is the pair type `Pair[A, B]`, and the literal `(a, b)` constructs
+`Pair(a, b)`. Read a pair through `first` and `second` or destructure it with
+the positional pattern `(a, b)`:
+
+```txt
+pair [Int, Str] = (7, "seven")
+number Int = pair.first
+let (count, label) = pair
+```
+
+A parenthesized type such as `(Int, Str)` is an error; three or more related
+values use a shape with named fields rather than a wider pair:
+
+```txt
+point { x Int, y Int, z Int } = { x: 1, y: 2, z: 3 }
+value = (1, 2, 3)              # invalid: a pair has two elements
+```
 
 Function types:
 
@@ -173,7 +196,7 @@ cycles are rejected.
 
 Generic aliases use ordinary type parameters and bounds. Supply exactly the
 declared number of type arguments; substitution is transparent throughout the
-target, including function, collection, optional, tuple, and union types.
+target, including function, collection, optional, pair, and union types.
 For example, `AppResult[Customer]` is exactly `Result[Customer, AppError]`.
 Alias parameters must declare any bounds required by the target; Lume does not
 infer them from the target. Alias bounds are checked at each use, and cycles
@@ -515,8 +538,8 @@ equality and hashing, so it may be used in sets and as a map key. The token
 retains a strong reference to its instance.
 
 `referenceId` is available on classes, objects, and concrete identity-bearing
-collections. It is not available on primitives, tuples, shapes, declared-union
-values, or unconstrained interface values. Narrow an interface value to a
+collections. It is not available on primitives, shapes, declared-union values,
+or unconstrained interface values. Narrow an interface value to a
 reference-bearing concrete type before reading it.
 
 Like `runtimeType`, `referenceId` is synthetic read-only metadata. It cannot be
@@ -577,7 +600,7 @@ greeting Any = greetMethod.call(user) !
 Rules:
 
 - `typeOf[T]` is a built-in type metadata operator, not an index operation
-- `TypeKind` includes `Class`, `Shape`, `Union`, `Interface`, `Object`, `Annotation`, `Primitive`, `Tuple`, `Function`, and `AnonymousShape`
+- `TypeKind` includes `Class`, `Shape`, `Union`, `Interface`, `Object`, `Annotation`, `Primitive`, `Function`, and `AnonymousShape`
 - field, method, parameter, and declared-union alternative metadata are runtime
   values; their read-only metadata uses getters such as `name`, `fieldType`,
   `isPrivate`, `params`, and `returnType`
@@ -1043,7 +1066,8 @@ var total Int = 10
 ```
 
 Each declaration binds one name to one initializer. Declare independent
-values separately, and use `let (left, right) = pair` to unpack a tuple.
+values separately, and use `let (left, right) = pair` to unpack a pair or any
+other shape positionally.
 This rule applies to both ordinary and `var` declarations.
 
 A binding without an explicit type cannot hold a Unit value; call the
@@ -1144,8 +1168,7 @@ values[1] := values[0] + 4
 
 Bracket access and assignment are unsafe operations supported by `Vector[T]`
 and `Array[T]`; an invalid index panics. `LinkedList[T]` deliberately does not
-support brackets because indexed traversal is linear. Tuple indexed assignment
-is not supported because tuples are immutable.
+support brackets because indexed traversal is linear.
 
 Shape copying and composition use field spreads:
 
@@ -1295,7 +1318,7 @@ fn noop2() = {}                  # Unit value
 Shape targets and class targets are found differently.
 
 **Shape targets flow from context.** The expected type of a typed binding,
-stored field, return type, call parameter, indexed assignment, tuple element,
+stored field, return type, call parameter, indexed assignment, pair element,
 yielded value of a loop expression with an expected `[T]`, or generic callback
 supplies a named or anonymous shape schema. Expected types continue through
 parentheses. Without an expected type, non-empty field braces infer an
@@ -1306,7 +1329,7 @@ fn makePoint(x Int, y Int) Point = { x: x, y: y }
 rollups[key] := { count: 0, total: 0 }
 describe({ name: "Cara", age: 14 })        # parameter supplies the schema
 fn narrow() Rollup? = source().map(r => { ...r })
-pair (Point, Point) = ({ x: 1, y: 2 }, { x: 3, y: 4 })
+pair [Point, Point] = ({ x: 1, y: 2 }, { x: 3, y: 4 })
 points [Point] = for value <- [1, 2] yield { x: value, y: 0 }
 
 anonymous = { x: 10, y: 20 }                 # inferred anonymous shape
@@ -1372,19 +1395,19 @@ declaration order, and an explicitly written anonymous schema in its written
 field order. `new(...)` needs a target with such an order: a class only through
 the direct-declaration shorthand, a shape through any expected type. It cannot
 invent field names or infer an anonymous shape, and it cannot target an
-interface, `Any`, a union, or an unconstrained type parameter. Tuples never
-construct shapes or classes:
+interface, `Any`, a union, or an unconstrained type parameter. A pair literal
+constructs only `Pair`, never another shape or class:
 
 ```txt
 user User = User("Ada", 10)
 worker Worker = new("Ada", 42)
 point { x Int, y Int } = new(10, 20)
 reversed { y Int, x Int } = new(1, 2)  # y = 1, x = 2
-pair (Point, Point) = (new(1, 2), new(3, 4))
+pair [Point, Point] = (new(1, 2), new(3, 4))
 
 save(new("Ada", 42))              # invalid when save expects a class; use User("Ada", 42)
 unknown = new(1, 2)               # invalid: no concrete expected target
-user User = ("Ada", 10)           # invalid: tuple -> class
+user User = ("Ada", 10)           # invalid: Pair -> class
 ```
 
 **Inputs.** Omitted inputs use their declared field or parameter defaults; every
@@ -1583,8 +1606,8 @@ Methods use `fn` and getters use `get`. A method always has a parameter list,
 including an empty `()`, while a getter has no parameter list:
 
 ```txt
-fn coordinates() (Int, Int) = (x, y)  # method returning a tuple
-get coordinates (Int, Int) = (x, y)    # getter returning a tuple
+fn coordinates() [Int, Int] = (x, y)  # method returning a pair
+get coordinates [Int, Int] = (x, y)    # getter returning a pair
 
 fn values() [Int] = items             # method returning a vector
 get values [Int] = items               # getter returning a vector
@@ -2356,7 +2379,7 @@ users.map { user =>
 }
 ```
 
-Lambda parameters cannot use `let` destructuring. If a lambda receives a tuple,
+Lambda parameters cannot use `let` destructuring. If a lambda receives a pair,
 class, or anonymous-shape value, name the parameter normally and destructure it
 inside the body:
 
@@ -2765,7 +2788,7 @@ adder Adder = Adder(5)
 adder.add(7)
 ```
 
-## Vectors, Arrays, Maps, Tuples
+## Vectors, Arrays, Maps, Pairs
 
 Vector literal:
 
@@ -2779,11 +2802,18 @@ copy = [...items]
 `...items` inside a vector literal copies each element from an iterable into the
 new vector. The copy is shallow: element values are reused, but the outer vector
 is new. Multiple spreads may appear in one literal. A map is not a vector-spread
-source; use `map.entries()` when a vector of `(key, value)` tuples is wanted:
+source; use `map.entries()` when a vector of `{ key, value }` entries is wanted:
 
 ```txt
-entryVector [(Str, Int)] = [...map.entries()]
+entryVector [{ key Str, value Int }] = [...map.entries()]
 ```
+
+Collection results that combine two values are anonymous shapes with a fixed
+field vocabulary rather than pairs: iterating a map or reading `map.entries()`
+yields `{ key K, value V }`, `items.zip(others)` yields `{ left T, right X }`,
+and `items.zipWithIndex()` yields `{ item T, index Int }`. Positional patterns
+read them in that order, so `for let (item, index) <- items.zipWithIndex()` and
+`for let { key, value } <- map` are both valid.
 
 `LinkedList[T]` is a mutable doubly linked list. Use it when adding or removing
 values at either end is more important than random-access performance:
@@ -2937,12 +2967,12 @@ compound operators as ordinary mutable numeric targets. It panics when the key
 is absent; use `map[key] := initial` when insertion is intended.
 
 Non-empty map literals use `[key: value, ...]`. Keys are expressions, so
-computed and tuple keys do not need a separate marker:
+computed and pair keys do not need a separate marker:
 
 ```txt
 dynamic = "name"
 scores [Str: Int] = [dynamic: 10, makeKey(): 20]
-positions [(Int, Int): Str] = [(10, 20): "start"]
+positions [[Int, Int]: Str] = [(10, 20): "start"]
 ```
 
 Map entries and spreads are comma-separated and may be interleaved. Spreading
@@ -3016,35 +3046,25 @@ contexts; `Set[T]`, `Array[T]`, and custom collection types retain their own
 construction syntax. If overloaded vector and map parameters both match `[]`,
 the call is ambiguous and requires an intermediate typed binding.
 
-Tuple literal:
+Pair literal:
 
 ```txt
 (1, "x")
-pair (Str, Int) = ("a", 1)
+pair [Str, Int] = ("a", 1)
 ```
 
-Tuples always contain at least two elements. A trailing comma is accepted only
-after at least two tuple elements:
+A pair literal has exactly two elements; a trailing comma is accepted after
+them. Parentheses around one value group an expression, and a singleton
+`(value,)` is an error:
 
 ```txt
-value = (1,)                 # invalid: Lume has no singleton tuples
-value (Int,) = 1             # invalid: Lume has no singleton tuple types
-let (value,) = tuple         # invalid: Lume has no singleton tuple patterns
 (1, 2,)                      # valid
-let (value, _, _) = tuple3   # valid full-arity extraction
+value = (1,)                 # invalid: remove the comma
+value = (1, 2, 3)            # invalid: use a shape with named fields
 ```
 
-Tuples support zero-based, read-only bracket access with a compile-time integer
-literal. The compiler checks the bound and returns the exact element type:
-
-```txt
-pair (Int, Str) = (7, "seven")
-number Int = pair[0]
-text Str = pair[1]
-```
-
-A dynamic index such as `pair[index]`, a negative index, or an out-of-bounds
-literal is rejected during compilation.
+Pairs have no bracket access; read `pair.first` and `pair.second`, or
+destructure with `let (number, text) = pair`.
 
 Vector and string slicing use a half-open range: the start is included and the
 end is excluded. Either bound may be omitted:
@@ -3072,7 +3092,7 @@ literals, and construction field lists:
 - `[key: value]` constructs a map entry
 - `field: value` binds a value to a construction field
 
-Tuple values inside field initializers should use tuple syntax:
+Pair values inside field initializers use the pair literal:
 
 ```txt
 holder = Holder {
@@ -3369,7 +3389,7 @@ Plain `let` is the irrefutable binding form. Use it when the pattern is known
 to match:
 
 ```txt
-pair (Int, Int) = (1, 2)
+pair [Int, Int] = (1, 2)
 let (left, right) = pair
 ```
 
@@ -3483,14 +3503,14 @@ let {
 
 Value-producing fallbacks require a **flat pattern**: at most one layer of
 unpacking, with only direct bindings, typed bindings, field renames, wildcards,
-literal checks, or singleton cases inside it. Another record, tuple, sequence,
-or payload pattern inside that layer is nested destructuring and requires an
-exiting fallback instead. `<-` extraction and `^pattern` each count as an
+literal checks, or singleton cases inside it. Another record, positional,
+sequence, or payload pattern inside that layer is nested destructuring and
+requires an exiting fallback instead. `<-` extraction and `^pattern` each count as an
 unpacking layer. In grouped `let`, every clause must satisfy the same rule.
 
 When the fallback supplies a value, it is evaluated lazily only after a failed
 match. A flat pattern with one binding accepts one assignable fallback value.
-A tuple is still one value when that binding itself has a tuple type:
+A pair is still one value when that binding itself has a pair type:
 
 ```txt
 let item <- maybeItem else defaultItem
@@ -3524,7 +3544,7 @@ let {
 
 Shape values map by local binding names, including aliases (`title` above), not
 by source field names. The shape field set must match exactly, and every field
-must be assignable to its corresponding binding type. A tuple is never
+must be assignable to its corresponding binding type. A pair is never
 distributed positionally across multiple bindings:
 
 ```txt
@@ -3833,9 +3853,9 @@ for _ <- events {
 }
 ```
 
-Use `for let` for explicitly marked irrefutable patterns. Tuple and shape
-destructuring are the common forms; shape destructuring matches by field name,
-not by position:
+Use `for let` for explicitly marked irrefutable patterns. Positional and
+brace destructuring are the common forms; a positional pattern reads a shape's
+fields in declaration order, while brace destructuring matches by field name:
 
 ```txt
 for let (x, y, char) <- rows {
@@ -4154,7 +4174,7 @@ Supported pattern families:
 - literal/value patterns: `1`, `-1`, `-3.5`, `"hello"`, `true`, and `{}` for Unit
   (with or without a newline inside the braces)
 - case alternatives: `case A | B => ...`
-- tuple patterns: `(x, y)`
+- positional patterns: `(x, y)`, reading a shape or class by field order
 - zero-payload cases and singletons: `None`, `Pending`, `Ready`
 - optional payload shorthand: `^value`, equivalent to `Some { value }`
 - named-field record patterns: `User { name }`, `Ok { value }`
@@ -4187,8 +4207,9 @@ case Ok { value }
 case Err { error }
 ```
 
-The forms compose recursively. `field: pattern` may contain a literal, tuple,
-list, type, union-alternative, class, shape, or another record pattern.
+The forms compose recursively. `field: pattern` may contain a literal,
+positional, list, type, union-alternative, class, shape, or another record
+pattern.
 
 Rules:
 
@@ -4257,8 +4278,8 @@ case UserId { value as id } => ...
 case Ok(value) => ... # invalid: use Ok { value }
 ```
 
-Tuple patterns such as `(left, right)` and construction expressions such as
-`Ok(value)` are unchanged.
+Positional patterns such as `(left, right)` and construction expressions such
+as `Ok(value)` are unchanged.
 
 Because prefix `^` constructs `Some` in expressions, it also matches `Some`
 in pattern positions:
@@ -4299,7 +4320,7 @@ continues to bind or test its payload.
 
 At any pattern site, `as` may alias the complete matched value, including
 literals and list patterns. The alias is introduced only when the complete
-inner pattern succeeds. The same alias form, and the same tuple and record
+inner pattern succeeds. The same alias form, and the same positional and record
 pattern grammar, work in `let`, `if let`, `while let`, `for let`, generator
 clauses, and `match`; the surrounding construct determines whether the pattern
 may fail.
@@ -4318,15 +4339,18 @@ field matching and do not select a different nominal or structural rule.
 
 ## Destructuring
 
-Tuple destructuring:
+Positional destructuring reads the visible fields of a shape or class in
+declaration order, mirroring positional construction with `Type(a, b)`:
 
 ```txt
 let (left Int, right Str) = (5, "hello")
-let (first, _, _) = tuple3
+let (x, y) = Point(1, 2)
+let (name, _, _) = user       # a shape or class with three visible fields
 ```
 
-Tuple patterns must match the tuple's full arity. Use `_` for positions that
-should be ignored; singleton tuple patterns such as `(first,)` are invalid.
+A positional pattern must name every visible field; use `_` for positions that
+should be ignored. A singleton pattern such as `(first,)` is invalid, and a
+value that is not a shape or class cannot be destructured positionally.
 
 Anonymous-shape and class destructuring use braces:
 
@@ -4563,7 +4587,7 @@ scientific notation with uppercase `E` and an explicit exponent sign.
 
 `Decimal` satisfies `Eq[Decimal]`, `Hashed[Decimal]`, and `Comparable[Decimal]`.
 Equality and ordering are numeric, not scale-sensitive: `1.0d == 1.00d`, and
-their hashes agree. This also applies inside shapes, tuples, sets, and map keys.
+their hashes agree. This also applies inside shapes, sets, and map keys.
 `abs()` returns a decimal; `compareTo(other)` returns a negative, zero, or
 positive `Int`.
 
@@ -4636,8 +4660,8 @@ type, and classes may use equality only when they explicitly implement
 | `Any` and `Any` | error; narrow first |
 | interface values | requires an explicit compatible `Eq` domain |
 
-Every equality path uses the same contract recursively. Shape fields, tuple
-items, union payloads, `Set` membership and deduplication, and `Map` keys invoke
+Every equality path uses the same contract recursively. Shape fields, union
+payloads, `Set` membership and deduplication, and `Map` keys invoke
 the participating type's declared equality. Collections never replace a
 class's `equals` method with direct comparison of its stored fields.
 
@@ -4663,7 +4687,6 @@ class Map[K with Hashed[K], V] {
 ```
 
 - primitives and singleton object values are intrinsically hashable
-- a tuple derives `Eq` when every item type satisfies `Eq`, and derives `Hashed` when every item type satisfies `Hashed`
 - a declared union derives `Hashed` only when every shared field and every payload field of every alternative is hashable; zero-payload object alternatives are always safe
 - nested shapes participate through their own derived or explicit equality contracts; the outer shape does not inspect class storage
 - a class is hashable only when it explicitly implements `Hashed[ClassName]`, including `equals` and `hash`

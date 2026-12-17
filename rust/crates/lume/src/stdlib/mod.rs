@@ -341,12 +341,6 @@ fn substitute_ir(
                 .collect(),
             ret: Box::new(substitute_ir(*ret, subst, preserve_unbound)),
         },
-        ir::Type::Tuple(items) => ir::Type::Tuple(
-            items
-                .into_iter()
-                .map(|item| substitute_ir(item, subst, preserve_unbound))
-                .collect(),
-        ),
         ir::Type::Union(items) => ir::Type::Union(
             items
                 .into_iter()
@@ -527,11 +521,6 @@ fn substitute_ref(ty: &mut TypeRef, substitutions: &HashMap<String, TypeRef>) {
             }
             substitute_ref(ret, substitutions);
         }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                substitute_ref(&mut field.ty, substitutions);
-            }
-        }
         TypeRef::Record { fields, .. } => {
             for field in fields {
                 substitute_ref(&mut field.ty, substitutions);
@@ -594,12 +583,6 @@ pub(crate) fn type_to_ir(ty: &TypeRef, variables: &[&str]) -> ir::Type {
             name: name.clone(),
             args: args.iter().map(|arg| type_to_ir(arg, variables)).collect(),
         },
-        TypeRef::Tuple { fields, .. } => ir::Type::Tuple(
-            fields
-                .iter()
-                .map(|field| type_to_ir(&field.ty, variables))
-                .collect(),
-        ),
         TypeRef::Function { params, ret, .. } => ir::Type::Function {
             params: params
                 .iter()

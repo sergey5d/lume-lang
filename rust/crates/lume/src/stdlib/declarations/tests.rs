@@ -81,11 +81,6 @@ fn check_type(reference: &TypeRef, types: &HashMap<String, usize>, variables: &H
             }
             check_type(ret, types, variables);
         }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                check_type(&field.ty, types, variables);
-            }
-        }
         TypeRef::Record { fields, .. } => {
             for field in fields {
                 check_type(&field.ty, types, variables);
@@ -466,7 +461,7 @@ fn runtime_owned_classes_cannot_be_constructed_in_source() {
 }
 
 #[test]
-fn union_payloads_extensions_and_tuple_fields_are_preserved() {
+fn union_payloads_extensions_and_pair_fields_are_preserved() {
     let program = program();
     for (name, variants) in [
         (
@@ -519,18 +514,19 @@ fn union_payloads_extensions_and_tuple_fields_are_preserved() {
     for (name, count) in [("Option", 8), ("Result", 9), ("Either", 11)] {
         assert_eq!(extension(&program, name).methods.len(), count);
     }
-    for arity in 2..=10 {
-        let tuple = type_decl(&program, &format!("Tuple{arity}"), TypeKind::Class);
-        assert_eq!(tuple.type_params.len(), arity);
-        assert_eq!(tuple.members.len(), arity);
-        for (index, member) in tuple.members.iter().enumerate() {
+    let pair = type_decl(&program, "Pair", TypeKind::Record);
+    assert_eq!(pair.type_params.len(), 2);
+    let fields = pair
+        .members
+        .iter()
+        .map(|member| {
             let TypeMember::Field(field) = member else {
-                panic!("tuple field");
+                panic!("pair field");
             };
-            assert_eq!(field.name, format!("_{}", index + 1));
-            assert_eq!(field.ty, Some(ty(&tuple.type_params[index].name)));
-        }
-    }
+            (field.name.as_str(), field.ty.clone().unwrap())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(fields, vec![("first", ty("A")), ("second", ty("B"))]);
 }
 
 #[test]

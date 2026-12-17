@@ -1,25 +1,25 @@
 # EXPECT:
-# exact tuple
-# exact tuple 2-3
-# exact tuple 4-5
-# tuple 1 2
+# exact pair
+# exact pair 2-3
+# exact pair 4-5
+# pair 1 2
 # 0
 
 fn main() Int {
     exactPair = match (1, 2) {
-        case (1, 2) => "exact tuple"
+        case (1, 2) => "exact pair"
         case _ => "miss"
     }
     println(exactPair)
 
     exactPair2 = match (2, 3) {
-        case (a, b) => "exact tuple " + a + "-" + b
+        case (a, b) => "exact pair " + a + "-" + b
         case _ => "miss"
     }
     println(exactPair2)
 
     exactPair3 = match (4, 5) {
-        case (a, b) => "exact tuple " + a + "-" + b
+        case (a, b) => "exact pair " + a + "-" + b
         case _ => "miss"
     }
     println(exactPair3)
@@ -27,7 +27,7 @@ fn main() Int {
     pair = (1, 2)
     match pair {
         case (left, right) => {
-            println("tuple " + left + " " + right)
+            println("pair " + left + " " + right)
         }
     }
 

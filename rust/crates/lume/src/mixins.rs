@@ -73,11 +73,6 @@ fn expand_aliases(
                 seen.remove(&name);
             }
         }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                expand_aliases(&mut field.ty, aliases, seen);
-            }
-        }
         TypeRef::Record { fields, .. } => {
             for field in fields {
                 expand_aliases(&mut field.ty, aliases, seen);
@@ -107,14 +102,6 @@ fn type_key(ty: Option<&TypeRef>, generics: &HashMap<String, String>) -> String 
             generics.get(name).unwrap_or(name),
             args.iter()
                 .map(|arg| type_key(Some(arg), generics))
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
-        Some(TypeRef::Tuple { fields, .. }) => format!(
-            "({})",
-            fields
-                .iter()
-                .map(|field| type_key(Some(&field.ty), generics))
                 .collect::<Vec<_>>()
                 .join(",")
         ),
@@ -582,11 +569,6 @@ pub(crate) fn substitute(ty: &mut TypeRef, subst: &HashMap<String, TypeRef>) {
                 }
             }
         }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                substitute(&mut field.ty, subst);
-            }
-        }
         TypeRef::Record { fields, .. } => {
             for field in fields {
                 substitute(&mut field.ty, subst);
@@ -829,7 +811,7 @@ fn expression(expr: &mut Expr, subst: &HashMap<String, TypeRef>) {
             expression(left, subst);
             expression(right, subst);
         }
-        Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => {
+        Expr::ListLiteral { items, .. } | Expr::ExprList { items, .. } => {
             for item in items {
                 expression(item, subst);
             }

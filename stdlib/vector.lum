@@ -18,8 +18,8 @@ interface VectorApi[T] with Iterable[T] {
     fn sort[when T with Comparable[T]]() Vector[T]
     fn sort(compare fn(T, T) Int) Vector[T]
     fn take(count Int) Vector[T]
-    fn zip[X](other Vector[X]) Vector[(T, X)]
-    fn zipWithIndex() Vector[(T, Int)]
+    fn zip[X](other Vector[X]) Vector[{ left T, right X }]
+    fn zipWithIndex() Vector[{ item T, index Int }]
     fn at(index Int) T?
     fn slice() Vector[T]
     fn slice(start Int) Vector[T]

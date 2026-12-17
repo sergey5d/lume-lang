@@ -1,0 +1,7 @@
+# PRELUDE_SKIP
+# INTERPRETER
+
+public shape Pair[A, B] {
+    first A
+    second B
+}

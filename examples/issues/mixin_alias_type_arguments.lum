@@ -5,7 +5,7 @@ module examples/issues/mixin_alias_type_arguments
 
 mixin IdentityParts {
     fn identity[T](value T) T = value
-    fn pair[A, B](left A, right B)(A, B) = (left, right)
+    fn pair[A, B](left A, right B) [A, B] = (left, right)
     fn index() Int = 0
 }
 
@@ -24,7 +24,7 @@ class Host {
     fn externalGeneric() Int = keep[Int](42)
     fn constructor() [Int] = Vector[Int]()
     fn nested() [Int] = Int.identity[Vector[Int]]([42])
-    fn pair()(Int, Int) = Int.pair[Int, Int](41, 42)
+    fn pair() [Int, Int] = Int.pair[Int, Int](41, 42)
 
     fn callback() Int {
         source fn(Int) Int = value => value + 1
@@ -65,7 +65,7 @@ fn main() {
     assert(host.externalGeneric() == 42)
     assert(host.constructor().isEmpty)
     assert(host.nested()[0] == 42)
-    assert(host.pair()[1] == 42)
+    assert(host.pair().second == 42)
     assert(host.callback() == 42)
     assert(host.indexed() == 42)
     assert(host.shadowedIndex(0) == 42)

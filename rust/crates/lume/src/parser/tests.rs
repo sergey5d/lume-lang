@@ -559,7 +559,7 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) { while flag do\n if flag then break }",
         "fn run(value Int?) { if let item <- value then println(item) }",
         "fn run(value Int?) { while let item <- value do println(item) }",
-        "fn run(values [(Int, Int)]) { for let (x, y) <- values do println(x + y) }",
+        "fn run(values [[Int, Int]]) { for let (x, y) <- values do println(x + y) }",
         "fn run(values [{ x Int }]) { for let { x } <- values do println(x) }",
         "fn run(flag Bool) { result = { if flag then 1 else 2 } }",
     ] {
@@ -1190,8 +1190,8 @@ fn apply(def fn(Int) Int) Int = def(5)
 fn main() {
     def Reader = Reader("value")
     println(def.read())
-    tuple = (1, 2)
-    let (def, other) = tuple
+    pair = (1, 2)
+    let (def, other) = pair
 }
 "#,
     );
@@ -1252,11 +1252,11 @@ ext Box {
 }
 
 #[test]
-fn callable_lookahead_does_not_reclassify_tuple_or_function_fields() {
+fn callable_lookahead_does_not_reclassify_pair_or_function_fields() {
     let result = parse(
         r#"
 class Holder {
-    pair (Int, Int)
+    pair [Int, Int]
     mapper fn(Int) Int
 }
 "#,
@@ -1265,10 +1265,10 @@ class Holder {
 }
 
 #[test]
-fn rejects_for_tuple_destructuring_in_generator() {
+fn rejects_for_positional_destructuring_in_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[(Int, Int)]) Unit {
+fn run(rows Vector[[Int, Int]]) Unit {
     for (value, idx) <- rows {
         OS.println(value, idx)
     }
@@ -1286,10 +1286,10 @@ fn run(rows Vector[(Int, Int)]) Unit {
 }
 
 #[test]
-fn parses_for_let_tuple_destructuring_generator() {
+fn parses_for_let_positional_destructuring_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[(Int, Int)]) Unit {
+fn run(rows Vector[[Int, Int]]) Unit {
     for let (value, idx) <- rows {
         println(value + idx)
     }
@@ -1476,10 +1476,10 @@ fn run(values Vector[Option[Int]]) Unit {
 }
 
 #[test]
-fn rejects_for_tuple_destructuring_without_parentheses() {
+fn rejects_for_positional_destructuring_without_parentheses() {
     let result = parse(
         r#"
-fn run(rows Vector[(Int, Int)]) Unit {
+fn run(rows Vector[[Int, Int]]) Unit {
     for value, idx <- rows {
         OS.println(value, idx)
     }
@@ -1543,7 +1543,7 @@ fn run(items [Int]) [Int] = for (item <- items) yield {
 fn parses_loop_expression_with_bindings_and_nested_yield() {
     let result = parse(
         r#"
-fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
+fn run(pairs Vector[[Int, Int]], users Vector[User]) [Int] {
     values = for pair <- pairs {
         let (left Int, right Int) = pair
         sum = left + right
@@ -1599,7 +1599,7 @@ fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
 fn parses_loop_expression_with_let_destructuring_generators() {
     let result = parse(
         r#"
-fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
+fn run(pairs Vector[[Int, Int]], users Vector[User]) [Int] {
     values = for let (left, right) <- pairs {
         yield ...for let { age Int } <- users yield left + right + age
     }
@@ -1650,7 +1650,7 @@ fn run(pairs Vector[(Int, Int)], users Vector[User]) [Int] {
 fn parses_short_for_yield_with_let_destructuring_generator() {
     let result = parse(
         r#"
-fn tupleSums(pairs [(Int, Int)]) [Int] =
+fn pairSums(pairs [[Int, Int]]) [Int] =
     for let (left, right) <- pairs yield left + right
 
 fn ages(users [User]) [Int] =
@@ -2859,18 +2859,14 @@ fn parses_shape_literal_forms() {
         other => panic!("expected named shape literal, got {other:#?}"),
     }
 
-    match parse_expr_only("(name, age)") {
-        Expr::TupleLiteral { items, .. } => {
-            assert_eq!(items.len(), 2);
+    for source in ["(name, age)", r#"(1, "x")"#] {
+        match parse_expr_only(source) {
+            Expr::Call { callee, args, .. } => {
+                assert!(matches!(callee.as_ref(), Expr::Identifier { name, .. } if name == "Pair"));
+                assert_eq!(args.len(), 2);
+            }
+            other => panic!("expected pair construction, got {other:#?}"),
         }
-        other => panic!("expected tuple literal, got {other:#?}"),
-    }
-
-    match parse_expr_only(r#"(1, "x")"#) {
-        Expr::TupleLiteral { items, .. } => {
-            assert_eq!(items.len(), 2);
-        }
-        other => panic!("expected tuple literal, got {other:#?}"),
     }
 
     match parse_expr_only(r#"{ entry: ("a", 1) }"#) {
@@ -3250,7 +3246,7 @@ fn parses_bracket_map_literal_as_map_construction() {
                 Expr::Identifier { name, .. } if name == "Map"
             ));
             assert!(args.iter().all(
-                |arg| matches!(&arg.value, Expr::TupleLiteral { items, .. } if items.len() == 2)
+                |arg| matches!(&arg.value, Expr::RecordLiteral { fields, .. } if fields.len() == 2)
             ));
         }
         other => panic!("expected Map call, got {other:#?}"),
@@ -3264,7 +3260,7 @@ fn allows_trailing_commas_in_delimited_forms() {
         "class Box[T when T with Eq[T],] { value T }",
         "fn identity(value Int,) Int = value",
         "fn useCallback(callback fn(Int,) Int) Int = callback(1)",
-        "type Pair = (Int, Str,)",
+        "type Twin = [Int, Str,]",
         "class Box[T] { value T }\nfn main() Unit { box Box[Int,] = Box(1) }",
         "fn consume(left Int, right Int) Unit {}\nfn main() Unit { consume(1, 2,) }",
         "fn main() Unit { pair = (1, 2,) }",
@@ -3294,20 +3290,42 @@ fn allows_trailing_commas_in_delimited_forms() {
 }
 
 #[test]
-fn rejects_singleton_tuple_syntax() {
-    for source in [
-        "fn main() Unit { value = (1,) }",
-        "fn main() Unit { value (Int,) = 1 }",
-        "fn main(value Int) Unit { let (item,) = value }",
+fn rejects_singleton_parenthesized_forms() {
+    for (source, code) in [
+        ("fn main() Unit { value = (1,) }", "unexpected_token"),
+        ("fn main() Unit { value (Int,) = 1 }", "unexpected_token"),
+        (
+            "fn main(value Int) Unit { let (item,) = value }",
+            "singleton_pattern",
+        ),
     ] {
         let result = parse(source);
         assert_eq!(
             result.diagnostics.len(),
             1,
-            "expected singleton tuple diagnostic for {source:?}, got {:#?}",
+            "expected singleton diagnostic for {source:?}, got {:#?}",
             result.diagnostics
         );
-        assert_eq!(result.diagnostics[0].code, "singleton_tuple");
+        assert_eq!(result.diagnostics[0].code, code);
+    }
+}
+
+#[test]
+fn rejects_tuple_types_and_wide_pair_literals() {
+    for (source, code) in [
+        ("fn describe(value (Str, Int)) Unit {}", "tuple_type"),
+        ("fn main() Unit { value = (1, 2, 3) }", "pair_literal_arity"),
+        (
+            "fn main() Unit { value [Int, Str, Bool] = (1, \"x\") }",
+            "pair_type_arity",
+        ),
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.iter().any(|diag| diag.code == code),
+            "expected {code} for {source:?}, got {:#?}",
+            result.diagnostics
+        );
     }
 }
 
@@ -3357,7 +3375,7 @@ fn parses_map_literal_with_interleaved_spreads() {
             assert!(matches!(&args[0].value, Expr::Spread { .. }));
             assert!(matches!(
                 &args[1].value,
-                Expr::TupleLiteral { items, .. } if items.len() == 2
+                Expr::RecordLiteral { fields, .. } if fields.len() == 2
             ));
             assert!(matches!(&args[2].value, Expr::Spread { .. }));
         }
@@ -4418,7 +4436,7 @@ class SomeClass {
     field2 Str
 }
 
-fn run(value Any, left Str?, right Str?, maybePair (Str, Str)?) Unit {
+fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) Unit {
     let SomeClass { field1, field2 as length } = value else {
         field1: "fallback"
         length: "fallback"
@@ -4468,13 +4486,13 @@ fn run(value Any, left Str?, right Str?, maybePair (Str, Str)?) Unit {
             ..
         })]
     ));
-    let Stmt::LetElse(single_tuple) = &body.statements[2] else {
-        panic!("expected single tuple-valued fallback")
+    let Stmt::LetElse(single_pair) = &body.statements[2] else {
+        panic!("expected single pair-valued fallback")
     };
     assert!(matches!(
-        single_tuple.else_block.statements.as_slice(),
+        single_pair.else_block.statements.as_slice(),
         [Stmt::Expr(ExprStmt {
-            expr: Expr::TupleLiteral { .. },
+            expr: Expr::Call { .. },
             ..
         })]
     ));
@@ -4898,13 +4916,13 @@ fn run(users [User]) [Str] =
 }
 
 #[test]
-fn composes_tuple_patterns_with_aliases_and_refutable_elements() {
+fn composes_positional_patterns_with_aliases_and_refutable_elements() {
     let result = parse(
         r#"
-fn run(pair (Int?, Str), pairs [(Int, Int)]) [Int] {
+fn run(pair [Int?, Str], pairs [[Int, Int]]) [Int] {
     let (left, right) as whole = (10, 20)
     let (Some { value }, label) = pair else return []
-    return for let (x, y) as item <- pairs yield x + y + item[0] + value + label.size
+    return for let (x, y) as item <- pairs yield x + y + item.first + value + label.size
 }
 "#,
     );
@@ -5725,7 +5743,7 @@ fn main() Unit {
 
 #[test]
 fn rejects_destructured_lambda_parameter_forms() {
-    let tuple = parse(
+    let pair = parse(
         r#"
 fn main() Unit {
     mapper = let (x Int, y Int) => x + y
@@ -5733,14 +5751,14 @@ fn main() Unit {
 "#,
     );
     assert!(
-        tuple.diagnostics.iter().any(|diag| {
+        pair.diagnostics.iter().any(|diag| {
             diag.code == "invalid_lambda_params"
                 && diag
                     .message
                     .contains("lambda parameters cannot use 'let' destructuring")
         }),
         "{:#?}",
-        tuple.diagnostics
+        pair.diagnostics
     );
 
     let shape = parse(
@@ -5881,7 +5899,7 @@ fn make() Unit = values.forEach { value =>
 }
 
 #[test]
-fn parses_tuple_unpacking_inside_block_expression() {
+fn parses_pair_unpacking_inside_block_expression() {
     let result = parse(
         r#"
 fn main() Unit {
@@ -5897,7 +5915,7 @@ fn main() Unit {
 }
 
 #[test]
-fn parses_tuple_unpacking_inside_trailing_lambda() {
+fn parses_pair_unpacking_inside_trailing_lambda() {
     let result = parse(
         r#"
 fn consume(block fn(Int) Int) Int = block(5)
@@ -6175,7 +6193,7 @@ class Store[T] {
     matrix [[T]]
 }
 
-fn wrap(input Map[Str, [Int]]) [[[(Str, Int)]]] {
+fn wrap(input Map[Str, [Int]]) [[[[Str, Int]]]] {
     cache Map[Str, [Int]] = input
     return []
 }
@@ -6241,9 +6259,11 @@ fn wrap(input Map[Str, [Int]]) [[[(Str, Int)]]] {
                 TypeRef::Named { name, args, .. } => {
                     assert_eq!(name, "Vector");
                     match &args[0] {
-                        TypeRef::Tuple { fields, .. } => assert_eq!(fields.len(), 2),
+                        TypeRef::Named { name, args, .. } if name == "Pair" => {
+                            assert_eq!(args.len(), 2)
+                        }
                         other => {
-                            panic!("expected tuple payload inside nested vectors, got {other:#?}")
+                            panic!("expected pair payload inside nested vectors, got {other:#?}")
                         }
                     }
                 }
@@ -6466,24 +6486,15 @@ fn apply(
 }
 
 #[test]
-fn rejects_tuple_type_field_names() {
+fn rejects_named_fields_inside_parenthesized_types() {
     let result = parse(
         r#"
 fn describe(value (name Str, age Int)) Unit {}
 "#,
     );
-    let diagnostics = result
-        .diagnostics
-        .iter()
-        .filter(|diag| diag.code == "invalid_tuple_type_field")
-        .collect::<Vec<_>>();
-    assert_eq!(diagnostics.len(), 2, "{:#?}", result.diagnostics);
     assert!(
-        diagnostics
-            .iter()
-            .all(|diag| diag.message.contains("tuple types are positional")),
-        "{:#?}",
-        result.diagnostics
+        !result.diagnostics.is_empty(),
+        "expected a diagnostic for a parenthesized field list"
     );
 }
 
@@ -6727,7 +6738,7 @@ fn classify(value Any) Int {
 fn parses_newline_continuation_after_assignment_and_extraction_operators() {
     let result = parse(
         r#"
-fn run(maybe Int?, values [Int], pairs [(Int, Int)]) Unit {
+fn run(maybe Int?, values [Int], pairs [[Int, Int]]) Unit {
     var total = 0
     total :=
         10
@@ -7586,7 +7597,7 @@ fn parses_multiple_explicit_generic_call_arguments() {
             ..
         }
             if matches!(receiver.as_ref(), Expr::Identifier { name, .. } if name == "Map")
-                && matches!(index.as_ref(), Expr::TupleLiteral { items, .. } if items.len() == 2)
+                && matches!(index.as_ref(), Expr::ExprList { items, .. } if items.len() == 2)
                 && type_args.len() == 2
     ));
 }
@@ -7623,7 +7634,7 @@ fn parses_complete_types_as_explicit_generic_call_arguments() {
     ));
 
     for (source, expected) in [
-        ("keepValue[(Int, Str)](pair)", "tuple"),
+        ("keepValue[[Int, Str]](pair)", "pair"),
         ("keepValue[{ value Int }](record)", "record"),
         ("keepValue[Int | Str](value)", "union"),
         ("keepValue[[Str: Int]](lookup)", "map"),
@@ -7639,7 +7650,7 @@ fn parses_complete_types_as_explicit_generic_call_arguments() {
             panic!("expected parsed type arguments for {source}");
         };
         let matches_expected = match (expected, type_args.as_slice()) {
-            ("tuple", [TypeRef::Tuple { fields, .. }]) => fields.len() == 2,
+            ("pair", [TypeRef::Named { name, args, .. }]) => name == "Pair" && args.len() == 2,
             ("record", [TypeRef::Record { fields, .. }]) => fields.len() == 1,
             ("union", [TypeRef::Union { members, .. }]) => members.len() == 2,
             ("map", [TypeRef::Named { name, args, .. }]) => name == "Map" && args.len() == 2,
@@ -7935,12 +7946,12 @@ fn distinguishes_methods_from_getters_by_keyword() {
     let result = parse(
         r#"
 interface Positioned {
-    get coordinates (Int, Int)
+    get coordinates [Int, Int]
 }
 
 class Accessors {
-    fn coordinates() (Int, Int) = (1, 2)
-    get coordinateValue (Int, Int) = (1, 2)
+    fn coordinates() [Int, Int] = (1, 2)
+    get coordinateValue [Int, Int] = (1, 2)
     fn values() [Int] = [1]
     get valueList [Int] = [1]
     fn callback() fn() Int = () => 41
@@ -7960,7 +7971,7 @@ class Accessors {
     assert!(interface_getter.getter);
     assert!(matches!(
         interface_getter.return_type,
-        Some(TypeRef::Tuple { ref fields, .. }) if fields.len() == 2
+        Some(TypeRef::Named { ref name, ref args, .. }) if name == "Pair" && args.len() == 2
     ));
 
     let Item::Type(class) = &program.items[1] else {

@@ -1,0 +1,60 @@
+# EXPECT:
+# pair 5 hehe
+# pair inferred 6 there
+# pair mixed 8 mixed
+# pair mixed2 9 mixed2
+# pair literal 20 pair
+# pair explicit 30 explicit
+# pair skip only unused
+# shape skip 14 xxx
+# shape full arity 31
+# pair if 1 2
+# pair fields 41 indexed
+# 0
+
+fn main() Int {
+    let (a Int, b Str) = (5, "hehe")
+    println("pair", a, b)
+
+    let (inferredPairLeft, inferredPairRight) = (6, "there")
+    println("pair inferred", inferredPairLeft, inferredPairRight)
+
+    let (mixedPairLeft Int, mixedPairRight) = (8, "mixed")
+    println("pair mixed", mixedPairLeft, mixedPairRight)
+
+    let (mixedPair2Left Int, mixedPair2Right Str) = (9, "mixed2")
+    println("pair mixed2", mixedPair2Left, mixedPair2Right)
+
+    let (literalPairLeft, literalPairRight) = (20, "pair")
+    println("pair literal", literalPairLeft, literalPairRight)
+
+    explicitPair [Int, Str] = (30, "explicit")
+    let (explicitPairLeft, explicitPairRight) = explicitPair
+    println("pair explicit", explicitPairLeft, explicitPairRight)
+
+    let (_, skippedOnlyPairValue) = (21, "unused")
+    println("pair skip only", skippedOnlyPairValue)
+
+    # Three or more values need a shape with named fields; positional
+    # patterns bind its fields in declaration order.
+    let (skippedShapeLeft Int, _, skippedShapeRight Str) = { left: 14, middle: "drop", right: "xxx" }
+    println("shape skip", skippedShapeLeft, skippedShapeRight)
+
+    triple = { value: 31, label: "ignored", flag: false }
+    let (fullArityValue, _, _) = triple
+    println("shape full arity", fullArityValue)
+
+    let (ifPairLeft Int, ifPairRight Int) = if true {
+        (1, 2)
+    } else {
+        (3, 4)
+    }
+    println("pair if", ifPairLeft, ifPairRight)
+
+    indexed [Int, Str] = (41, "indexed")
+    indexedNumber Int = indexed.first
+    indexedText Str = indexed.second
+    println("pair fields", indexedNumber, indexedText)
+
+    0
+}

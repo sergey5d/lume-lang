@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*cannot assign value of type 'Pair\[Int, Int\]' to binding 'point' of type 'Point'.*
+
+shape Point {
+    x Int
+    y Int
+}
+
+fn main() {
+    point Point = (1, 2)
+}

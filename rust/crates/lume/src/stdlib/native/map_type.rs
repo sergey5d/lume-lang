@@ -80,7 +80,7 @@ fn map_iterator(
         map_entries(&receiver)
             .borrow()
             .iter()
-            .map(|(key, value)| Value::Tuple(vec![key.clone(), value.clone()]))
+            .map(|(key, value)| Value::pair_record("key", key.clone(), "value", value.clone()))
             .collect(),
     ))
 }
@@ -98,7 +98,7 @@ fn map_entries_list(
         map_entries(&receiver)
             .borrow()
             .iter()
-            .map(|(key, value)| Value::Tuple(vec![key.clone(), value.clone()]))
+            .map(|(key, value)| Value::pair_record("key", key.clone(), "value", value.clone()))
             .collect(),
     ))
 }
@@ -272,20 +272,16 @@ fn map_reduce(
             ],
             span,
         )?;
-        let Value::Tuple(items) = reduced else {
-            return Err(
-                interpreter.runtime_error(span, "Map.reduce callback must return a pair tuple")
-            );
+        let Some((key, value)) = reduced.entry_fields() else {
+            return Err(interpreter.runtime_error(
+                span,
+                "Map.reduce callback must return a '{ key, value }' entry",
+            ));
         };
-        if items.len() != 2 {
-            return Err(
-                interpreter.runtime_error(span, "Map.reduce callback must return a pair tuple")
-            );
-        }
-        left_key = items[0].clone();
-        left_value = items[1].clone();
+        left_key = key;
+        left_value = value;
     }
-    Ok(interpreter.option_some(Value::Tuple(vec![left_key, left_value])))
+    Ok(interpreter.option_some(Value::pair_record("key", left_key, "value", left_value)))
 }
 
 fn map_exists(

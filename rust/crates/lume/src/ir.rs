@@ -643,7 +643,6 @@ pub enum RValue {
     NamedValue {
         path: Vec<String>,
     },
-    Tuple(Vec<Operand>),
     List(Vec<Operand>),
     Record(Vec<NamedOperand>),
     RecordSpread(Vec<RecordSpreadPart>),
@@ -747,7 +746,6 @@ pub enum Type {
     Str,
     Named { name: String, args: Vec<Type> },
     Union(Vec<Type>),
-    Tuple(Vec<Type>),
     Record(Vec<NamedType>),
     Function { params: Vec<Type>, ret: Box<Type> },
     TypeParam(String),

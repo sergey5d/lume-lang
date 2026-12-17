@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*'\(a, b\)' constructs a Pair; three or more values need a shape with named fields.*
+
+fn main() {
+    triple = (1, 2, 3)
+}

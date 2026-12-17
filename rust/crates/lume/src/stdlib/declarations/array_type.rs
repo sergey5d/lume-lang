@@ -52,12 +52,18 @@ pub(super) fn items() -> Vec<Item> {
                     "zip",
                     vec![type_param("X")],
                     vec![param("other", applied("Array", vec![ty("X")]))],
-                    applied("Array", vec![tuple(vec![ty("T"), ty("X")])]),
+                    applied(
+                        "Array",
+                        vec![record(vec![("left", ty("T")), ("right", ty("X"))])],
+                    ),
                 ),
                 method(
                     "zipWithIndex",
                     vec![],
-                    applied("Array", vec![tuple(vec![ty("T"), ty("Int")])]),
+                    applied(
+                        "Array",
+                        vec![record(vec![("item", ty("T")), ("index", ty("Int"))])],
+                    ),
                 ),
                 getter("size", ty("Int")),
                 method("iterator", vec![], applied("Iterator", vec![ty("T")])),

@@ -271,7 +271,7 @@ impl Rewrite {
                     self.diagnostics.push(invalid_value(name, *span));
                 }
             }
-            Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => {
+            Expr::ListLiteral { items, .. } | Expr::ExprList { items, .. } => {
                 self.expressions(items, locals);
             }
             Expr::Call { callee, args, .. } => {

@@ -27,6 +27,11 @@ public final class LumeShape {
         return new LumeShape(fields);
     }
 
+    /** Field values in declaration order. */
+    public java.util.Collection<Object> values() {
+        return fields.values();
+    }
+
     public Object get(String name) {
         if (!fields.containsKey(name)) {
             throw new IllegalArgumentException("shape has no field '" + name + "'");

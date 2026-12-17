@@ -6,7 +6,8 @@ val repoRoot = layout.projectDirectory.dir("../..")
 val optionSource = layout.projectDirectory.file("src/main/lume/lume/core/Option.lum")
 val resultSource = layout.projectDirectory.file("src/main/lume/lume/core/Result.lum")
 val eitherSource = layout.projectDirectory.file("src/main/lume/lume/core/Either.lum")
-val lumeSources = listOf(optionSource, resultSource, eitherSource)
+val pairSource = layout.projectDirectory.file("src/main/lume/lume/core/Pair.lum")
+val lumeSources = listOf(optionSource, resultSource, eitherSource, pairSource)
 val runtimeJava = layout.projectDirectory.dir("src/main/java")
 val generatedLumeJava = layout.buildDirectory.dir("generated/sources/lume/java")
 val lumeCompilerSources = repoRoot.dir("rust/crates/lume/src")
@@ -95,10 +96,17 @@ val generateEitherJava = tasks.register<Exec>("generateEitherJava") {
     configureLumeJavaGeneration(eitherSource)
 }
 
+val generatePairJava = tasks.register<Exec>("generatePairJava") {
+    description = "Generates Java sources for Lume core Pair."
+    group = "build"
+    dependsOn(generateEitherJava)
+    configureLumeJavaGeneration(pairSource)
+}
+
 val generateLumeJava = tasks.register("generateLumeJava") {
     description = "Generates Java sources for Lume core libraries."
     group = "build"
-    dependsOn(generateEitherJava)
+    dependsOn(generatePairJava)
     inputs.files(lumeSources)
     outputs.dir(generatedLumeJava)
 }

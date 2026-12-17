@@ -1,0 +1,4 @@
+# FAIL_REGEX:
+# .*a pair type has two elements; three or more values need a shape with named fields.*
+
+fn describe(value [Int, Str, Bool]) {}

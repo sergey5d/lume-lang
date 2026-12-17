@@ -429,14 +429,14 @@ impl<'a> Parser<'a> {
                 self.skip_newlines();
                 if self.at(TokenKind::RParen) {
                     let end =
-                        self.consume(TokenKind::RParen, "expected ')' after tuple pattern")?;
+                        self.consume(TokenKind::RParen, "expected ')' after positional pattern")?;
                     self.diagnostics.push(
                         Diagnostic::error(
-                            "singleton_tuple",
-                            "Lume has no singleton tuple patterns; '(pattern,)' is invalid",
+                            "singleton_pattern",
+                            "a positional pattern needs at least two elements; '(pattern,)' is invalid",
                             first_comma,
                         )
-                        .with_help("remove the trailing comma or add a second tuple pattern"),
+                        .with_help("remove the trailing comma or add a second element pattern"),
                     );
                     return Some(Pattern::Tuple {
                         elements: vec![first],
@@ -454,7 +454,8 @@ impl<'a> Parser<'a> {
                         break;
                     }
                 }
-                let end = self.consume(TokenKind::RParen, "expected ')' after tuple pattern")?;
+                let end =
+                    self.consume(TokenKind::RParen, "expected ')' after positional pattern")?;
                 Some(Pattern::Tuple {
                     elements,
                     span: start.cover(end),

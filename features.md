@@ -11,7 +11,7 @@ belong in `SYNTAX.md`.
 Open checker/runtime work:
 - generic type-aware type patterns at runtime
 - unreachable-case detection
-- deeper exhaustiveness for nested declared unions and finite tuple domains
+- deeper exhaustiveness for nested declared unions and finite pair domains
 - clearer missing-case diagnostics for richer patterns
 
 Possible later ergonomics, after the analysis model is complete:
@@ -197,17 +197,12 @@ later flow-analysis work is limited to broader deductions:
 Implemented. See [Generic Runtime Metadata](SYNTAX.md#generic-runtime-metadata)
 for inference, forwarding, and the Java interop boundary.
 
-### 12. Explicit Tuple Projection
+### 12. Positional Views
 
-Possible later syntax:
-
-```txt
-pair = tuple(instance)
-```
-
-Open question:
-- whether an explicit `tuple(instance)` projection is useful enough to justify reintroducing positional views over named data
-- if added, whether it should expose only visible fields and whether field order should be declaration order
+Tuples were removed in favour of the stdlib `Pair[A, B]` shape (`[A, B]`,
+`(a, b)`) and positional patterns over any shape or class, which read fields in
+declaration order. A separate positional projection such as `tuple(instance)` is
+no longer needed; declaration order is the positional view.
 
 ## TBD
 

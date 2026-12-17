@@ -1,8 +1,0 @@
-# FAIL_REGEX:
-# .*tuple index must be a compile-time integer literal.*
-
-fn main() {
-    pair (Int, Str) = (1, "one")
-    index Int = 0
-    println(pair[index])
-}

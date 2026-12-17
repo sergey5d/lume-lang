@@ -140,9 +140,7 @@ fn canonical_contracts_have_full_types_and_unique_type_identities() {
 fn contains_unknown(ty: &ir::Type) -> bool {
     match ty {
         ir::Type::Unknown => true,
-        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => {
-            args.iter().any(contains_unknown)
-        }
+        ir::Type::Named { args, .. } | ir::Type::Union(args) => args.iter().any(contains_unknown),
         ir::Type::Record(fields) => fields.iter().any(|field| contains_unknown(&field.ty)),
         ir::Type::Function { params, ret } => {
             params.iter().any(contains_unknown) || contains_unknown(ret)

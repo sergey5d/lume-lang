@@ -13,8 +13,8 @@ interface LinkedListApi[T] with Iterable[T] {
     fn exists(f fn(T) Bool) Bool
     fn forAll(f fn(T) Bool) Bool
     fn indexOf(value T) Int?
-    fn zip[X](other LinkedList[X]) LinkedList[(T, X)]
-    fn zipWithIndex() LinkedList[(T, Int)]
+    fn zip[X](other LinkedList[X]) LinkedList[{ left T, right X }]
+    fn zipWithIndex() LinkedList[{ item T, index Int }]
     fn at(index Int) T?
     fn setAt(index Int, value T) Result[T, InvalidIndex]
     fn insertAt(index Int, value T) Result[Unit, InvalidIndex]

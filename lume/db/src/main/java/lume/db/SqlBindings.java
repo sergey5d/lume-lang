@@ -8,14 +8,8 @@ import java.util.Map;
 
 import lume.core.LumeVector;
 import lume.core.LumeMap;
+import lume.core.LumeShape;
 import lume.core.Option;
-import lume.core.Tuple2;
-import lume.core.Tuple3;
-import lume.core.Tuple4;
-import lume.core.Tuple5;
-import lume.core.Tuple6;
-import lume.core.Tuple7;
-import lume.core.Tuple8;
 
 final class SqlBindings {
     private final List<Object> positional;
@@ -59,50 +53,8 @@ final class SqlBindings {
         if (value instanceof LumeVector<?> list) {
             return positional(new ArrayList<>(list.asJava()));
         }
-        if (value instanceof Tuple2<?, ?> tuple) {
-            return positional(nullableList(tuple.first(), tuple.second()));
-        }
-        if (value instanceof Tuple3<?, ?, ?> tuple) {
-            return positional(nullableList(tuple.first(), tuple.second(), tuple.third()));
-        }
-        if (value instanceof Tuple4<?, ?, ?, ?> tuple) {
-            return positional(nullableList(tuple.first(), tuple.second(), tuple.third(), tuple.fourth()));
-        }
-        if (value instanceof Tuple5<?, ?, ?, ?, ?> tuple) {
-            return positional(nullableList(tuple.first(), tuple.second(), tuple.third(), tuple.fourth(), tuple.fifth()));
-        }
-        if (value instanceof Tuple6<?, ?, ?, ?, ?, ?> tuple) {
-            return positional(nullableList(
-                tuple.first(),
-                tuple.second(),
-                tuple.third(),
-                tuple.fourth(),
-                tuple.fifth(),
-                tuple.sixth()
-            ));
-        }
-        if (value instanceof Tuple7<?, ?, ?, ?, ?, ?, ?> tuple) {
-            return positional(nullableList(
-                tuple.first(),
-                tuple.second(),
-                tuple.third(),
-                tuple.fourth(),
-                tuple.fifth(),
-                tuple.sixth(),
-                tuple.seventh()
-            ));
-        }
-        if (value instanceof Tuple8<?, ?, ?, ?, ?, ?, ?, ?> tuple) {
-            return positional(nullableList(
-                tuple.first(),
-                tuple.second(),
-                tuple.third(),
-                tuple.fourth(),
-                tuple.fifth(),
-                tuple.sixth(),
-                tuple.seventh(),
-                tuple.eighth()
-            ));
+        if (value instanceof LumeShape shape) {
+            return positional(nullableList(shape.values().toArray()));
         }
         return positional(nullableList(value));
     }

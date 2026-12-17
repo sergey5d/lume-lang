@@ -16,9 +16,9 @@ shape Point {
 
 fn main() {
     grouped [Str] = ([])
-    configuration ([Str], Bool) = ([], false)
+    configuration [[Str], Bool] = ([], false)
     groupedPoint Point = (new(1, 2))
-    pair (Point, Point) = (new(1, 2), new(3, 4))
+    pair [Point, Point] = (new(1, 2), new(3, 4))
     points [Point] = for value <- [1, 2] yield new(value, 0)
     rows [[Int]] = for value <- [1, 2] yield []
     optionalSource Int? = Some(1)
@@ -29,9 +29,9 @@ fn main() {
     eitherPoint Either[Str, Point] = eitherSource.map(value => Point(value, 0))
 
     println(grouped.size)
-    println(configuration[0].size)
+    println(configuration.first.size)
     println(groupedPoint.x)
-    println(pair[1].y)
+    println(pair.second.y)
     println(points[1].x)
     println(rows[0].size)
     println(optionalPoint!.x)

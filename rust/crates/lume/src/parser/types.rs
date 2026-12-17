@@ -337,7 +337,7 @@ impl<'a> Parser<'a> {
         let mut fields = Vec::new();
         let mut singleton_comma = None;
         if !self.at(TokenKind::RParen) {
-            fields.push(self.parse_tuple_type_field()?);
+            fields.push(self.parse_parenthesized_type_field()?);
             while self.match_token(TokenKind::Comma) {
                 if fields.len() == 1 {
                     singleton_comma = Some(self.previous_span());
@@ -346,11 +346,11 @@ impl<'a> Parser<'a> {
                 if self.at(TokenKind::RParen) {
                     break;
                 }
-                fields.push(self.parse_tuple_type_field()?);
+                fields.push(self.parse_parenthesized_type_field()?);
                 singleton_comma = None;
             }
         }
-        let end = self.consume(TokenKind::RParen, "expected ')' after tuple type")?;
+        let end = self.consume(TokenKind::RParen, "expected ')' after parenthesized type")?;
 
         if self.match_token(TokenKind::FatArrow) {
             self.diagnostics.push(Diagnostic::error(
@@ -368,21 +368,23 @@ impl<'a> Parser<'a> {
 
         if fields.len() == 1 {
             if let Some(comma) = singleton_comma {
-                self.diagnostics.push(
-                    Diagnostic::error(
-                        "singleton_tuple",
-                        "Lume has no singleton tuple types; '(Type,)' is invalid",
-                        comma,
-                    )
-                    .with_help("remove the trailing comma or add a second tuple element type"),
-                );
+                self.diagnostics.push(Diagnostic::error(
+                    "unexpected_token",
+                    "a parenthesized type groups one type; remove the trailing comma",
+                    comma,
+                ));
             }
             return Some(fields.into_iter().next()?.ty);
         }
-        Some(TypeRef::Tuple {
-            fields,
-            span: start.cover(end),
-        })
+        self.diagnostics.push(
+            Diagnostic::error(
+                "tuple_type",
+                "Lume has no tuple types; write '[A, B]' for a pair, or a shape with named fields",
+                start.cover(end),
+            )
+            .with_help("a parenthesized type groups one type; parameter lists belong to callables"),
+        );
+        fields.into_iter().next().map(|field| field.ty)
     }
 
     pub(super) fn parse_primary_type_ref(&mut self) -> Option<TypeRef> {
@@ -410,6 +412,36 @@ impl<'a> Parser<'a> {
                 return Some(TypeRef::Named {
                     name: "Map".to_string(),
                     args: vec![first, value],
+                    span: start.cover(end),
+                });
+            }
+            if self.match_token(TokenKind::Comma) {
+                // `[A, B]` is the pair type `Pair[A, B]`.
+                self.skip_newlines();
+                let second = self.parse_type_ref()?;
+                let mut extra: Option<Span> = None;
+                while self.match_token(TokenKind::Comma) {
+                    self.skip_newlines();
+                    if self.at(TokenKind::RBracket) {
+                        break;
+                    }
+                    let element = self.parse_type_ref()?;
+                    extra = Some(match extra {
+                        None => element.span(),
+                        Some(span) => span.cover(element.span()),
+                    });
+                }
+                if let Some(span) = extra {
+                    self.diagnostics.push(Diagnostic::error(
+                        "pair_type_arity",
+                        "a pair type has two elements; three or more values need a shape with named fields",
+                        span,
+                    ));
+                }
+                let end = self.consume(TokenKind::RBracket, "expected ']' after pair type")?;
+                return Some(TypeRef::Named {
+                    name: "Pair".to_string(),
+                    args: vec![first, second],
                     span: start.cover(end),
                 });
             }
@@ -505,12 +537,12 @@ impl<'a> Parser<'a> {
         })
     }
 
-    pub(super) fn parse_tuple_type_field(&mut self) -> Option<TupleTypeField> {
+    pub(super) fn parse_parenthesized_type_field(&mut self) -> Option<TupleTypeField> {
         if self.at(TokenKind::Identifier) && self.at_next(TokenKind::Identifier) {
             let name_span = self.current_span();
             self.error_at_current(
-                "invalid_tuple_type_field",
-                "tuple types are positional; use anonymous shape type '{ name Type }' for named fields",
+                "invalid_parenthesized_type_field",
+                "a parenthesized type has no field names; use the anonymous shape type '{ name Type }'",
             );
             self.advance();
             let ty = self.parse_type_ref()?;

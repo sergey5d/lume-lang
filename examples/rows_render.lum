@@ -12,7 +12,13 @@
 # 246
 # 1
 
-fn compareRows(left (Int, Int, Str), right (Int, Int, Str)) Int {
+shape Row {
+    x Int
+    y Int
+    char Str
+}
+
+fn compareRows(left Row, right Row) Int {
     let (leftX Int, leftY Int, _) = left
     let (rightX Int, rightY Int, _) = right
 
@@ -32,7 +38,7 @@ fn compareRows(left (Int, Int, Str), right (Int, Int, Str)) Int {
 }
 
 
-fn syntax1(rows [(Int, Int, Str)]) {
+fn syntax1(rows [Row]) {
     var lastX = 0
     if let Some { value as firstRow } = rows.at(0) {
         let (_, initialY Int, _) = firstRow
@@ -55,7 +61,7 @@ fn syntax1(rows [(Int, Int, Str)]) {
     }
 }
 
-fn syntax2(rows [(Int, Int, Str)]) {
+fn syntax2(rows [Row]) {
     var lastX = 0
     if let Some { value as firstRow } = rows.at(0) {
         let (_, initialY Int, _) = firstRow
@@ -78,7 +84,7 @@ fn syntax2(rows [(Int, Int, Str)]) {
     }
 }
 
-fn syntax3(rows [(Int, Int, Str)]) {
+fn syntax3(rows [Row]) {
     var lastX = 0
 
     if let Some { value as first } = rows.at(0) {
@@ -102,7 +108,7 @@ fn syntax3(rows [(Int, Int, Str)]) {
     }
 }
 
-fn syntax4(rows [(Int, Int, Str)]) {
+fn syntax4(rows [Row]) {
     var lastX = 0
     if let Some { value as first } = rows.at(0) {
         let (_, initialY Int, _) = first
@@ -128,15 +134,15 @@ fn syntax4(rows [(Int, Int, Str)]) {
 }
 
 fn main() {
-    rows [(Int, Int, Str)] = [
-        (0, 0, "1"),
-        (0, 1, "2"),
-        (0, 2, "3"),
-        (1, 1, "4"),
-        (1, 2, "5"),
-        (2, 1, "6"),
-        (2, 2, "7"),
-        (3, 2, "8")
+    rows [Row] = [
+        Row(0, 0, "1"),
+        Row(0, 1, "2"),
+        Row(0, 2, "3"),
+        Row(1, 1, "4"),
+        Row(1, 2, "5"),
+        Row(2, 1, "6"),
+        Row(2, 2, "7"),
+        Row(3, 2, "8")
     ]
     rows.sort(compareRows)
 

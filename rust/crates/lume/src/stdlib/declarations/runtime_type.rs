@@ -54,7 +54,6 @@ pub(super) fn items() -> Vec<Item> {
                 "Object",
                 "Annotation",
                 "Primitive",
-                "Tuple",
                 "Function",
                 "AnonymousShape",
             ]

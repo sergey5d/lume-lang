@@ -282,11 +282,6 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
                 collect_type_rewrites(arg, tokens, rewrites);
             }
         }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                collect_type_rewrites(&field.ty, tokens, rewrites);
-            }
-        }
         TypeRef::Record { fields, .. } => {
             for field in fields {
                 collect_type_rewrites(&field.ty, tokens, rewrites);
@@ -1072,7 +1067,7 @@ fn collect_expr_rewrites(expr: &Expr, tokens: &[Token], rewrites: &mut SourceRew
         Expr::Spread { value, .. } | Expr::Try { value, .. } => {
             collect_expr_rewrites(value, tokens, rewrites)
         }
-        Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => {
+        Expr::ListLiteral { items, .. } | Expr::ExprList { items, .. } => {
             for item in items {
                 collect_expr_rewrites(item, tokens, rewrites);
             }
@@ -1531,7 +1526,7 @@ fn should_write_horizontal_space(
 
     if current.kind == TokenKind::LParen && can_end_callee(previous.kind) {
         return is_parenthesized_getter_return(tokens, current_index)
-            || (had_space && is_declaration_tuple_type_start(tokens, current_index));
+            || (had_space && is_declaration_grouped_type_start(tokens, current_index));
     }
 
     if current.kind == TokenKind::LBracket {
@@ -1591,9 +1586,10 @@ fn can_end_callee(kind: TokenKind) -> bool {
     )
 }
 
-/// `name (A, B)` in a binding, field, or parameter declaration is a tuple type,
-/// not a call; the parser tells them apart by the space, so the formatter keeps it.
-fn is_declaration_tuple_type_start(tokens: &[&Token], lparen_index: usize) -> bool {
+/// `name (fn(Int) Str)?` in a binding, field, or parameter declaration opens a
+/// grouped type, not a call; the parser tells them apart by the space, so the
+/// formatter keeps it.
+fn is_declaration_grouped_type_start(tokens: &[&Token], lparen_index: usize) -> bool {
     lparen_index >= 1
         && tokens[lparen_index - 1].kind == TokenKind::Identifier
         && (lparen_index == 1
@@ -1881,8 +1877,8 @@ mod tests {
     #[test]
     fn keeps_destructuring_typed_and_grouped_extractions_as_patterns() {
         assert_formatted(
-            "type Pair = (Int, Int)\nfn patterns(value Int?, pair Pair?, left Int?, right Int?) {\nlet item Int <- value else return\nlet Some { value as item } = left else return\nlet (a, b) <- pair else return\nlet _ <- left else return\nlet {\nx <- left\ny <- right\n} else return\n}\n",
-            "type Pair = (Int, Int)\nfn patterns(value Int?, pair Pair?, left Int?, right Int?) {\n    let item Int <- value else return\n    let Some { value as item } = left else return\n    let (a, b) <- pair else return\n    let _ <- left else return\n    let {\n        x <- left\n        y <- right\n    } else return\n}\n",
+            "type Twin = [Int, Int]\nfn patterns(value Int?, pair Twin?, left Int?, right Int?) {\nlet item Int <- value else return\nlet Some { value as item } = left else return\nlet (a, b) <- pair else return\nlet _ <- left else return\nlet {\nx <- left\ny <- right\n} else return\n}\n",
+            "type Twin = [Int, Int]\nfn patterns(value Int?, pair Twin?, left Int?, right Int?) {\n    let item Int <- value else return\n    let Some { value as item } = left else return\n    let (a, b) <- pair else return\n    let _ <- left else return\n    let {\n        x <- left\n        y <- right\n    } else return\n}\n",
         );
     }
 
@@ -1966,7 +1962,7 @@ fn main() {
             ("Option[(fn() Int)]", "(fn() Int)?"),
             ("Option[Int | Str]", "(Int | Str)?"),
             ("Option[(Int | Str)]", "(Int | Str)?"),
-            ("Option[(Option[Int], Option[Str])]", "(Int?, Str?)?"),
+            ("Option[[Option[Int], Option[Str]]]", "[Int?, Str?]?"),
             ("Option[[Option[Int]]]", "[Int?]?"),
             ("Option[{ value Option[Int] }]", "{ value Int? }?"),
             ("Option[Option[Int]]", "Option[Int?]"),
@@ -2414,8 +2410,8 @@ fn main() {
     #[test]
     fn removes_braced_body_markers_without_deleting_comments() {
         assert_formatted(
-            "fn visit(rows [(Int, Int)]) {\nfor let (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
-            "fn visit(rows [(Int, Int)]) {\n    for let (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
+            "fn visit(rows [[Int, Int]]) {\nfor let (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
+            "fn visit(rows [[Int, Int]]) {\n    for let (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
         );
     }
 
@@ -2434,12 +2430,12 @@ fn main() {
     #[test]
     fn normalizes_horizontal_spacing_without_changing_literals_or_comments() {
         let result = format(
-            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\nget coordinates  (Int, Int) = ( 1, 2 )\nfn label() Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
+            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\nget coordinates  [Int, Int] = ( 1, 2 )\nfn label() Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    get coordinates (Int, Int) = (1, 2)\n    fn label() Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
+            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    get coordinates [Int, Int] = (1, 2)\n    fn label() Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
         );
     }
 

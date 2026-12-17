@@ -60,10 +60,6 @@ public final class LumeType {
                 base.methods, base.alternatives, base.annotations, List.of(arguments), -1);
     }
 
-    public static LumeType tuple(LumeType... items) {
-        return composite(LumeTypeKind.Tuple, List.of(), items);
-    }
-
     public static LumeType function(LumeType... parametersAndReturn) {
         return composite(LumeTypeKind.Function, List.of(), parametersAndReturn);
     }

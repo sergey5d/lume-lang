@@ -101,7 +101,7 @@ file. Right now it covers:
 - fields, methods, constructors, and union alternatives in declaration bodies
 - blocks, bindings, assignments, `if`, `while`, `for`, `defer`, `return`,
   `break`, and `continue`
-- calls, member access, indexing, vectors, arrays, tuples, lambdas, and `if` expressions
+- calls, member access, indexing, vectors, arrays, pairs, lambdas, and `if` expressions
 
 The `check` command resolves and type-checks the requested file and its `use` dependencies,
 installs ambient stdlib names from Rust-authored contracts, and reports diagnostics such

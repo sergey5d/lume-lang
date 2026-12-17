@@ -8,7 +8,6 @@ public enum LumeTypeKind {
     Object,
     Annotation,
     Primitive,
-    Tuple,
     Function,
     AnonymousShape
 }

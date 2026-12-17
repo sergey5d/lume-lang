@@ -20,6 +20,7 @@ mod map_type;
 mod math_type;
 mod option_type;
 mod os_type;
+mod pair_type;
 mod predef;
 mod primitives;
 mod printer_type;
@@ -31,7 +32,6 @@ mod rounding_type;
 mod runtime_type;
 mod set_type;
 mod str_type;
-mod tuple_type;
 mod vector_type;
 
 pub(super) fn program() -> ast::Program {
@@ -62,7 +62,7 @@ pub(super) fn program() -> ast::Program {
             file_type::items(),
             reference_id_type::items(),
             runtime_type::items(),
-            tuple_type::items(),
+            pair_type::items(),
             range_type::items(),
             predef::items(),
         ]

@@ -94,7 +94,7 @@ class RecordAggregator {
 
     fn getRollup(key Str) Rollup? = getRollup(key, None)
 
-    private fn rollups(range IntRange?) [(Str, Rollup)] =
+    private fn rollups(range IntRange?) [[Str, Rollup]] =
         rollupMap.keys().flatMap { key =>
             rollup = getRollup(key, range)
             if rollup.isEmpty {
@@ -107,14 +107,14 @@ class RecordAggregator {
     fn allRollups(range IntRange? = None) [Str] {
         values = rollups(range)
         values.sort((left, right) => {
-            leftRollup = left[1]
-            rightRollup = right[1]
+            leftRollup = left.second
+            rightRollup = right.second
             if leftRollup.total == rightRollup.total {
-                return left[0].compareTo(right[0])
+                return left.first.compareTo(right.first)
             }
             rightRollup.total.compareTo(leftRollup.total)
         })
-        values.map(entry => "${entry[0]}(${entry[1].count},${entry[1].total})")
+        values.map(entry => "${entry.first}(${entry.second.count},${entry.second.total})")
     }
 
     fn top(count Int) [Str] {

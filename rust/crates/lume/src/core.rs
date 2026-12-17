@@ -322,7 +322,7 @@ pub enum Expr {
         items: Vec<Expr>,
         span: Span,
     },
-    TupleLiteral {
+    ExprList {
         items: Vec<Expr>,
         span: Span,
     },
@@ -439,7 +439,7 @@ impl Expr {
             | Expr::Unit { span }
             | Expr::Spread { span, .. }
             | Expr::ListLiteral { span, .. }
-            | Expr::TupleLiteral { span, .. }
+            | Expr::ExprList { span, .. }
             | Expr::Call { span, .. }
             | Expr::ContextualNew { span, .. }
             | Expr::Member { span, .. }

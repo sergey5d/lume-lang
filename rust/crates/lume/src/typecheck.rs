@@ -158,16 +158,6 @@ fn checked_yield_type_ref(ty: &Ty, span: crate::source::Span) -> TypeRef {
             args: args.iter().map(convert).collect(),
             span,
         },
-        Ty::Tuple(items) => TypeRef::Tuple {
-            fields: items
-                .iter()
-                .map(|item| crate::ast::TupleTypeField {
-                    ty: convert(item),
-                    span,
-                })
-                .collect(),
-            span,
-        },
         Ty::Record(fields) => TypeRef::Record {
             fields: fields
                 .iter()
@@ -199,7 +189,6 @@ enum Ty {
     Never,
     Named(String, Vec<Ty>),
     Union(Vec<Ty>),
-    Tuple(Vec<Ty>),
     Record(Vec<(String, Ty)>),
     Function(Vec<Ty>, Box<Ty>),
     TypeParam(String),
@@ -322,14 +311,6 @@ impl Ty {
                 .map(Ty::describe)
                 .collect::<Vec<_>>()
                 .join(" | "),
-            Ty::Tuple(items) => format!(
-                "({})",
-                items
-                    .iter()
-                    .map(Ty::describe)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
             Ty::Record(fields) => format!(
                 "{{{}}}",
                 fields
@@ -693,7 +674,7 @@ fn canonicalize_nested_ty(ty: &mut Ty, owner: &str, names: &HashSet<String>) {
                 *name = canonical;
             }
         }
-        Ty::Union(members) | Ty::Tuple(members) => {
+        Ty::Union(members) => {
             for member in members {
                 canonicalize_nested_ty(member, owner, names);
             }
@@ -723,11 +704,6 @@ fn canonicalize_nested_type_ref(reference: &mut TypeRef, owner: &str, names: &Ha
                 lexical_nested_name(owner, name, |candidate| names.contains(candidate))
             {
                 *name = canonical;
-            }
-        }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                canonicalize_nested_type_ref(&mut field.ty, owner, names);
             }
         }
         TypeRef::Record { fields, .. } => {
@@ -900,7 +876,7 @@ fn canonicalize_qualified_ty_inner(
                 *name = member;
             }
         }
-        Ty::Union(members) | Ty::Tuple(members) => {
+        Ty::Union(members) => {
             for member in members {
                 canonicalize_qualified_ty_inner(member, owner, modules, visiting);
             }
@@ -964,12 +940,6 @@ fn expand_aliases_in_ty(
             members
                 .iter()
                 .map(|member| expand_aliases_in_ty(member, aliases, visiting)),
-        ),
-        Ty::Tuple(fields) => Ty::Tuple(
-            fields
-                .iter()
-                .map(|field| expand_aliases_in_ty(field, aliases, visiting))
-                .collect(),
         ),
         Ty::Record(fields) => Ty::Record(
             fields
@@ -2063,11 +2033,6 @@ impl<'a> Checker<'a> {
                     self.check_api_type_ref(arg, exposure, api, type_params, owner);
                 }
             }
-            TypeRef::Tuple { fields, .. } => {
-                for field in fields {
-                    self.check_api_type_ref(&field.ty, exposure, api, type_params, owner);
-                }
-            }
             TypeRef::Record { fields, .. } => {
                 for field in fields {
                     self.check_api_type_ref(&field.ty, exposure, api, type_params, owner);
@@ -2115,7 +2080,7 @@ impl<'a> Checker<'a> {
                     self.check_api_ty(arg, exposure, api, span);
                 }
             }
-            Ty::Tuple(fields) | Ty::Union(fields) => {
+            Ty::Union(fields) => {
                 for field in fields {
                     self.check_api_ty(field, exposure, api, span);
                 }
@@ -3538,12 +3503,6 @@ impl<'a> Checker<'a> {
                         .collect(),
                 )
             }
-            Ty::Tuple(items) => Ty::Tuple(
-                items
-                    .into_iter()
-                    .map(|item| self.capture_wildcards(item))
-                    .collect(),
-            ),
             Ty::Record(fields) => Ty::Record(
                 fields
                     .into_iter()
@@ -3664,7 +3623,7 @@ impl<'a> Checker<'a> {
             Expr::Spread { value, .. } => {
                 self.check_field_initializer_expr(value, owner, initialized_fields);
             }
-            Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => {
+            Expr::ListLiteral { items, .. } | Expr::ExprList { items, .. } => {
                 for item in items {
                     self.check_field_initializer_expr(item, owner, initialized_fields);
                 }
@@ -4816,11 +4775,6 @@ impl<'a> Checker<'a> {
             return;
         }
         match &actual {
-            Ty::Tuple(_) => self.add_error(
-                "invalid_let_else_fallback",
-                "positional tuple fallbacks are not allowed for multiple let bindings; use a shape whose fields match the binding names",
-                block.span,
-            ),
             _ if self.shape_target_fields(&actual).is_some() => {
                 let fields = self.shape_target_fields(&actual).unwrap_or_default();
                 let expected_names = bindings
@@ -5037,8 +4991,8 @@ impl<'a> Checker<'a> {
                 !matches!(scrutinee, Ty::Unknown)
                     && self.is_assignable(scrutinee, &self.ty_from_type_ref(target))
             }
-            Pattern::Tuple { elements, .. } => match scrutinee {
-                Ty::Tuple(items) if items.len() == elements.len() => elements
+            Pattern::Tuple { elements, .. } => match self.positional_pattern_items(scrutinee) {
+                Some(items) if items.len() == elements.len() => elements
                     .iter()
                     .zip(items.iter())
                     .all(|(pattern, item)| self.for_pattern_is_irrefutable(pattern, item)),
@@ -5118,14 +5072,6 @@ impl<'a> Checker<'a> {
             // harmless refactor from `Some(5)` to `value Option[Int] = Some(5)`
             // changes whether control flow is required.
             (Pattern::Extract { .. }, _) => false,
-            (Pattern::Tuple { elements, .. }, Expr::TupleLiteral { items, .. })
-                if elements.len() == items.len() =>
-            {
-                elements
-                    .iter()
-                    .zip(items.iter())
-                    .all(|(pattern, item)| self.source_expr_proves_pattern_match(pattern, item))
-            }
             (Pattern::List { elements, rest, .. }, Expr::ListLiteral { items, .. })
                 if !items.iter().any(|item| matches!(item, Expr::Spread { .. }))
                     && (rest.is_some() || elements.len() == items.len()) =>
@@ -5463,7 +5409,9 @@ impl<'a> Checker<'a> {
         }
 
         let valid = match kind {
-            DestructureKind::Tuple => matches!(ty, Ty::Tuple(_)),
+            DestructureKind::Tuple => self
+                .positional_pattern_items(ty)
+                .is_some_and(|items| items.len() == count),
             DestructureKind::Record => matches!(ty, Ty::Record(_) | Ty::Named(_, _)),
         };
         if valid {
@@ -5471,15 +5419,72 @@ impl<'a> Checker<'a> {
         }
 
         let message = match kind {
-            DestructureKind::Tuple => {
-                format!(
-                    "tuple destructuring requires a tuple value, got '{}'",
+            DestructureKind::Tuple => match self.positional_pattern_items(ty) {
+                Some(items) => format!(
+                    "positional destructuring binds {count} values, but '{}' has {} visible fields",
+                    ty.describe(),
+                    items.len()
+                ),
+                None => format!(
+                    "positional destructuring requires a shape or class value, got '{}'",
                     ty.describe()
-                )
-            }
+                ),
+            },
             DestructureKind::Record => format!(
                 "brace destructuring requires a class or anonymous shape value, got '{}'",
                 ty.describe()
+            ),
+        };
+        self.add_error("invalid_destructure", message, span);
+    }
+
+    /// The field types a positional pattern such as `(a, b)` binds, in declaration
+    /// order: the visible fields of a shape or class, or the fields of an anonymous
+    /// shape. Mirrors positional construction with `Type(a, b)`.
+    fn positional_pattern_items(&self, scrutinee: &Ty) -> Option<Vec<Ty>> {
+        match scrutinee {
+            Ty::Record(fields) => Some(fields.iter().map(|(_, ty)| ty.clone()).collect()),
+            Ty::Named(name, args) => {
+                let sig = self.lookup_any_type(name)?;
+                if !matches!(sig.kind, TypeKind::Record | TypeKind::Class) {
+                    return None;
+                }
+                let subst = sig
+                    .type_params
+                    .iter()
+                    .cloned()
+                    .zip(args.iter().cloned())
+                    .collect::<HashMap<_, _>>();
+                Some(
+                    sig.fields
+                        .iter()
+                        .filter(|field| self.can_access_field(&sig, field))
+                        .map(|field| substitute_type(&field.ty, &subst))
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    fn positional_pattern_error(
+        &mut self,
+        scrutinee: &Ty,
+        count: usize,
+        span: crate::source::Span,
+    ) {
+        if matches!(scrutinee, Ty::Unknown) {
+            return;
+        }
+        let message = match self.positional_pattern_items(scrutinee) {
+            Some(items) => format!(
+                "positional pattern binds {count} values, but '{}' has {} visible fields",
+                scrutinee.describe(),
+                items.len()
+            ),
+            None => format!(
+                "positional pattern requires a shape or class value, got '{}'",
+                scrutinee.describe()
             ),
         };
         self.add_error("invalid_destructure", message, span);
@@ -5490,7 +5495,10 @@ impl<'a> Checker<'a> {
             return vec![ty.clone()];
         }
         let mut slots = match ty {
-            Ty::Tuple(items) if kind == DestructureKind::Tuple => items.clone(),
+            _ if kind == DestructureKind::Tuple => self
+                .positional_pattern_items(ty)
+                .filter(|items| items.len() == count)
+                .unwrap_or_else(|| vec![Ty::Unknown; count]),
             Ty::Record(fields) if kind == DestructureKind::Record => {
                 fields.iter().map(|(_, ty)| ty.clone()).collect()
             }
@@ -5836,37 +5844,6 @@ impl<'a> Checker<'a> {
         matches!(expected, Ty::Named(name, _) if self.lookup_any_type(name).is_some_and(|sig| sig.kind == TypeKind::Class))
     }
 
-    fn reject_tuple_literal_against_shape_like(
-        &mut self,
-        items: &[Expr],
-        expected: &Ty,
-        span: crate::source::Span,
-    ) -> Option<Ty> {
-        let message = match expected {
-            Ty::Record(_) => "tuple values cannot construct anonymous shapes; use named fields like '{ field: value }'".to_string(),
-            Ty::Named(name, _) => {
-                let sig = self.lookup_any_type(name)?;
-                match sig.kind {
-                    TypeKind::Record => format!(
-                        "tuple values cannot construct shape '{}'; use '{}(...)' or '{} {{ ... }}'",
-                        sig.name, sig.name, sig.name
-                    ),
-                    TypeKind::Class => format!(
-                        "tuple values cannot construct class '{}'; use '{}' constructors",
-                        sig.name, sig.name
-                    ),
-                    _ => return None,
-                }
-            }
-            _ => return None,
-        };
-        for item in items {
-            self.check_expr(item);
-        }
-        self.add_error("invalid_tuple_shape_conversion", message, span);
-        Some(materialize_type(expected))
-    }
-
     fn check_expr_against(&mut self, expr: &Expr, expected: &Ty) -> Ty {
         match expr {
             Expr::Identifier { name, span } => {
@@ -6045,31 +6022,13 @@ impl<'a> Checker<'a> {
                 );
                 Ty::Unknown
             }
-            Expr::TupleLiteral { items, span } => {
-                if let Some(ty) =
-                    self.reject_tuple_literal_against_shape_like(items, expected, *span)
-                {
-                    ty
-                } else {
-                    let expected_items = match expected {
-                        Ty::Tuple(expected_items) if expected_items.len() == items.len() => {
-                            Some(expected_items)
-                        }
-                        _ => None,
-                    };
-                    Ty::Tuple(
-                        items
-                            .iter()
-                            .enumerate()
-                            .map(|(index, item)| {
-                                expected_items
-                                    .and_then(|expected| expected.get(index))
-                                    .map(|expected| self.check_expr_against(item, expected))
-                                    .unwrap_or_else(|| self.check_expr(item))
-                            })
-                            .collect(),
-                    )
-                }
+            Expr::ExprList { span, .. } => {
+                self.add_error(
+                    "invalid_expression",
+                    "a comma-separated list is not a value",
+                    *span,
+                );
+                Ty::Unknown
             }
             Expr::Call {
                 callee,
@@ -6185,40 +6144,6 @@ impl<'a> Checker<'a> {
             } => {
                 let receiver_ty = self.check_expr(receiver);
                 let index_ty = self.check_expr(index);
-                if let Ty::Tuple(items) = &receiver_ty {
-                    let Some(index_value) = static_integer_literal(index) else {
-                        self.add_error(
-                            "tuple_index_must_be_literal",
-                            "tuple index must be a compile-time integer literal",
-                            index.span(),
-                        );
-                        return Ty::Unknown;
-                    };
-                    let Ok(index_value) = usize::try_from(index_value) else {
-                        self.add_error(
-                            "tuple_index_out_of_bounds",
-                            format!(
-                                "tuple index {} is out of bounds for tuple with {} elements",
-                                index_value,
-                                items.len()
-                            ),
-                            index.span(),
-                        );
-                        return Ty::Unknown;
-                    };
-                    return items.get(index_value).cloned().unwrap_or_else(|| {
-                        self.add_error(
-                            "tuple_index_out_of_bounds",
-                            format!(
-                                "tuple index {} is out of bounds for tuple with {} elements",
-                                index_value,
-                                items.len()
-                            ),
-                            index.span(),
-                        );
-                        Ty::Unknown
-                    });
-                }
                 if matches!(&receiver_ty, Ty::Named(name, args) if name == "LinkedList" && args.len() == 1)
                 {
                     self.add_error(
@@ -6689,19 +6614,8 @@ impl<'a> Checker<'a> {
         destructure: &crate::ast::LambdaParamDestructure,
     ) -> Ty {
         match destructure.kind {
-            DestructureKind::Tuple => Ty::Tuple(
-                destructure
-                    .bindings
-                    .iter()
-                    .map(|binding| {
-                        binding
-                            .ty
-                            .as_ref()
-                            .map(|ty| self.ty_from_type_ref(ty))
-                            .unwrap_or(Ty::Unknown)
-                    })
-                    .collect(),
-            ),
+            // A positional pattern names no fields, so it cannot describe a type by itself.
+            DestructureKind::Tuple => Ty::Unknown,
             DestructureKind::Record => Ty::Record(
                 destructure
                     .bindings
@@ -7777,15 +7691,6 @@ impl<'a> Checker<'a> {
                         expected_members.iter().zip(actual_members.iter())
                     {
                         self.infer_type_subst(expected_member, actual_member, subst);
-                    }
-                }
-            }
-            Ty::Tuple(expected_items) => {
-                if let Ty::Tuple(actual_items) = actual {
-                    for (expected_item, actual_item) in
-                        expected_items.iter().zip(actual_items.iter())
-                    {
-                        self.infer_type_subst(expected_item, actual_item, subst);
                     }
                 }
             }
@@ -9903,7 +9808,7 @@ impl<'a> Checker<'a> {
             self.add_error(
                 "missing_equality_contract",
                 format!(
-                    "type '{}' has no equality contract; every tuple or union member must support Eq, and classes must declare 'with Eq[{}]'",
+                    "type '{}' has no equality contract; every shape field or union member must support Eq, and classes must declare 'with Eq[{}]'",
                     left.describe(),
                     left.describe()
                 ),
@@ -10140,12 +10045,6 @@ impl<'a> Checker<'a> {
                     self.validate_runtime_type_ref(arg, &arg_ty, construct);
                 }
             }
-            TypeRef::Tuple { fields, .. } => {
-                for field in fields {
-                    let field_ty = self.ty_from_type_ref(&field.ty);
-                    self.validate_runtime_type_ref(&field.ty, &field_ty, construct);
-                }
-            }
             TypeRef::Record { fields, .. } => {
                 for field in fields {
                     let field_ty = self.ty_from_type_ref(&field.ty);
@@ -10220,27 +10119,19 @@ impl<'a> Checker<'a> {
                     );
                 }
             }
-            Pattern::Tuple { elements, .. } => {
-                if let Ty::Tuple(items) = scrutinee {
+            Pattern::Tuple { elements, .. } => match self.positional_pattern_items(scrutinee) {
+                Some(items) if items.len() == elements.len() => {
                     for (pattern, item) in elements.iter().zip(items.iter()) {
                         self.bind_pattern(pattern, item);
                     }
-                } else {
-                    if !matches!(scrutinee, Ty::Unknown) {
-                        self.add_error(
-                            "invalid_destructure",
-                            format!(
-                                "tuple pattern requires a tuple value, got '{}'",
-                                scrutinee.describe()
-                            ),
-                            pattern.span(),
-                        );
-                    }
+                }
+                _ => {
+                    self.positional_pattern_error(scrutinee, elements.len(), pattern.span());
                     for pattern in elements {
                         self.bind_pattern(pattern, &Ty::Unknown);
                     }
                 }
-            }
+            },
             Pattern::List { elements, rest, .. } => {
                 let element_ty = match self.list_element_type(scrutinee) {
                     Some(element_ty) => element_ty,
@@ -10459,8 +10350,8 @@ impl<'a> Checker<'a> {
                     && self.is_assignable(scrutinee, &self.ty_from_type_ref(target))
             }
             Pattern::Literal { .. } => false,
-            Pattern::Tuple { elements, .. } => match scrutinee {
-                Ty::Tuple(items) if items.len() == elements.len() => elements
+            Pattern::Tuple { elements, .. } => match self.positional_pattern_items(scrutinee) {
+                Some(items) if items.len() == elements.len() => elements
                     .iter()
                     .zip(items.iter())
                     .all(|(pattern, item)| self.pattern_is_irrefutable(pattern, item)),
@@ -11319,7 +11210,6 @@ impl<'a> Checker<'a> {
             Ty::Named(name, args) if name == "Map" && args.len() == 2 => {
                 Ty::option(args[1].clone())
             }
-            Ty::Tuple(items) => join_many_types(items),
             Ty::Unknown => Ty::Unknown,
             _ => Ty::Unknown,
         }
@@ -12310,6 +12200,7 @@ impl<'a> Checker<'a> {
 
     fn probe_expr_type_with_locals(&self, expr: &Expr, locals: &HashMap<String, Ty>) -> Ty {
         match expr {
+            Expr::ExprList { .. } => Ty::Unknown,
             Expr::Identifier { name, .. } => self
                 .probe_local_type(locals, name)
                 .or_else(|| self.lookup_scoped_value(name).map(|value| value.ty))
@@ -12377,12 +12268,6 @@ impl<'a> Checker<'a> {
                     .collect::<Vec<_>>();
                 Ty::list(join_many_types(&item_types))
             }
-            Expr::TupleLiteral { items, .. } => Ty::Tuple(
-                items
-                    .iter()
-                    .map(|item| self.probe_expr_type_with_locals(item, locals))
-                    .collect(),
-            ),
             Expr::RecordLiteral { fields, .. } => {
                 let explicit_names = fields
                     .iter()
@@ -12430,16 +12315,8 @@ impl<'a> Checker<'a> {
                 }
                 self.member_type(&receiver_ty, name).unwrap_or(Ty::Unknown)
             }
-            Expr::Index {
-                receiver, index, ..
-            } => {
+            Expr::Index { receiver, .. } => {
                 let receiver_ty = self.probe_expr_type_with_locals(receiver, locals);
-                if let Ty::Tuple(items) = &receiver_ty
-                    && let Some(index) = static_integer_literal(index)
-                    && let Ok(index) = usize::try_from(index)
-                {
-                    return items.get(index).cloned().unwrap_or(Ty::Unknown);
-                }
                 self.index_result_type(&receiver_ty)
             }
             Expr::Call {
@@ -12737,8 +12614,8 @@ impl<'a> Checker<'a> {
                 }
             }
             Pattern::Tuple { elements, .. } => {
-                let items = match scrutinee {
-                    Ty::Tuple(items) => items.clone(),
+                let items = match self.positional_pattern_items(scrutinee) {
+                    Some(items) if items.len() == elements.len() => items,
                     _ => vec![Ty::Unknown; elements.len()],
                 };
                 for (pattern, item) in elements.iter().zip(items.iter()) {
@@ -13464,14 +13341,6 @@ impl<'a> Checker<'a> {
                 }
                 self.resolve_named_type_in_module(type_module, type_name, args)
             }
-            TypeRef::Tuple { fields, .. } => Ty::Tuple(
-                fields
-                    .iter()
-                    .map(|field| {
-                        self.ty_from_type_ref_with_subst(&field.ty, module, visiting, subst)
-                    })
-                    .collect(),
-            ),
             TypeRef::Record { fields, .. } => Ty::Record(
                 fields
                     .iter()
@@ -13539,9 +13408,6 @@ impl<'a> Checker<'a> {
                 visiting.pop();
                 cyclic
             }
-            TypeRef::Tuple { fields, .. } => fields.iter().any(|field| {
-                self.type_ref_has_alias_cycle(&field.ty, module, visiting, type_params)
-            }),
             TypeRef::Record { fields, .. } => fields.iter().any(|field| {
                 self.type_ref_has_alias_cycle(&field.ty, module, visiting, type_params)
             }),
@@ -13814,11 +13680,6 @@ impl<'a> Checker<'a> {
                     .cloned()
                     .collect::<Vec<_>>();
                 self.check_call_generic_conditions(&concrete_conditions, &subst, *span);
-            }
-            TypeRef::Tuple { fields, .. } => {
-                for field in fields {
-                    self.validate_type_ref_generic_applications(&field.ty);
-                }
             }
             TypeRef::Record { fields, .. } => {
                 for field in fields {
@@ -14277,9 +14138,7 @@ impl<'a> Checker<'a> {
             Ty::Record(fields) => fields
                 .iter()
                 .all(|(_, field_ty)| self.is_equality_type(field_ty, seen)),
-            Ty::Tuple(items) | Ty::Union(items) => {
-                items.iter().all(|item| self.is_equality_type(item, seen))
-            }
+            Ty::Union(items) => items.iter().all(|item| self.is_equality_type(item, seen)),
             Ty::Named(name, args) => {
                 if let Some((owner_name, _)) = enum_case_view_parts(name) {
                     return self
@@ -14345,9 +14204,7 @@ impl<'a> Checker<'a> {
             Ty::Record(fields) => fields
                 .iter()
                 .all(|(_, field_ty)| self.is_hashable_type(field_ty, seen)),
-            Ty::Tuple(items) | Ty::Union(items) => {
-                items.iter().all(|item| self.is_hashable_type(item, seen))
-            }
+            Ty::Union(items) => items.iter().all(|item| self.is_hashable_type(item, seen)),
             Ty::Named(name, args) => {
                 if let Some((owner_name, case_name)) = enum_case_view_parts(name) {
                     let Some(sig) = self.lookup_any_type(owner_name) else {
@@ -15254,12 +15111,6 @@ fn convert_type_ref(reference: &TypeRef, type_params: &HashSet<String>) -> Ty {
                 )
             }
         }
-        TypeRef::Tuple { fields, .. } => Ty::Tuple(
-            fields
-                .iter()
-                .map(|field| convert_type_ref(&field.ty, type_params))
-                .collect(),
-        ),
         TypeRef::Record { fields, .. } => Ty::Record(
             fields
                 .iter()
@@ -15368,9 +15219,6 @@ fn unit_function_param_span(reference: &TypeRef) -> Option<crate::source::Span> 
             }
         }),
         TypeRef::Named { args, .. } => args.iter().find_map(unit_function_param_span),
-        TypeRef::Tuple { fields, .. } => fields
-            .iter()
-            .find_map(|field| unit_function_param_span(&field.ty)),
         TypeRef::Record { fields, .. } => fields
             .iter()
             .find_map(|field| unit_function_param_span(&field.ty)),
@@ -15703,19 +15551,6 @@ fn format_help_expr(expr: &Expr) -> String {
     }
 }
 
-fn static_integer_literal(expr: &Expr) -> Option<i64> {
-    match expr {
-        Expr::Integer { raw, .. } => parse_integer_literal(raw, false),
-        Expr::Unary {
-            op: crate::ast::UnaryOp::Neg,
-            expr,
-            ..
-        } => static_integer_literal(expr)?.checked_neg(),
-        Expr::Group { inner, .. } => static_integer_literal(inner),
-        _ => None,
-    }
-}
-
 fn expr_path_for_known_value(expr: &Expr) -> Option<Vec<String>> {
     match expr {
         Expr::Identifier { name, .. } => Some(vec![name.clone()]),
@@ -15742,12 +15577,6 @@ fn substitute_type(ty: &Ty, subst: &HashMap<String, Ty>) -> Ty {
         Ty::Union(members) => {
             Ty::union(members.iter().map(|member| substitute_type(member, subst)))
         }
-        Ty::Tuple(items) => Ty::Tuple(
-            items
-                .iter()
-                .map(|item| substitute_type(item, subst))
-                .collect(),
-        ),
         Ty::Record(fields) => Ty::Record(
             fields
                 .iter()
@@ -15795,9 +15624,7 @@ fn generic_condition_contains_wildcard(condition: &GenericConditionSig) -> bool 
 fn type_contains_wildcard(ty: &Ty) -> bool {
     match ty {
         Ty::Wildcard | Ty::Capture(_) => true,
-        Ty::Named(_, args) | Ty::Tuple(args) | Ty::Union(args) => {
-            args.iter().any(type_contains_wildcard)
-        }
+        Ty::Named(_, args) | Ty::Union(args) => args.iter().any(type_contains_wildcard),
         Ty::Record(fields) => fields.iter().any(|(_, ty)| type_contains_wildcard(ty)),
         Ty::Function(params, ret) => {
             params.iter().any(type_contains_wildcard) || type_contains_wildcard(ret)
@@ -15854,9 +15681,7 @@ fn type_contains_type_param(ty: &Ty) -> bool {
         Ty::Wildcard => false,
         Ty::Capture(_) => false,
         Ty::TypeParam(_) => true,
-        Ty::Named(_, args) | Ty::Tuple(args) | Ty::Union(args) => {
-            args.iter().any(type_contains_type_param)
-        }
+        Ty::Named(_, args) | Ty::Union(args) => args.iter().any(type_contains_type_param),
         Ty::Record(fields) => fields.iter().any(|(_, ty)| type_contains_type_param(ty)),
         Ty::Function(params, ret) => {
             params.iter().any(type_contains_type_param) || type_contains_type_param(ret)
@@ -15868,7 +15693,7 @@ fn type_contains_type_param(ty: &Ty) -> bool {
 fn type_contains_unresolved_constructor_type(ty: &Ty) -> bool {
     match ty {
         Ty::Unknown | Ty::Wildcard | Ty::Capture(_) => true,
-        Ty::Named(_, args) | Ty::Tuple(args) | Ty::Union(args) => {
+        Ty::Named(_, args) | Ty::Union(args) => {
             args.iter().any(type_contains_unresolved_constructor_type)
         }
         Ty::Record(fields) => fields
@@ -15896,7 +15721,6 @@ fn materialize_type_with_scope(ty: &Ty, in_scope: &impl Fn(&str) -> bool) -> Ty 
         Ty::Never => Ty::Never,
         Ty::Named(name, args) => Ty::Named(name.clone(), args.iter().map(materialize).collect()),
         Ty::Union(members) => Ty::union(members.iter().map(materialize)),
-        Ty::Tuple(items) => Ty::Tuple(items.iter().map(materialize).collect()),
         Ty::Record(fields) => Ty::Record(
             fields
                 .iter()
@@ -15913,7 +15737,7 @@ fn materialize_type_with_scope(ty: &Ty, in_scope: &impl Fn(&str) -> bool) -> Ty 
 
 fn type_arg_refs_from_expr(expr: &Expr) -> Option<Vec<TypeRef>> {
     match expr {
-        Expr::TupleLiteral { items, .. } => items.iter().map(type_ref_from_expr).collect(),
+        Expr::ExprList { items, .. } => items.iter().map(type_ref_from_expr).collect(),
         Expr::Group { inner, .. } => type_arg_refs_from_expr(inner),
         _ => Some(vec![type_ref_from_expr(expr)?]),
     }
@@ -16013,13 +15837,6 @@ fn is_assignable(actual: &Ty, expected: &Ty) -> bool {
                         && left_args.len() == right_args.len()
                         && type_args_assignable(owner, left_args, right_args)
                 })
-        }
-        (Ty::Tuple(left), Ty::Tuple(right)) => {
-            left.len() == right.len()
-                && left
-                    .iter()
-                    .zip(right.iter())
-                    .all(|(left, right)| is_assignable(left, right))
         }
         (Ty::Record(left), Ty::Record(right)) => {
             left.len() == right.len()
@@ -16171,9 +15988,6 @@ fn join_many_types(items: &[Ty]) -> Ty {
 fn runtime_type_ref_has_arguments(reference: &TypeRef) -> bool {
     match reference {
         TypeRef::Named { args, .. } => !args.is_empty(),
-        TypeRef::Tuple { fields, .. } => fields
-            .iter()
-            .any(|field| runtime_type_ref_has_arguments(&field.ty)),
         TypeRef::Record { fields, .. } => fields
             .iter()
             .any(|field| runtime_type_ref_has_arguments(&field.ty)),
@@ -16255,7 +16069,10 @@ fn main() Unit {}
             ),
             (
                 "Vector.from([\"one\": 1])",
-                Ty::list(Ty::Tuple(vec![Ty::str(), Ty::int()])),
+                Ty::list(Ty::Record(vec![
+                    ("key".to_string(), Ty::str()),
+                    ("value".to_string(), Ty::int()),
+                ])),
             ),
             ("convert(Concrete())", Ty::list(Ty::int())),
             ("dependent(Concrete())", Ty::list(Ty::int())),
@@ -16997,7 +16814,7 @@ class LocalApi {
     }
 
     #[test]
-    fn propagates_expected_types_through_groups_tuples_and_for_yield() {
+    fn propagates_expected_types_through_groups_pairs_and_for_yield() {
         let program = parse_inline(
             r#"
 shape Point {
@@ -17008,8 +16825,8 @@ shape Point {
 fn main() Unit {
     grouped [Str] = ([])
     groupedPoint Point = (new(1, 2))
-    configuration ([Str], Bool) = ([], false)
-    pair (Point, Point) = (new(1, 2), new(3, 4))
+    configuration [[Str], Bool] = ([], false)
+    pair [Point, Point] = (new(1, 2), new(3, 4))
     points [Point] = for value <- [1, 2] yield new(value, 0)
     rows [[Int]] = for value <- [1, 2] yield []
     filtered [Point] = for value <- [1, 2] {
@@ -17623,7 +17440,7 @@ fn main() Unit {
     }
 
     #[test]
-    fn derives_equality_and_hashing_recursively_for_tuples_and_declared_unions() {
+    fn derives_equality_and_hashing_recursively_for_pairs_and_declared_unions() {
         let program = parse_inline(
             r#"
 type LookupKey =
@@ -17637,7 +17454,7 @@ fn main() Unit {
     pair = (10, "ten")
     requireEq(pair)
     requireHash(pair)
-    _ [(Int, Str): Str] = [pair: "tuple"]
+    _ [[Int, Str]: Str] = [pair: "pair"]
 
     key LookupKey = LookupKey.Number(10)
     requireEq(key)
@@ -17651,7 +17468,7 @@ fn main() Unit {
     }
 
     #[test]
-    fn rejects_tuple_and_declared_union_hashing_when_a_payload_is_not_hashable() {
+    fn rejects_pair_and_declared_union_hashing_when_a_payload_is_not_hashable() {
         let program = parse_inline(
             r#"
 class MutableReference {
@@ -20280,7 +20097,7 @@ class Pair {
     }
 
     #[test]
-    fn rejects_class_to_tuple_destructuring() {
+    fn allows_positional_destructuring_of_class_values() {
         let program = parse_inline(
             r#"
 class Box {
@@ -20290,20 +20107,36 @@ class Box {
 
 fn main() Unit {
     let (a, b) = Box(1, "x")
+    println(a + 1, b.size)
 }
 "#,
         );
         let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diag| {
-                diag.code == "invalid_destructure"
-                    && diag
-                        .message
-                        .contains("tuple pattern requires a tuple value")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn rejects_positional_pattern_arity_and_non_shape_values() {
+        for (source, message) in [
+            (
+                "class Box {\n    value Int\n    label Str\n}\nfn main() Unit {\n    let (a, b, c) = Box(1, \"x\")\n}",
+                "positional pattern binds 3 values, but 'Box' has 2 visible fields",
+            ),
+            (
+                "fn main() Unit {\n    let (a, b) = 5\n}",
+                "positional pattern requires a shape or class value, got 'Int'",
+            ),
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result.diagnostics.iter().any(|diag| {
+                    diag.code == "invalid_destructure" && diag.message.contains(message)
+                }),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
     }
 
     #[test]
@@ -20421,7 +20254,7 @@ fn main() Str {
     }
 
     #[test]
-    fn rejects_class_to_tuple_assignment() {
+    fn rejects_class_to_pair_assignment() {
         let program = parse_inline(
             r#"
 class Box {
@@ -20430,7 +20263,7 @@ class Box {
 }
 
 fn main() Unit {
-    pair (Int, Str) = Box(1, "x")
+    pair [Int, Str] = Box(1, "x")
 }
 "#,
         );
@@ -20439,7 +20272,7 @@ fn main() Unit {
             result.diagnostics.iter().any(|diag| {
                 diag.code == "invalid_binding_type"
                     && diag.message.contains(
-                        "cannot assign value of type 'Box' to binding 'pair' of type '(Int, Str)'",
+                        "cannot assign value of type 'Box' to binding 'pair' of type 'Pair[Int, Str]'",
                     )
             }),
             "{:#?}",
@@ -20481,7 +20314,7 @@ fn main() Int {
     }
 
     #[test]
-    fn rejects_tuple_to_anonymous_shape_assignment() {
+    fn rejects_pair_to_anonymous_shape_assignment() {
         let program = parse_inline(
             r#"
 fn main() Unit {
@@ -20492,10 +20325,10 @@ fn main() Unit {
         let result = check_program(&program);
         assert!(
             result.diagnostics.iter().any(|diag| {
-                diag.code == "invalid_tuple_shape_conversion"
+                diag.code == "invalid_binding_type"
                     && diag
                         .message
-                        .contains("tuple values cannot construct anonymous shape")
+                        .contains("cannot assign value of type 'Pair[Int, Int]' to binding 'point'")
             }),
             "{:#?}",
             result.diagnostics
@@ -21035,7 +20868,7 @@ fn consumeAnonymous(value { x Int, y Int }) Int = value.x
             "fn main() { points Set[Point] = Set()\npoints.add(Point3D(1, 2, 3)) }",
             "fn main() { values [Point: Str] = []\nvalues[Point3D(1, 2, 3)] := \"invalid\" }",
             "fn main() { original = Point3D(1, 2, 3)\npoint Point | Label = original }",
-            "fn main() { original = Point3D(1, 2, 3)\npair (Point, Int) = (original, 0) }",
+            "fn main() { original = Point3D(1, 2, 3)\npair [Point, Int] = (original, 0) }",
             "fn main() { original = Point3D(1, 2, 3)\ncontainer { point { x Int, y Int } } = { point: original } }",
         ] {
             let result = check_program(&parse_inline(&format!("{declarations}\n{source}")));
@@ -21169,7 +21002,7 @@ fn main() Unit {
             "fn main() { team Team = { leader: new(\"Ada\") } }",
             "fn main() { team Team = { leader: { name: \"Ada\" } } }",
             "fn main() { users [User] = [{ name: \"Ada\" }] }",
-            "fn main() { pair (User, User) = (new(\"Ada\"), new(\"Lin\")) }",
+            "fn main() { pair [User, User] = (new(\"Ada\"), new(\"Lin\")) }",
             "fn main() { user User = if true { { name: \"Ada\" } } else { User(\"Lin\") } }",
             "fn main() { values [Str: User] = []\nvalues[\"key\"] := new(\"Ada\") }",
             "fn other(user User = { name: \"Ada\" }) {}",
@@ -21531,7 +21364,7 @@ fn main() Unit {
     }
 
     #[test]
-    fn rejects_tuple_to_class_assignment() {
+    fn rejects_pair_to_class_assignment() {
         let program = parse_inline(
             r#"
 class User {
@@ -21547,10 +21380,10 @@ fn main() Unit {
         let result = check_program(&program);
         assert!(
             result.diagnostics.iter().any(|diag| {
-                diag.code == "invalid_tuple_shape_conversion"
+                diag.code == "invalid_binding_type"
                     && diag
                         .message
-                        .contains("tuple values cannot construct class 'User'")
+                        .contains("cannot assign value of type 'Pair[Str, Int]' to binding 'user' of type 'User'")
             }),
             "{:#?}",
             result.diagnostics
@@ -21583,7 +21416,7 @@ fn main() Unit {
     }
 
     #[test]
-    fn rejects_tuple_pattern_against_class_value() {
+    fn allows_positional_pattern_against_class_value() {
         let program = parse_inline(
             r#"
 class Box {
@@ -21600,24 +21433,15 @@ fn main() Unit {
 "#,
         );
         let result = check_program(&program);
-        assert!(
-            result.diagnostics.iter().any(|diag| {
-                diag.code == "invalid_destructure"
-                    && diag
-                        .message
-                        .contains("tuple pattern requires a tuple value")
-            }),
-            "{:#?}",
-            result.diagnostics
-        );
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     }
 
     #[test]
-    fn rejects_irrefutable_if_let_tuple_pattern() {
+    fn rejects_irrefutable_if_let_positional_pattern() {
         let program = parse_inline(
             r#"
 fn main() Unit {
-    pair (Int, Str) = (1, "x")
+    pair [Int, Str] = (1, "x")
     if let (left, right) = pair {
         OS.println(left, right)
     }
@@ -21628,9 +21452,9 @@ fn main() Unit {
         assert!(
             result.diagnostics.iter().any(|diag| {
                 diag.code == "irrefutable_if_let"
-                    && diag
-                        .message
-                        .contains("if let pattern is irrefutable for value of type '(Int, Str)'")
+                    && diag.message.contains(
+                        "if let pattern is irrefutable for value of type 'Pair[Int, Str]'",
+                    )
             }),
             "{:#?}",
             result.diagnostics
@@ -21701,7 +21525,7 @@ class User {
 }
 
 fn main() Unit {
-    maybePair Option[(Int, Int)] = None
+    maybePair Option[[Int, Int]] = None
     let Some { value as pair } = maybePair else (1, 2)
 
     candidate Any = 0
@@ -21720,7 +21544,7 @@ fn main() Unit {
     }
 
     #[test]
-    fn rejects_positional_tuple_for_multiple_let_else_bindings() {
+    fn rejects_pair_fallback_for_multiple_let_else_bindings() {
         let program = parse_inline(
             r#"
 class User {
@@ -21741,7 +21565,7 @@ fn main() Unit {
                 diag.code == "invalid_let_else_fallback"
                     && diag
                         .message
-                        .contains("positional tuple fallbacks are not allowed")
+                        .contains("expected {name, value}, got {first, second}")
             }),
             "{:#?}",
             result.diagnostics
@@ -21828,13 +21652,13 @@ fn readWrapped(candidate User?) Str {
                 "\"Unknown\"",
             ),
             (
-                "((Str, Int), Int)",
+                "[[Str, Int], Int]",
                 "((name, _), _) = candidate",
                 "\"Unknown\"",
             ),
             ("[[Str]]", "[[name], _] = candidate", "\"Unknown\""),
             (
-                "Option[(Str, Int)]",
+                "Option[[Str, Int]]",
                 "Some { value: (name, _) } = candidate",
                 "\"Unknown\"",
             ),
@@ -22441,7 +22265,7 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 fn main() Int {
-    pair (Int, Int) = (4, 5)
+    pair [Int, Int] = (4, 5)
     let (left, right) = pair
     return left + right
 }
@@ -23001,7 +22825,7 @@ fn main() Unit {
     overrides [Str: Int] = ["shared": 20, "three": 3]
     copy [Str: Int] = [...defaults]
     merged [Str: Int] = [...defaults, "two": 2, ...overrides]
-    entries [(Str, Int)] = [...merged.entries()]
+    entries [{ key Str, value Int }] = [...merged.entries()]
 
     println(values.size, copy.size, merged.size, entries.size)
 }
@@ -23783,7 +23607,7 @@ fn main() Unit {
                 "generic_bound_not_satisfied",
             ),
             (
-                "type Same[A, B when A = B] = (A, B)\nfn invalid(value Same[Int, Str]) {}",
+                "type Same[A, B when A = B] = [A, B]\nfn invalid(value Same[Int, Str]) {}",
                 "generic_equality_not_satisfied",
             ),
         ] {
@@ -24529,7 +24353,7 @@ class Counter {
         let root = workspace_root();
         let paths = [
             "examples/classes.lum",
-            "examples/tuple_destructuring.lum",
+            "examples/pair_destructuring.lum",
             "examples/shape_destructuring.lum",
             "examples/class_destructuring.lum",
             "examples/enums.lum",

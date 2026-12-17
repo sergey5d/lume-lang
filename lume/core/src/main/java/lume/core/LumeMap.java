@@ -16,20 +16,30 @@ public final class LumeMap<K, V> {
         return new LumeMap<>(new LinkedHashMap<>());
     }
 
-    public static <K, V> LumeMap<K, V> fromEntries(Iterable<Tuple2<K, V>> entries) {
+    /** Builds a map from {@code { key, value }} entry shapes. */
+    @SuppressWarnings("unchecked")
+    public static <K, V> LumeMap<K, V> fromEntries(Iterable<?> entries) {
         var map = new LinkedHashMap<K, V>();
         for (var entry : entries) {
-            map.put(entry.first(), entry.second());
+            if (!(entry instanceof LumeShape shape)) {
+                throw new IllegalArgumentException("map entries must be '{ key, value }' shapes");
+            }
+            map.put((K) shape.get("key"), (V) shape.get("value"));
         }
         return new LumeMap<>(map);
+    }
+
+    /** The {@code { key, value }} entry shape for one mapping. */
+    public static LumeShape entry(Object key, Object value) {
+        return LumeShape.of("key", key, "value", value);
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> LumeMap<K, V> fromParts(Object... parts) {
         var map = new LinkedHashMap<K, V>();
         for (var part : parts) {
-            if (part instanceof Tuple2<?, ?> entry) {
-                map.put((K) entry.first(), (V) entry.second());
+            if (part instanceof LumeShape entry) {
+                map.put((K) entry.get("key"), (V) entry.get("value"));
             } else if (part instanceof LumeMap<?, ?> spread) {
                 for (var entry : spread.values.entrySet()) {
                     map.put((K) entry.getKey(), (V) entry.getValue());
@@ -85,10 +95,10 @@ public final class LumeMap<K, V> {
         values.clear();
     }
 
-    public LumeVector<Tuple2<K, V>> entries() {
-        var entries = LumeVector.<Tuple2<K, V>>empty();
+    public LumeVector<LumeShape> entries() {
+        var entries = LumeVector.<LumeShape>empty();
         for (var entry : values.entrySet()) {
-            entries.add(new Tuple2<>(entry.getKey(), entry.getValue()));
+            entries.add(entry(entry.getKey(), entry.getValue()));
         }
         return entries;
     }

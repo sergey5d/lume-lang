@@ -77,10 +77,10 @@ impl<'a> Parser<'a> {
         index: usize,
     ) -> Option<LambdaParam> {
         let (kind, bindings, end) = if self.match_token(TokenKind::LParen) {
-            let bindings = self.parse_tuple_binding_list(false)?;
+            let bindings = self.parse_positional_binding_list(false)?;
             let end = self.consume(
                 TokenKind::RParen,
-                "expected ')' after lambda tuple destructuring parameter",
+                "expected ')' after lambda positional destructuring parameter",
             )?;
             (DestructureKind::Tuple, bindings, end)
         } else if self.match_token(TokenKind::LBrace) {
@@ -1412,14 +1412,14 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            let tuple_span = items
+            let list_span = items
                 .first()
                 .map(Expr::span)
                 .unwrap_or(start)
                 .cover(items.last().map(Expr::span).unwrap_or(start));
-            index = Expr::TupleLiteral {
+            index = Expr::ExprList {
                 items,
-                span: tuple_span,
+                span: list_span,
             };
         }
         let end = self.consume(TokenKind::RBracket, "expected ']' after index")?;
@@ -1804,7 +1804,7 @@ impl<'a> Parser<'a> {
                 self.with_trailing_block_calls_allowed(|parser| parser.parse_list_literal())
             }),
             TokenKind::LParen => {
-                self.with_trailing_block_calls_allowed(|parser| parser.parse_group_or_tuple_expr())
+                self.with_trailing_block_calls_allowed(|parser| parser.parse_group_or_pair_expr())
             }
             TokenKind::LBrace => self.with_trailing_block_calls_allowed(|parser| {
                 parser
@@ -2069,8 +2069,26 @@ impl<'a> Parser<'a> {
                 }
                 let value = self.parse_expr()?;
                 let entry_span = key.span().cover(value.span());
-                entries.push(Expr::TupleLiteral {
-                    items: vec![key, value],
+                // A map entry is the anonymous shape `{ key: k, value: v }`.
+                let (key_span, value_span) = (key.span(), value.span());
+                entries.push(Expr::RecordLiteral {
+                    fields: vec![
+                        CallArg {
+                            from_shape_spread: false,
+                            name: Some("key".to_string()),
+                            ty: None,
+                            value: key,
+                            span: key_span,
+                        },
+                        CallArg {
+                            from_shape_spread: false,
+                            name: Some("value".to_string()),
+                            ty: None,
+                            value,
+                            span: value_span,
+                        },
+                    ],
+                    values: Vec::new(),
                     span: entry_span,
                 });
             }
@@ -2165,7 +2183,7 @@ impl<'a> Parser<'a> {
         self.parse_expr()
     }
 
-    pub(super) fn parse_group_or_tuple_expr(&mut self) -> Option<Expr> {
+    pub(super) fn parse_group_or_pair_expr(&mut self) -> Option<Expr> {
         let start = self.consume(TokenKind::LParen, "expected '('")?;
         self.skip_newlines();
         if self.match_token(TokenKind::RParen) {
@@ -2186,14 +2204,14 @@ impl<'a> Parser<'a> {
             let mut items = vec![first];
             self.skip_newlines();
             if self.at(TokenKind::RParen) {
-                let end = self.consume(TokenKind::RParen, "expected ')' after tuple literal")?;
+                let end = self.consume(TokenKind::RParen, "expected ')' after pair literal")?;
                 self.diagnostics.push(
                     Diagnostic::error(
-                        "singleton_tuple",
-                        "Lume has no singleton tuples; '(value,)' is invalid",
+                        "unexpected_token",
+                        "a parenthesized expression groups one value; remove the trailing comma",
                         first_comma,
                     )
-                    .with_help("remove the trailing comma or add a second tuple element"),
+                    .with_help("write '(a, b)' for a pair"),
                 );
                 return Some(Expr::Group {
                     inner: Box::new(items.pop()?),
@@ -2208,10 +2226,40 @@ impl<'a> Parser<'a> {
                 }
                 items.push(self.parse_expr()?);
             }
-            let end = self.consume(TokenKind::RParen, "expected ')' after tuple literal")?;
-            return Some(Expr::TupleLiteral {
-                items,
-                span: start.cover(end),
+            let end = self.consume(TokenKind::RParen, "expected ')' after pair literal")?;
+            let span = start.cover(end);
+            if items.len() != 2 {
+                self.diagnostics.push(
+                    Diagnostic::error(
+                        "pair_literal_arity",
+                        "'(a, b)' constructs a Pair; three or more values need a shape with named fields",
+                        span,
+                    )
+                    .with_help("write '{ first: a, second: b, third: c }' or declare a shape"),
+                );
+                return None;
+            }
+            // `(a, b)` is positional construction of the stdlib `Pair` shape.
+            return Some(Expr::Call {
+                callee: Box::new(Expr::Identifier {
+                    name: "Pair".to_string(),
+                    span: start,
+                }),
+                args: items
+                    .into_iter()
+                    .map(|value| {
+                        let span = value.span();
+                        CallArg {
+                            from_shape_spread: false,
+                            name: None,
+                            ty: None,
+                            value,
+                            span,
+                        }
+                    })
+                    .collect(),
+                uses_brace_syntax: false,
+                span,
             });
         }
         let end = self.consume(TokenKind::RParen, "expected ')' after grouped expression")?;

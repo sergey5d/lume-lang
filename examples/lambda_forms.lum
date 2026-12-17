@@ -23,9 +23,9 @@
 # inlineMapBare 11
 # inlineMapParen 22
 # inlineMapTyped 33
-# tupleMap 5
+# pairMap 5
 # userMap Ada is 37
-# tupleMethod 7
+# pairMethod 7
 # userMethod Bob is 40
 # withIndex 3: 15
 # combine item: 9
@@ -39,15 +39,15 @@ class LambdaRunner {
 
     fn two(f fn(Int, Int) Int, left Int, right Int) Int = f(left, right)
 
-    fn tupleOne(f fn((Int, Int)) Int, pair (Int, Int)) Int = f(pair)
+    fn pairOne(f fn([Int, Int]) Int, pair [Int, Int]) Int = f(pair)
 
     fn userOne(f fn(User) Str, user User) Str = f(user)
 
-    fn withIndex(f fn((Int, Int), Int) Str, pair (Int, Int), index Int) Str = f(pair, index)
+    fn withIndex(f fn([Int, Int], Int) Str, pair [Int, Int], index Int) Str = f(pair, index)
 
-    fn combine(f fn(Str, (Int, Int)) Str, name Str, pair (Int, Int)) Str = f(name, pair)
+    fn combine(f fn(Str, [Int, Int]) Str, name Str, pair [Int, Int]) Str = f(name, pair)
 
-    fn twoTuples(f fn((Int, Int), (Int, Int)) Int, left (Int, Int), right (Int, Int)) Int = f(left, right)
+    fn twoPairs(f fn([Int, Int], [Int, Int]) Int, left [Int, Int], right [Int, Int]) Int = f(left, right)
 }
 
 
@@ -103,11 +103,11 @@ fn main() {
     println("inlineMapTyped " + (inlineMapTyped.at(2) ?? 0))
 
     pairs = [(2, 3), (4, 5)]
-    tupleSums = pairs.map { pairValue =>
+    pairSums = pairs.map { pairValue =>
         let (x Int, y Int) = pairValue
         x + y
     }
-    println("tupleMap " + (tupleSums.at(0) ?? 0))
+    println("pairMap " + (pairSums.at(0) ?? 0))
 
     users = [User { name: "Ada", age: 37 }]
     userLabels = users.map { userValue =>
@@ -117,7 +117,7 @@ fn main() {
     println("userMap " + (userLabels.at(0) ?? ""))
 
     bob User = User { name: "Bob", age: 40 }
-    println("tupleMethod " + runner.tupleOne(pairValue => {
+    println("pairMethod " + runner.pairOne(pairValue => {
         let (x, y) = pairValue
         x + y
     }, (3, 4)))
@@ -125,15 +125,15 @@ fn main() {
         let { name, age } = userValue
         "$name is $age"
     }, bob))
-    println("withIndex " + runner.withIndex((tupleValue, index) => {
-        let (x, y) = tupleValue
+    println("withIndex " + runner.withIndex((pairArg, index) => {
+        let (x, y) = pairArg
         "$index: ${x + y}"
     }, (7, 8), 3))
-    println("combine " + runner.combine((name, tupleInput) => {
-        let (x, y) = tupleInput
+    println("combine " + runner.combine((name, pairInput) => {
+        let (x, y) = pairInput
         "$name: ${x + y}"
     }, "item", (4, 5)))
-    println("twoDestructured " + runner.twoTuples((left, right) => {
+    println("twoDestructured " + runner.twoPairs((left, right) => {
         let (a, b) = left
         let (x, y) = right
         a + b + x + y

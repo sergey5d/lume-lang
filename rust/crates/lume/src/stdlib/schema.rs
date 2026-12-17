@@ -3,7 +3,7 @@
 use crate::{
     ast::{
         self, CallableBody, EnumCaseDecl, Expr, FieldDecl, FunctionDecl, GenericCondition, Item,
-        MethodDecl, Param, TupleTypeField, TypeAliasDecl, TypeDecl, TypeKind, TypeMember,
+        MethodDecl, Param, RecordTypeField, TypeAliasDecl, TypeDecl, TypeKind, TypeMember,
         TypeParam, TypeRef, Visibility,
     },
     source::{LineColumn, Span},
@@ -41,11 +41,16 @@ pub(crate) fn result(value: TypeRef, error: TypeRef) -> TypeRef {
     applied("Result", vec![value, error])
 }
 
-pub(crate) fn tuple(items: Vec<TypeRef>) -> TypeRef {
-    TypeRef::Tuple {
-        fields: items
+/// An anonymous shape type such as `{ key K, value V }`.
+pub(crate) fn record(fields: Vec<(&str, TypeRef)>) -> TypeRef {
+    TypeRef::Record {
+        fields: fields
             .into_iter()
-            .map(|ty| TupleTypeField { ty, span: span() })
+            .map(|(name, ty)| RecordTypeField {
+                name: name.into(),
+                ty,
+                span: span(),
+            })
             .collect(),
         span: span(),
     }

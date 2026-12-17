@@ -64,7 +64,7 @@ fn main() {
     mapTotal = values.fold(0, (acc, key, value) => acc + value)
     println("mapFold " + mapTotal)
 
-    reducedPairOpt = values.reduce((leftKey, leftVal, rightKey, rightVal) => (rightKey, rightVal))
+    reducedPairOpt = values.reduce((leftKey, leftVal, rightKey, rightVal) => { key: rightKey, value: rightVal })
 
     let Some { value as reducedPair } = reducedPairOpt else return {}
 

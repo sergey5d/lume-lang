@@ -381,7 +381,7 @@ fn list_zip(
     Ok(Value::list(
         lhs.into_iter()
             .zip(rhs)
-            .map(|(left, right)| Value::Tuple(vec![left, right]))
+            .map(|(left, right)| Value::pair_record("left", left, "right", right))
             .collect(),
     ))
 }
@@ -400,7 +400,9 @@ fn list_zip_with_index(
         items
             .into_iter()
             .enumerate()
-            .map(|(index, value)| Value::Tuple(vec![value, Value::Int(index as i64)]))
+            .map(|(index, value)| {
+                Value::pair_record("item", value, "index", Value::Int(index as i64))
+            })
             .collect(),
     ))
 }

@@ -1,5 +1,5 @@
 # EXPECT:
-# short tuple 3 7
+# short pair 3 7
 # short record Ada Lin
 # block record Ada Lin
 # grouped 3 7
@@ -30,7 +30,7 @@ fn main() {
         loopTotal += left + right
     }
 
-    println("short tuple", sums[0], sums[1])
+    println("short pair", sums[0], sums[1])
     println("short record", names[0], names[1])
     blockNames = namesFromBlock(users)
     println("block record", blockNames[0], blockNames[1])

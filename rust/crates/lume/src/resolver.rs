@@ -1876,7 +1876,7 @@ impl<'a> Resolver<'a> {
             | Expr::Unit { .. } => true,
             Expr::Group { inner, .. } => self.is_annotation_static_value(inner),
             Expr::Spread { .. } => false,
-            Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => items
+            Expr::ListLiteral { items, .. } | Expr::ExprList { items, .. } => items
                 .iter()
                 .all(|item| self.is_annotation_static_value(item)),
             Expr::ContextualNew { .. } => false,
@@ -2699,7 +2699,7 @@ impl<'a> Resolver<'a> {
             | Expr::Bool { .. }
             | Expr::Unit { .. } => {}
             Expr::Spread { value, .. } => self.resolve_expr(value),
-            Expr::ListLiteral { items, .. } | Expr::TupleLiteral { items, .. } => {
+            Expr::ListLiteral { items, .. } | Expr::ExprList { items, .. } => {
                 for item in items {
                     self.resolve_expr(item);
                 }
@@ -2968,9 +2968,6 @@ impl<'a> Resolver<'a> {
                     || self.is_type_param(name))
                     && args.iter().all(|arg| self.is_known_type_ref(arg))
             }
-            TypeRef::Tuple { fields, .. } => {
-                fields.iter().all(|field| self.is_known_type_ref(&field.ty))
-            }
             TypeRef::Record { fields, .. } => {
                 fields.iter().all(|field| self.is_known_type_ref(&field.ty))
             }
@@ -3156,11 +3153,6 @@ impl<'a> Resolver<'a> {
                     self.resolve_type_ref(Some(member));
                 }
             }
-            TypeRef::Tuple { fields, .. } => {
-                for field in fields {
-                    self.resolve_type_ref(Some(&field.ty));
-                }
-            }
             TypeRef::Record { fields, .. } => {
                 let mut seen = HashMap::new();
                 for RecordTypeField { name, ty, span } in fields {
@@ -3288,7 +3280,7 @@ impl<'a> Resolver<'a> {
             TypeRef::Wildcard { .. } => {
                 self.resolve_type_ref(Some(reference));
             }
-            TypeRef::Function { .. } | TypeRef::Tuple { .. } | TypeRef::Record { .. } => {
+            TypeRef::Function { .. } | TypeRef::Record { .. } => {
                 self.resolve_type_ref(Some(reference));
             }
             TypeRef::Union { span, .. } => {
@@ -4446,7 +4438,7 @@ fn generic_call_callee_parts(callee: &Expr) -> Option<(&Expr, Vec<TypeRef>)> {
 
 fn generic_call_type_refs(expr: &Expr) -> Option<Vec<TypeRef>> {
     match expr {
-        Expr::TupleLiteral { items, .. } => items
+        Expr::ExprList { items, .. } => items
             .iter()
             .map(generic_call_type_ref)
             .collect::<Option<Vec<_>>>(),

@@ -62,7 +62,7 @@ fn main() Int {
 
     println("combo size " + combos.size)
 
-    pairs [(Int, Int)] = [(1, 2), (3, 4)]
+    pairs [[Int, Int]] = [(1, 2), (3, 4)]
     for let (left, right) <- pairs {
         println("pair " + (left + right))
     }

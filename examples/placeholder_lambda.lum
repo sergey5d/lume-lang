@@ -30,9 +30,9 @@ fn main() {
     })
     entries = ["a": 1, "bbb": 2]
     mapMapped = entries.map((key, value) => key.size + value)
-    tuple4s = [(1, 2, 3, 4), (4, 5, 6, 7)]
-    tuple4Mapped = tuple4s.map(tuple => {
-        let (first, _, third, _) = tuple
+    quads = [{ a: 1, b: 2, c: 3, d: 4 }, { a: 4, b: 5, c: 6, d: 7 }]
+    quadMapped = quads.map(quad => {
+        let (first, _, third, _) = quad
         first + third
     })
 
@@ -45,5 +45,5 @@ fn main() {
     println(pairMapped.at(1) ?? 0)
     println(mapMapped.at(1) ?? 0)
     println(pairIgnored.at(1) ?? 0)
-    println(tuple4Mapped.at(1) ?? 0)
+    println(quadMapped.at(1) ?? 0)
 }

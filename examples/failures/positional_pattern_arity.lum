@@ -1,0 +1,7 @@
+# FAIL_REGEX:
+# .*positional pattern binds 3 values, but 'Pair\[Int, Int\]' has 2 visible fields.*
+
+fn main() {
+    let (a, b, c) = Pair(1, 2) else return {}
+    println(a, b, c)
+}

@@ -8,8 +8,8 @@
 # pair Ada 3
 # pair positional1 positional2
 # new new1 new2
-# grouped tuple left right
-# grouped tuple a fallback c fallback
+# grouped left right
+# grouped a fallback c fallback
 
 class SomeClass {
     field1 Str
@@ -34,9 +34,9 @@ fn recordFallback(value Any) Str {
     field1 + " " + length
 }
 
-fn pairFallback(value (Str, Str)?) Str {
+fn pairFallback(value [Str, Str]?) Str {
     let Some { value as pair } = value else ("positional1", "positional2")
-    pair[0] + " " + pair[1]
+    pair.first + " " + pair.second
 }
 
 fn contextualNewFallback(value Any) Str {
@@ -48,7 +48,7 @@ fn contextualNewFallback(value Any) Str {
     field1 + " " + length
 }
 
-fn groupedTuple(left Str?, right Str?) Str {
+fn grouped(left Str?, right Str?) Str {
     let {
         a <- left
         c <- right
@@ -73,6 +73,6 @@ fn main() {
     println("pair", pairFallback(None))
     println("new", contextualNewFallback(missing))
 
-    println("grouped tuple", groupedTuple(Some("left"), Some("right")))
-    println("grouped tuple", groupedTuple(Some("unused"), None))
+    println("grouped", grouped(Some("left"), Some("right")))
+    println("grouped", grouped(Some("unused"), None))
 }

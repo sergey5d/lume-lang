@@ -20,7 +20,7 @@ shape Point {
     y Int
 
     get total Int = this.x + this.y
-    get coordinates (Int, Int) = (this.x, this.y)
+    get coordinates [Int, Int] = (this.x, this.y)
 }
 
 class Factory {
@@ -35,6 +35,6 @@ fn main() {
 
     println(item.repeated)
     println(point.total)
-    println(coordinates[0], coordinates[1])
+    println(coordinates.first, coordinates.second)
     println(factory.creator())
 }

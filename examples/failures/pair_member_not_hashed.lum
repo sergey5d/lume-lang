@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*type 'Pair\[MutableReference, Int\]' does not satisfy generic bound 'Hashed\[Pair\[MutableReference, Int\]\]'.*
+
+class MutableReference {
+    id Int
+}
+
+fn main() {
+    key [MutableReference, Int] = (MutableReference(1), 2)
+    _ = [key: "value"]
+}

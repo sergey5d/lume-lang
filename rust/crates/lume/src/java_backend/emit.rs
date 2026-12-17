@@ -1441,7 +1441,7 @@ fn invoker_erased_value_type(ty: &ir::Type, names: &JavaNames, type_params: &[St
             .or_else(|| names.java_types.get(name).cloned())
             .unwrap_or_else(|| java_type_name(name)),
         ir::Type::Named { name, .. } => names.named_type(name),
-        ir::Type::Tuple(_) | ir::Type::Record(_) => "Object".to_string(),
+        ir::Type::Record(_) => "Object".to_string(),
     }
 }
 
@@ -1474,6 +1474,7 @@ fn invoker_erased_container_type(name: &str, names: &JavaNames) -> String {
     match name {
         "Array" => "lume.core.LumeArray".to_string(),
         "Either" => "lume.core.Either".to_string(),
+        "Pair" => "lume.core.Pair".to_string(),
         "Iterator" => "lume.core.LumeIterator".to_string(),
         "Vector" => "lume.core.LumeVector".to_string(),
         "LinkedList" => "lume.core.LumeLinkedList".to_string(),
@@ -1555,14 +1556,14 @@ fn annotation_value_expr(value: &ir::AnnotationValue) -> String {
                 .iter()
                 .map(|field| {
                     format!(
-                        "new lume.core.Tuple2<>({}, {})",
+                        "lume.core.LumeShape.of(\"key\", {}, \"value\", {})",
                         java_string_literal(&field.name),
                         annotation_value_expr(&field.value)
                     )
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("lume.core.LumeMap.fromEntries(lume.core.LumeVector.of({entries}))")
+            format!("lume.core.LumeMap.fromParts({entries})")
         }
         ir::AnnotationValue::EnumCase(path) => java_string_literal(&path.join(".")),
         ir::AnnotationValue::Unresolved(value) => java_string_literal(value),
@@ -1590,7 +1591,7 @@ fn ir_type_uses_type_parameter(ty: &ir::Type, parameters: &HashMap<String, Strin
                     .iter()
                     .any(|arg| ir_type_uses_type_parameter(arg, parameters))
         }
-        ir::Type::Tuple(items) | ir::Type::Union(items) => items
+        ir::Type::Union(items) => items
             .iter()
             .any(|item| ir_type_uses_type_parameter(item, parameters)),
         ir::Type::Function { params, ret } => {
@@ -1638,14 +1639,9 @@ fn type_value_expr_impl(
             let arguments = args.iter().map(item_expr).collect::<Vec<_>>().join(", ");
             format!("lume.core.LumeType.applied({base}, {arguments})")
         }
-        ir::Type::Tuple(items) | ir::Type::Union(items) => {
-            let method = if matches!(ty, ir::Type::Tuple(_)) {
-                "tuple"
-            } else {
-                "union"
-            };
+        ir::Type::Union(items) => {
             let arguments = items.iter().map(item_expr).collect::<Vec<_>>().join(", ");
-            format!("lume.core.LumeType.{method}({arguments})")
+            format!("lume.core.LumeType.union({arguments})")
         }
         ir::Type::Function { params, ret } => {
             let arguments = params
@@ -1734,20 +1730,6 @@ fn type_value_expr_with_params(ty: &ir::Type, names: &JavaNames, type_params: &[
                     .join(" | ")
             )
         ),
-        ir::Type::Tuple(items) => {
-            let rendered = format!(
-                "({})",
-                items
-                    .iter()
-                    .map(type_descriptor_name)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            );
-            format!(
-                "lume.core.LumeType.primitive({})",
-                java_string_literal(&rendered)
-            )
-        }
         ir::Type::Record(_) => "lume.core.LumeType.primitive(\"AnonymousShape\")".to_string(),
         ir::Type::Function { .. } => "lume.core.LumeType.primitive(\"Function\")".to_string(),
         ir::Type::TypeParam(name) => {
@@ -1782,14 +1764,6 @@ fn type_descriptor_name(ty: &ir::Type) -> String {
             .map(type_descriptor_name)
             .collect::<Vec<_>>()
             .join(" | "),
-        ir::Type::Tuple(items) => format!(
-            "({})",
-            items
-                .iter()
-                .map(type_descriptor_name)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
         ir::Type::Record(_) => "AnonymousShape".to_string(),
         ir::Type::Function { .. } => "Function".to_string(),
         ir::Type::TypeParam(name) => name.clone(),
@@ -3090,11 +3064,8 @@ impl<'a> SourceBodyEmitter<'a> {
                 self.pattern_declared_type(inner)
             }
             ast::Pattern::Type { target, .. } => Some(type_ref_to_ir(target)),
-            ast::Pattern::Tuple { elements, .. } => elements
-                .iter()
-                .map(|element| self.pattern_declared_type(element))
-                .collect::<Option<Vec<_>>>()
-                .map(ir::Type::Tuple),
+            // A positional pattern names no fields, so it declares no type by itself.
+            ast::Pattern::Tuple { .. } => None,
             ast::Pattern::Record { path, .. } | ast::Pattern::Constructor { path, .. }
                 if !path.is_empty() =>
             {
@@ -3120,23 +3091,7 @@ impl<'a> SourceBodyEmitter<'a> {
         let [value @ core::Expr::If { .. }] = binding.values.as_slice() else {
             return None;
         };
-        let value_ty = self
-            .expr_type_with_binding_types(value, bindings, binding_types)
-            .or_else(|| {
-                (binding.destructure == Some(ast::DestructureKind::Tuple))
-                    .then(|| {
-                        binding
-                            .bindings
-                            .iter()
-                            .map(|declared| {
-                                self.source_binding_local(&declared.name, used_locals)
-                                    .map(|local| local.ty.clone())
-                            })
-                            .collect::<Option<Vec<_>>>()
-                            .map(ir::Type::Tuple)
-                    })
-                    .flatten()
-            })?;
+        let value_ty = self.expr_type_with_binding_types(value, bindings, binding_types)?;
         let temp = self.synthetic_name("destructure", "destructure", binding.span.start);
         out.push_str(indent);
         out.push_str(&self.names.value_type(&value_ty));
@@ -3954,7 +3909,7 @@ impl<'a> SourceBodyEmitter<'a> {
         if matches!(
             expr,
             core::Expr::Call { .. }
-                | core::Expr::TupleLiteral { .. }
+                | core::Expr::ExprList { .. }
                 | core::Expr::Member { .. }
                 | core::Expr::Index { .. }
         ) {
@@ -4023,7 +3978,7 @@ impl<'a> SourceBodyEmitter<'a> {
                         }
                     }
                 }
-                core::Expr::TupleLiteral { items, .. } => {
+                core::Expr::ExprList { items, .. } => {
                     let last = items
                         .iter()
                         .rposition(|item| collecting_value(spread_value(item)))?;
@@ -5315,9 +5270,15 @@ impl<'a> SourceBodyEmitter<'a> {
                                 _ => None,
                             })?;
                     let item_ty = iterable_item_type(&receiver_ty)?;
-                    Some(ir::Type::list(ir::Type::Tuple(vec![
-                        item_ty,
-                        ir::Type::Int,
+                    Some(ir::Type::list(ir::Type::Record(vec![
+                        ir::NamedType {
+                            name: "item".to_string(),
+                            ty: item_ty,
+                        },
+                        ir::NamedType {
+                            name: "index".to_string(),
+                            ty: ir::Type::Int,
+                        },
                     ])))
                 }
                 _ => None,
@@ -5331,8 +5292,10 @@ impl<'a> SourceBodyEmitter<'a> {
             {
                 args.into_iter().next()
             }
-            ir::Type::Named { name, args } if name == "Map" && args.len() == 2 => {
-                Some(ir::Type::Tuple(args))
+            ir::Type::Named { name, mut args } if name == "Map" && args.len() == 2 => {
+                let value = args.pop()?;
+                let key = args.pop()?;
+                Some(map_entry_ir_type(key, value))
             }
             ir::Type::Named { name, args }
                 if matches!(name.as_str(), "IntRange" | "Range") && args.is_empty() =>
@@ -5396,21 +5359,15 @@ impl<'a> SourceBodyEmitter<'a> {
     ) -> Option<()> {
         let fields = match destructure {
             ast::DestructureKind::Tuple => {
-                let ir::Type::Tuple(items) = value_ty else {
-                    return None;
-                };
-                if items.len() != declared_bindings.len() {
+                let fields = self.positional_pattern_fields(value, value_ty)?;
+                if fields.len() != declared_bindings.len() {
                     return None;
                 }
                 declared_bindings
                     .iter()
-                    .zip(items)
-                    .enumerate()
-                    .map(|(index, (binding, ty))| {
-                        let accessor = tuple_accessor_name(&format!("_{}", index + 1))?;
-                        Some((binding, ty.clone(), format!("{value}.{accessor}()")))
-                    })
-                    .collect::<Option<Vec<_>>>()?
+                    .zip(fields)
+                    .map(|(binding, (ty, access))| (binding, ty, access))
+                    .collect::<Vec<_>>()
             }
             ast::DestructureKind::Record => {
                 let ir::Type::Named { name, .. } = value_ty else {
@@ -6566,10 +6523,8 @@ impl<'a> SourceBodyEmitter<'a> {
                 })
             }
             ast::Pattern::Tuple { elements, .. } => {
-                let ir::Type::Tuple(items) = value_ty else {
-                    return None;
-                };
-                if elements.len() != items.len() {
+                let fields = self.positional_pattern_fields(&format!("({value})"), value_ty)?;
+                if elements.len() != fields.len() {
                     return None;
                 }
                 let mut matched = MatchedCase {
@@ -6577,16 +6532,14 @@ impl<'a> SourceBodyEmitter<'a> {
                     bindings: parent_bindings.clone(),
                     binding_types: parent_binding_types.clone(),
                 };
-                for (tuple_index, (element, item_ty)) in
-                    elements.iter().zip(items.iter()).enumerate()
+                for (field_index, (element, (item_ty, access))) in
+                    elements.iter().zip(fields).enumerate()
                 {
-                    let accessor = tuple_accessor_name(&format!("_{}", tuple_index + 1))?;
-                    let access = format!("({value}).{accessor}()");
                     let nested = self.match_case_pattern(
                         element,
                         &access,
-                        item_ty,
-                        index + tuple_index + 1,
+                        &item_ty,
+                        index + field_index + 1,
                         &matched.bindings,
                         &matched.binding_types,
                     )?;
@@ -6612,6 +6565,99 @@ impl<'a> SourceBodyEmitter<'a> {
                 parent_binding_types,
             ),
         }
+    }
+
+    /// The fields a positional pattern such as `(a, b)` reads from `value`, in
+    /// declaration order: each visible field's type and the Java expression that
+    /// reads it. Mirrors positional construction with `Type(a, b)`.
+    fn positional_pattern_fields(
+        &self,
+        value: &str,
+        value_ty: &ir::Type,
+    ) -> Option<Vec<(ir::Type, String)>> {
+        match value_ty {
+            ir::Type::Record(fields) => Some(
+                fields
+                    .iter()
+                    .map(|field| {
+                        let access = format!(
+                            "(({}) ((lume.core.LumeShape) {value}).get({}))",
+                            self.names.value_type(&field.ty),
+                            java_string_literal(&field.name)
+                        );
+                        (field.ty.clone(), access)
+                    })
+                    .collect(),
+            ),
+            ir::Type::Named { name, args } => {
+                let Some(ty) = self.bundle.ir.types.iter().find(|ty| ty.name == *name) else {
+                    return self.ambient_positional_pattern_fields(value, name, args);
+                };
+                if ty.kind != TypeKind::Record && ty.kind != TypeKind::Class {
+                    return None;
+                }
+                let subst = ty
+                    .type_params
+                    .iter()
+                    .cloned()
+                    .zip(args.iter().cloned())
+                    .collect::<HashMap<_, _>>();
+                Some(
+                    ty.fields
+                        .iter()
+                        .filter(|field| field.visibility == Visibility::Default)
+                        .map(|field| {
+                            let member = java_member_name(&field.name);
+                            let access = if ty.kind == TypeKind::Record {
+                                format!("{value}.{member}()")
+                            } else {
+                                format!("{value}.{member}")
+                            };
+                            (substitute_java_emit_type(&field.ty, &subst), access)
+                        })
+                        .collect(),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    /// Positional fields of a stdlib shape such as `Pair`, which has an
+    /// ambient declaration but no entry in the bundle's types.
+    fn ambient_positional_pattern_fields(
+        &self,
+        value: &str,
+        name: &str,
+        args: &[ir::Type],
+    ) -> Option<Vec<(ir::Type, String)>> {
+        let declaration = crate::stdlib::type_declaration(name, TypeKind::Record)?;
+        let subst = declaration
+            .type_params
+            .iter()
+            .map(|param| param.name.clone())
+            .zip(args.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        Some(
+            ambient_declaration_fields(declaration)
+                .into_iter()
+                .map(|(field_name, ty)| {
+                    (
+                        substitute_java_emit_type(&ty, &subst),
+                        format!("{value}.{}()", java_member_name(&field_name)),
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    fn declares_type(&self, name: &str) -> bool {
+        self.bundle.ir.types.iter().any(|ty| ty.name == name)
+    }
+
+    /// Stdlib types whose Java representation exposes fields through record
+    /// accessors, unless the program declares its own type with that name.
+    fn is_ambient_accessor_backed_type(&self, name: &str) -> bool {
+        is_core_accessor_backed_type(name) && !self.declares_type(name)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -7472,17 +7518,6 @@ impl<'a> SourceBodyEmitter<'a> {
                 let ty = self.expr_type(expr, bindings)?;
                 self.emit_expr_against(expr, bindings, &ty)
             }
-            core::Expr::TupleLiteral { items, .. } if (2..=8).contains(&items.len()) => {
-                let items = items
-                    .iter()
-                    .map(|item| self.emit_expr(item, bindings))
-                    .collect::<Option<Vec<_>>>()?;
-                Some(format!(
-                    "new lume.core.Tuple{}<>({})",
-                    items.len(),
-                    items.join(", ")
-                ))
-            }
             core::Expr::ListLiteral { items, .. }
                 if matches!(
                     self.expr_type(expr, bindings),
@@ -7493,16 +7528,7 @@ impl<'a> SourceBodyEmitter<'a> {
                     .iter()
                     .map(|item| match item {
                         core::Expr::Spread { value, .. } => self.emit_expr(value, bindings),
-                        core::Expr::Binary {
-                            left,
-                            op: ast::BinaryOp::Colon,
-                            right,
-                            ..
-                        } => Some(format!(
-                            "new lume.core.Tuple2<>({}, {})",
-                            self.emit_expr(left, bindings)?,
-                            self.emit_expr(right, bindings)?
-                        )),
+                        entry @ core::Expr::RecordLiteral { .. } => self.emit_expr(entry, bindings),
                         _ => None,
                     })
                     .collect::<Option<Vec<_>>>()?;
@@ -7642,10 +7668,7 @@ impl<'a> SourceBodyEmitter<'a> {
                     return Some(format!("{receiver_expr}.{member}()"));
                 }
                 if std::env::var_os("LUME_JAVA_DEBUG_STUBS").is_some()
-                    && !matches!(
-                        receiver_ty,
-                        ir::Type::Named { .. } | ir::Type::Tuple(_) | ir::Type::Record(_)
-                    )
+                    && !matches!(receiver_ty, ir::Type::Named { .. } | ir::Type::Record(_))
                 {
                     eprintln!(
                         "readable java has unsupported receiver type for member '{name}' in '{}': {receiver_ty:?}, expr={expr:?}",
@@ -7653,10 +7676,6 @@ impl<'a> SourceBodyEmitter<'a> {
                     );
                 }
                 match receiver_ty {
-                    ir::Type::Tuple(_) => {
-                        let accessor = tuple_accessor_name(name)?;
-                        Some(format!("{receiver_expr}.{accessor}()"))
-                    }
                     ir::Type::Record(fields) => {
                         let field = fields.iter().find(|field| field.name == *name)?;
                         Some(format!(
@@ -7668,7 +7687,7 @@ impl<'a> SourceBodyEmitter<'a> {
                     ir::Type::Named {
                         name: type_name, ..
                     } if enum_case_view_parts(&type_name).is_some()
-                        || is_core_accessor_backed_type(&type_name)
+                        || self.is_ambient_accessor_backed_type(&type_name)
                         || self.bundle.ir.types.iter().any(|ty| {
                             ty.name == type_name
                                 && (ty.kind == TypeKind::Record
@@ -7688,14 +7707,6 @@ impl<'a> SourceBodyEmitter<'a> {
             } => {
                 let receiver_expr = self.emit_expr(receiver, bindings)?;
                 match self.expr_type(receiver, bindings)? {
-                    ir::Type::Tuple(items) => {
-                        let tuple_index = static_tuple_index(index)?;
-                        if tuple_index >= items.len() {
-                            return None;
-                        }
-                        let accessor = tuple_accessor_name(&format!("_{}", tuple_index + 1))?;
-                        Some(format!("{receiver_expr}.{accessor}()"))
-                    }
                     ir::Type::Named { name, args }
                         if matches!(name.as_str(), "Vector" | "Array") && args.len() == 1 =>
                     {
@@ -7762,7 +7773,6 @@ impl<'a> SourceBodyEmitter<'a> {
                         name,
                         args: Vec::new(),
                     },
-                    ir::Type::Tuple(items) => ir::Type::Tuple(vec![ir::Type::Unknown; items.len()]),
                     ir::Type::Function { params, .. } => ir::Type::Function {
                         params: vec![ir::Type::Unknown; params.len()],
                         ret: Box::new(ir::Type::Unknown),
@@ -10574,6 +10584,9 @@ impl<'a> SourceBodyEmitter<'a> {
                     java_type_name(case)
                 ))
             }
+            [owner] if owner == "Pair" && !self.declares_type(owner) => {
+                Some(format!("new lume.core.Pair<>({joined})"))
+            }
             [owner] if owner == "Vector" => Some(format!("lume.core.LumeVector.of({joined})")),
             [owner] if owner == "LinkedList" => {
                 Some(format!("lume.core.LumeLinkedList.of({joined})"))
@@ -11496,6 +11509,14 @@ impl<'a> SourceBodyEmitter<'a> {
                     if let Some(ir::Type::Function { ret, .. }) = self.expr_type(callee, bindings) {
                         return Some(*ret);
                     }
+                    if let core::Expr::Identifier { name, .. } = callee.as_ref()
+                        && !self.declares_type(name)
+                        && let Some(ty) = ambient_shape_construction_type(name, args, |arg| {
+                            self.expr_type(arg, bindings)
+                        })
+                    {
+                        return Some(ty);
+                    }
                     let core::Expr::Member { receiver, name, .. } = callee.as_ref() else {
                         return None;
                     };
@@ -11606,6 +11627,14 @@ impl<'a> SourceBodyEmitter<'a> {
         match expr {
             core::Expr::Identifier { name, .. } => binding_types.get(name).cloned(),
             core::Expr::Call { callee, args, .. } => {
+                if let core::Expr::Identifier { name, .. } = callee.as_ref()
+                    && !self.declares_type(name)
+                    && let Some(ty) = ambient_shape_construction_type(name, args, |arg| {
+                        self.expr_type_with_binding_types(arg, bindings, binding_types)
+                    })
+                {
+                    return Some(ty);
+                }
                 let member = match callee.as_ref() {
                     core::Expr::Member { .. } => callee.as_ref(),
                     core::Expr::Index { receiver, .. }
@@ -11950,7 +11979,7 @@ fn collecting_value(expr: &core::Expr) -> bool {
                     .iter()
                     .any(|arg| collecting_value(spread_value(&arg.value)))
         }
-        core::Expr::ListLiteral { items, .. } | core::Expr::TupleLiteral { items, .. } => items
+        core::Expr::ListLiteral { items, .. } | core::Expr::ExprList { items, .. } => items
             .iter()
             .any(|item| collecting_value(spread_value(item))),
         core::Expr::Member { receiver, .. } => collecting_value(receiver),
@@ -12529,14 +12558,11 @@ impl<'a> JavaIrSupport<'a> {
                     return Some(java_owner_type_argument(&base_expr, index));
                 }
                 match self.operand_type(base) {
-                    Some(ir::Type::Tuple(_)) => {
-                        let accessor = tuple_accessor_name(name)?;
-                        Some(format!("{base_expr}.{accessor}()"))
-                    }
                     Some(ir::Type::Named {
                         name: ref type_name,
                         ..
-                    }) if is_core_accessor_backed_type(type_name)
+                    }) if (is_core_accessor_backed_type(type_name)
+                        && !self.bundle.ir.types.iter().any(|ty| ty.name == *type_name))
                         || self.bundle.ir.types.iter().any(|ty| {
                             ty.name == *type_name
                                 && (ty.kind == TypeKind::Interface || is_anonymous_object_type(ty))
@@ -12626,9 +12652,6 @@ impl<'a> JavaIrSupport<'a> {
                 .iter()
                 .find(|field| field.name == field_name)
                 .map(|field| field.ty.clone()),
-            ir::Type::Tuple(items) => tuple_field_index(field_name)
-                .and_then(|index| items.get(index))
-                .cloned(),
             _ => None,
         }
     }
@@ -13649,7 +13672,6 @@ impl JavaNames {
                     .join(", ");
                 format!("{}<{args}>", self.named_type(name))
             }
-            ir::Type::Tuple(items) => self.tuple_type(items),
             ir::Type::Record(_) => "Object".to_string(),
             ir::Type::TypeParam(name) => java_type_name(name),
         }
@@ -13803,18 +13825,6 @@ impl JavaNames {
         }
     }
 
-    fn tuple_type(&self, items: &[ir::Type]) -> String {
-        if !(2..=8).contains(&items.len()) {
-            return "Object".to_string();
-        }
-        let args = items
-            .iter()
-            .map(|item| self.value_type(item))
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("lume.core.Tuple{}<{args}>", items.len())
-    }
-
     fn function_type(&self, params: &[ir::Type], ret: &ir::Type) -> String {
         match params.len() {
             0 => format!("java.util.function.Supplier<{}>", self.value_type(ret)),
@@ -13882,7 +13892,21 @@ fn java_named_builtin_value(name: &str) -> Option<String> {
 }
 
 fn is_core_accessor_backed_type(name: &str) -> bool {
-    matches!(name, "InvalidIndex" | "ReflectionError")
+    matches!(name, "InvalidIndex" | "ReflectionError" | "Pair")
+}
+
+/// The `{ key K, value V }` entry type a map yields.
+fn map_entry_ir_type(key: ir::Type, value: ir::Type) -> ir::Type {
+    ir::Type::Record(vec![
+        ir::NamedType {
+            name: "key".to_string(),
+            ty: key,
+        },
+        ir::NamedType {
+            name: "value".to_string(),
+            ty: value,
+        },
+    ])
 }
 
 fn is_reflection_type(name: &str) -> bool {
@@ -14188,32 +14212,6 @@ fn format_java_intrinsic_member_call(
     None
 }
 
-fn tuple_field_index(name: &str) -> Option<usize> {
-    let index = name.strip_prefix('_')?.parse::<usize>().ok()?;
-    (1..=8).contains(&index).then_some(index - 1)
-}
-
-fn tuple_accessor_name(name: &str) -> Option<&'static str> {
-    match tuple_field_index(name)? {
-        0 => Some("first"),
-        1 => Some("second"),
-        2 => Some("third"),
-        3 => Some("fourth"),
-        4 => Some("fifth"),
-        5 => Some("sixth"),
-        6 => Some("seventh"),
-        7 => Some("eighth"),
-        _ => None,
-    }
-}
-
-fn static_tuple_index(expr: &core::Expr) -> Option<usize> {
-    match expr {
-        core::Expr::Integer { raw, .. } => usize::try_from(parse_integer_literal(raw, false)?).ok(),
-        _ => None,
-    }
-}
-
 fn java_local_name(function: &ir::Function, local: &ir::Local) -> String {
     let emitted_name = |name: &str| {
         name.strip_prefix(ir::TYPE_METADATA_PREFIX)
@@ -14437,7 +14435,7 @@ fn type_is_float_like(ty: &ir::Type) -> bool {
 fn java_type_contains_type_param(ty: &ir::Type) -> bool {
     match ty {
         ir::Type::TypeParam(_) => true,
-        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => {
+        ir::Type::Named { args, .. } | ir::Type::Union(args) => {
             args.iter().any(java_type_contains_type_param)
         }
         ir::Type::Record(fields) => fields
@@ -14459,7 +14457,7 @@ fn java_type_contains_type_param(ty: &ir::Type) -> bool {
 fn java_type_contains_unknown(ty: &ir::Type) -> bool {
     match ty {
         ir::Type::Unknown => true,
-        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => {
+        ir::Type::Named { args, .. } | ir::Type::Union(args) => {
             args.iter().any(java_type_contains_unknown)
         }
         ir::Type::Record(fields) => fields
@@ -14486,7 +14484,6 @@ fn java_type_needs_reference_cast(ty: &ir::Type) -> bool {
         }
         ir::Type::TypeParam(_)
         | ir::Type::Union(_)
-        | ir::Type::Tuple(_)
         | ir::Type::Record(_)
         | ir::Type::Function { .. } => true,
         ir::Type::Unknown
@@ -14502,7 +14499,7 @@ fn java_type_needs_reference_cast(ty: &ir::Type) -> bool {
 fn java_type_params_are_bound(ty: &ir::Type, bound: &[String]) -> bool {
     match ty {
         ir::Type::TypeParam(name) => bound.iter().any(|param| param == name),
-        ir::Type::Named { args, .. } | ir::Type::Tuple(args) | ir::Type::Union(args) => args
+        ir::Type::Named { args, .. } | ir::Type::Union(args) => args
             .iter()
             .all(|arg| java_type_params_are_bound(arg, bound)),
         ir::Type::Record(fields) => fields
@@ -14563,15 +14560,6 @@ fn refine_java_expected_type(expected: &ir::Type, actual: &ir::Type) -> ir::Type
                 .collect(),
             ret: Box::new(refine_java_expected_type(expected_ret, actual_ret)),
         },
-        (ir::Type::Tuple(expected), ir::Type::Tuple(actual)) if expected.len() == actual.len() => {
-            ir::Type::Tuple(
-                expected
-                    .iter()
-                    .zip(actual)
-                    .map(|(expected, actual)| refine_java_expected_type(expected, actual))
-                    .collect(),
-            )
-        }
         _ => expected.clone(),
     }
 }
@@ -14774,12 +14762,6 @@ fn substitute_java_emit_type(ty: &ir::Type, subst: &HashMap<String, ir::Type>) -
                 .map(|arg| substitute_java_emit_type(arg, subst))
                 .collect(),
         },
-        ir::Type::Tuple(items) => ir::Type::Tuple(
-            items
-                .iter()
-                .map(|item| substitute_java_emit_type(item, subst))
-                .collect(),
-        ),
         ir::Type::Record(fields) => ir::Type::Record(
             fields
                 .iter()
@@ -14872,6 +14854,85 @@ fn constant_type(constant: &ir::Constant) -> ir::Type {
     }
 }
 
+/// Converts a declaration's type reference, mapping the declaration's own
+/// type parameters to `ir::Type::TypeParam`.
+fn type_ref_to_ir_with_params(reference: &TypeRef, params: &[String]) -> ir::Type {
+    match reference {
+        TypeRef::Named { name, args, .. } if args.is_empty() && params.contains(name) => {
+            ir::Type::TypeParam(name.clone())
+        }
+        TypeRef::Named { name, args, .. } => ir::Type::Named {
+            name: name.clone(),
+            args: args
+                .iter()
+                .map(|arg| type_ref_to_ir_with_params(arg, params))
+                .collect(),
+        },
+        other => type_ref_to_ir(other),
+    }
+}
+
+/// The `(name, type)` fields of an ambient stdlib declaration, with its type
+/// parameters as `ir::Type::TypeParam`.
+fn ambient_declaration_fields(declaration: &ast::TypeDecl) -> Vec<(String, ir::Type)> {
+    let params = declaration
+        .type_params
+        .iter()
+        .map(|param| param.name.clone())
+        .collect::<Vec<_>>();
+    declaration
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ast::TypeMember::Field(field) => Some((
+                field.name.clone(),
+                field
+                    .ty
+                    .as_ref()
+                    .map(|ty| type_ref_to_ir_with_params(ty, &params))
+                    .unwrap_or(ir::Type::Unknown),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The type of constructing an ambient stdlib shape such as `Pair(a, b)`,
+/// with type arguments inferred from the argument types.
+fn ambient_shape_construction_type(
+    name: &str,
+    args: &[core::CallArg],
+    mut arg_type: impl FnMut(&core::Expr) -> Option<ir::Type>,
+) -> Option<ir::Type> {
+    let declaration = crate::stdlib::type_declaration(name, TypeKind::Record)?;
+    let fields = ambient_declaration_fields(declaration);
+    let mut subst = HashMap::new();
+    let mut positional = 0;
+    for arg in args {
+        let field = if let Some(arg_name) = &arg.name {
+            fields.iter().find(|(field_name, _)| field_name == arg_name)
+        } else {
+            let field = fields.get(positional);
+            positional += 1;
+            field
+        };
+        if let Some((_, ir::Type::TypeParam(param))) = field
+            && let Some(ty) = arg_type(&arg.value)
+            && !matches!(ty, ir::Type::Unknown)
+        {
+            subst.entry(param.clone()).or_insert(ty);
+        }
+    }
+    Some(ir::Type::Named {
+        name: declaration.name.clone(),
+        args: declaration
+            .type_params
+            .iter()
+            .map(|param| subst.get(&param.name).cloned().unwrap_or(ir::Type::Unknown))
+            .collect(),
+    })
+}
+
 fn type_ref_to_ir(reference: &TypeRef) -> ir::Type {
     match reference {
         TypeRef::Wildcard { .. } => ir::Type::Unknown,
@@ -14883,12 +14944,6 @@ fn type_ref_to_ir(reference: &TypeRef) -> ir::Type {
         TypeRef::Union { members, .. } => {
             ir::Type::Union(members.iter().map(type_ref_to_ir).collect())
         }
-        TypeRef::Tuple { fields, .. } => ir::Type::Tuple(
-            fields
-                .iter()
-                .map(|field| type_ref_to_ir(&field.ty))
-                .collect(),
-        ),
         TypeRef::Record { fields, .. } => ir::Type::Record(
             fields
                 .iter()

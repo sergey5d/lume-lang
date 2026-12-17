@@ -12,12 +12,12 @@ pub(super) fn items() -> Vec<Item> {
             "zip",
             vec![type_param("X")],
             vec![param("other", vector(ty("X")))],
-            vector(tuple(vec![ty("Int"), ty("X")])),
+            vector(record(vec![("left", ty("Int")), ("right", ty("X"))])),
         ),
         method(
             "zipWithIndex",
             vec![],
-            vector(tuple(vec![ty("Int"), ty("Int")])),
+            vector(record(vec![("item", ty("Int")), ("index", ty("Int"))])),
         ),
     ]));
     vec![

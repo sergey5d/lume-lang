@@ -266,10 +266,6 @@ pub enum TypeRef {
         args: Vec<TypeRef>,
         span: Span,
     },
-    Tuple {
-        fields: Vec<TupleTypeField>,
-        span: Span,
-    },
     Record {
         fields: Vec<RecordTypeField>,
         span: Span,
@@ -285,7 +281,7 @@ pub enum TypeRef {
     },
 }
 
-/// One positional element inside a tuple type.
+/// One positional element inside a parenthesized type list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TupleTypeField {
     pub ty: TypeRef,
@@ -305,7 +301,6 @@ impl TypeRef {
         match self {
             TypeRef::Wildcard { span }
             | TypeRef::Named { span, .. }
-            | TypeRef::Tuple { span, .. }
             | TypeRef::Record { span, .. }
             | TypeRef::Function { span, .. }
             | TypeRef::Union { span, .. } => *span,
@@ -753,7 +748,9 @@ pub enum Expr {
         items: Vec<Expr>,
         span: Span,
     },
-    TupleLiteral {
+    /// A comma-separated list that is not a value: the explicit type-argument
+    /// list of `f[A, B](...)`, kept until the typechecker reads it as types.
+    ExprList {
         items: Vec<Expr>,
         span: Span,
     },
@@ -875,7 +872,7 @@ impl Expr {
             | Expr::Unit { span }
             | Expr::Spread { span, .. }
             | Expr::ListLiteral { span, .. }
-            | Expr::TupleLiteral { span, .. }
+            | Expr::ExprList { span, .. }
             | Expr::Call { span, .. }
             | Expr::ContextualNew { span, .. }
             | Expr::Member { span, .. }

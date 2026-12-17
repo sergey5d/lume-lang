@@ -473,9 +473,6 @@ fn java_library_type_ref_is_exposed(ty: &TypeRef, exposed_names: &HashSet<String
                     .iter()
                     .all(|arg| java_library_type_ref_is_exposed(arg, exposed_names))
         }
-        TypeRef::Tuple { fields, .. } => fields
-            .iter()
-            .all(|field| java_library_type_ref_is_exposed(&field.ty, exposed_names)),
         TypeRef::Record { fields, .. } => fields
             .iter()
             .all(|field| java_library_type_ref_is_exposed(&field.ty, exposed_names)),
@@ -625,11 +622,6 @@ fn collect_java_library_type_ref(ty: &TypeRef, names: &mut HashSet<String>) {
                 collect_java_library_type_ref(arg, names);
             }
         }
-        TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                collect_java_library_type_ref(&field.ty, names);
-            }
-        }
         TypeRef::Record { fields, .. } => {
             for field in fields {
                 collect_java_library_type_ref(&field.ty, names);
@@ -751,16 +743,6 @@ fn sanitize_java_type_ref_for_library(
                 span: *span,
             }
         }
-        TypeRef::Tuple { fields, span } => TypeRef::Tuple {
-            fields: fields
-                .iter()
-                .map(|field| crate::ast::TupleTypeField {
-                    ty: sanitize_java_type_ref_for_library(&field.ty, exposed_names, fallback_span),
-                    span: field.span,
-                })
-                .collect(),
-            span: *span,
-        },
         TypeRef::Record { fields, span } => TypeRef::Record {
             fields: fields
                 .iter()
@@ -1112,16 +1094,6 @@ fn substitute_java_type_ref(ty: &TypeRef, subst: &HashMap<String, TypeRef>) -> T
             args: args
                 .iter()
                 .map(|arg| substitute_java_type_ref(arg, subst))
-                .collect(),
-            span: *span,
-        },
-        TypeRef::Tuple { fields, span } => TypeRef::Tuple {
-            fields: fields
-                .iter()
-                .map(|field| crate::ast::TupleTypeField {
-                    ty: substitute_java_type_ref(&field.ty, subst),
-                    span: field.span,
-                })
                 .collect(),
             span: *span,
         },
@@ -1998,9 +1970,6 @@ fn java_non_array_type_to_lume_type_ref(src: &str, ctx: &JavaTypeContext<'_>) ->
     if let Some(function) = java_function_type_to_lume_type_ref(base, &args, ctx) {
         return Some(function);
     }
-    if let Some(tuple) = java_tuple_type_to_lume_type_ref(base, &args, ctx) {
-        return Some(tuple);
-    }
 
     if let Some(name) = java_builtin_lume_type_name(base, args.len()) {
         return Some(TypeRef::Named {
@@ -2073,34 +2042,6 @@ fn lume_function_type_arity(base: &str) -> Option<usize> {
     (3..=12).contains(&arity).then_some(arity)
 }
 
-fn java_tuple_type_to_lume_type_ref(
-    base: &str,
-    args: &[TypeRef],
-    ctx: &JavaTypeContext<'_>,
-) -> Option<TypeRef> {
-    let arity = match base {
-        "lume.core.Tuple2" | "Tuple2" => 2,
-        "lume.core.Tuple3" | "Tuple3" => 3,
-        "lume.core.Tuple4" | "Tuple4" => 4,
-        "lume.core.Tuple5" | "Tuple5" => 5,
-        "lume.core.Tuple6" | "Tuple6" => 6,
-        "lume.core.Tuple7" | "Tuple7" => 7,
-        "lume.core.Tuple8" | "Tuple8" => 8,
-        _ => return None,
-    };
-    if args.len() != arity {
-        return None;
-    }
-    Some(TypeRef::Tuple {
-        fields: args
-            .iter()
-            .cloned()
-            .map(|ty| crate::ast::TupleTypeField { ty, span: ctx.span })
-            .collect(),
-        span: ctx.span,
-    })
-}
-
 fn java_builtin_lume_type_name(base: &str, arg_count: usize) -> Option<&'static str> {
     match base {
         "void" => Some("Unit"),
@@ -2133,6 +2074,7 @@ fn java_builtin_lume_type_name(base: &str, arg_count: usize) -> Option<&'static 
         "java.util.Map" | "lume.core.LumeMap" | "Map" if arg_count == 2 => Some("Map"),
         "java.util.Optional" | "lume.core.Option" | "Option" if arg_count == 1 => Some("Option"),
         "lume.core.Result" | "Result" if arg_count == 2 => Some("Result"),
+        "lume.core.Pair" | "Pair" if arg_count == 2 => Some("Pair"),
         "lume.core.Either" | "Either" if arg_count == 2 => Some("Either"),
         "lume.core.LumeArray" | "Array" if arg_count == 1 => Some("Array"),
         _ => None,
@@ -2530,15 +2472,16 @@ mod tests {
             } if params.len() == 1 && matches!(ret.as_ref(), TypeRef::Named { name, .. } if name == "Result")
         ));
 
-        let tuple =
-            java_type_to_lume_type_ref("lume.core.Tuple2<java.lang.Long, java.lang.String>", &ctx)
-                .expect("tuple type");
+        let pair =
+            java_type_to_lume_type_ref("lume.core.Pair<java.lang.Long, java.lang.String>", &ctx)
+                .expect("pair type");
         assert!(matches!(
-            tuple,
-            TypeRef::Tuple { fields, .. }
-                if fields.len() == 2
-                    && matches!(fields[0].ty, TypeRef::Named { ref name, .. } if name == "Int")
-                    && matches!(fields[1].ty, TypeRef::Named { ref name, .. } if name == "Str")
+            pair,
+            TypeRef::Named { name, args, .. }
+                if name == "Pair"
+                    && args.len() == 2
+                    && matches!(args[0], TypeRef::Named { ref name, .. } if name == "Int")
+                    && matches!(args[1], TypeRef::Named { ref name, .. } if name == "Str")
         ));
     }
 
@@ -2661,7 +2604,7 @@ class RuntimeBox {
     maybe Option[Str]
     result Result[Int, Str]
     either Either[Str, Int]
-    pair (Int, Str)
+    pair [Int, Str]
 }
 
 object Routes {
@@ -2777,7 +2720,7 @@ fn main() Unit {
         assert!(runtime_box.contains("Option<String> maybe;"));
         assert!(runtime_box.contains("Result<Long, String> result;"));
         assert!(runtime_box.contains("Either<String, Long> either;"));
-        assert!(runtime_box.contains("Tuple2<Long, String> pair;"));
+        assert!(runtime_box.contains("Pair<Long, String> pair;"));
 
         let object = fs::read_to_string(out.join("demo/app/Routes.java")).expect("read object");
         assert!(object.contains("final class Routes"));
@@ -3190,7 +3133,7 @@ fn main() Unit {
     entries [Str: Int] = ["one": 1, "two": 2]
     copy [Str: Int] = [...entries]
     merged [Str: Int] = [...copy, "three": 3]
-    entryList [(Str, Int)] = [...merged.entries()]
+    entryList [{ key Str, value Int }] = [...merged.entries()]
     keys [Str] = merged.keys()
     empty [Str: Int] = []
     println(entries.size, copy.size, merged.size, entryList.size, keys.size, empty.size)
@@ -3206,7 +3149,10 @@ fn main() Unit {
             .expect("read module");
         assert!(module.contains("import lume.core.LumeMap;"));
         assert!(module.contains("LumeMap.fromParts("));
-        assert!(module.contains("new Tuple2<>("));
+        assert!(
+            module.contains("LumeShape.of(\"key\", \"one\", \"value\", 1L)"),
+            "{module}"
+        );
         assert!(module.contains(".entries()"));
         assert!(module.contains(".keys()"));
         assert!(module.contains("LumeMap.empty()"));
@@ -3215,23 +3161,23 @@ fn main() Unit {
     }
 
     #[test]
-    fn generated_java_compiles_tuple_destructuring() {
+    fn generated_java_compiles_pair_destructuring() {
         if !command_available("javac") || !command_available("java") {
-            eprintln!("skipping tuple destructuring Java test because a JDK tool is not available");
+            eprintln!("skipping pair destructuring Java test because a JDK tool is not available");
             return;
         }
 
-        let temp = temp_path("lume-java-tuple-destructuring");
-        let source = temp.join("tuple_destructuring.lum");
+        let temp = temp_path("lume-java-pair-destructuring");
+        let source = temp.join("pair_destructuring.lum");
         let out = temp.join("out");
         let classes = temp.join("classes");
         fs::create_dir_all(&temp).expect("create temp dir");
         fs::write(
             &source,
             r#"
-module demo/tupledestructuring
+module demo/pairdestructuring
 
-fn pick(flag Bool) (Int, Int) =
+fn pick(flag Bool) [Int, Int] =
     if flag {
         (1, 2)
     } else {
@@ -3242,9 +3188,9 @@ fn main() Unit {
     let (left Int, right Int) = pick(true)
     println(left + right)
 
-    pair (Int, Str) = (5, "right")
-    number Int = pair[0]
-    text Str = pair[1]
+    pair [Int, Str] = (5, "right")
+    number Int = pair.first
+    text Str = pair.second
     println(number, text)
 }
 "#,
@@ -3255,7 +3201,7 @@ fn main() Unit {
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
 
         let module =
-            fs::read_to_string(out.join("demo/tupledestructuring/TupledestructuringModule.java"))
+            fs::read_to_string(out.join("demo/pairdestructuring/PairdestructuringModule.java"))
                 .expect("read module");
         assert!(module.contains(".first()"));
         assert!(module.contains(".second()"));
@@ -3275,7 +3221,7 @@ fn main() Unit {
             Command::new("java")
                 .arg("-cp")
                 .arg(&classes)
-                .arg("demo.tupledestructuring.TupledestructuringMain"),
+                .arg("demo.pairdestructuring.PairdestructuringMain"),
             "java",
         );
         assert_eq!(
@@ -3396,8 +3342,8 @@ fn main() Unit {
         let module = fs::read_to_string(out.join("demo/zipwithindex/ZipwithindexModule.java"))
             .expect("read module");
         assert!(module.contains(".zipWithIndex()"));
-        assert!(module.contains(".first()"));
-        assert!(module.contains(".second()"));
+        assert!(module.contains(".get(\"item\")"), "{module}");
+        assert!(module.contains(".get(\"index\")"), "{module}");
         assert!(!module.contains("__block"), "{module}");
 
         let mut sources = core_runtime_sources();
@@ -5582,9 +5528,9 @@ fn scalarFallback(value Int?) Int {
     item
 }
 
-fn tupleFallback(value Option[(Int, Int)]) Int {
+fn pairFallback(value Option[[Int, Int]]) Int {
     let Some { value as pair } = value else (5, 6)
-    pair[0] + pair[1]
+    pair.first + pair.second
 }
 
 fn shapeFallback(left Int?, right Int?) Int {
@@ -5601,7 +5547,7 @@ fn shapeFallback(left Int?, right Int?) Int {
 fn main() Int =
     explicit(Some(4)) + pair(Some(2), Some(3)) + pair(Some(2), None) +
         prefix([Some(1), Some(2), None, Some(9)]) + scalarFallback(None) +
-        tupleFallback(None) + shapeFallback(Some(99), None)
+        pairFallback(None) + shapeFallback(Some(99), None)
 "#,
         )
         .expect("write source");
@@ -6590,7 +6536,7 @@ fn pointX(point Point) Int = point.x
 fn makePoint() Point = Point { y: 2, x: 1 }
 fn at(values [Int], index Int) Int = values[index]
 fn isText(value Any) Bool = value is Str
-fn pair() (Int, Str) = (1, "one")
+fn pair() [Int, Str] = (1, "one")
 fn mapping() [Str: Int] = ["one": 1]
 fn required(value Int?) Int = value!
 fn text(value Int) Str = value.toStr()
@@ -6631,11 +6577,12 @@ fn petName(value Pet) Str = match value {
         );
         assert!(module.contains("value instanceof String"), "{module}");
         assert!(
-            module.contains("return new Tuple2<>(1L, \"one\");"),
+            module.contains("return new Pair<>(1L, \"one\");")
+                || module.contains("return new lume.core.Pair<>(1L, \"one\");"),
             "{module}"
         );
         assert!(
-            module.contains("LumeMap.fromParts(new Tuple2<>(\"one\", 1L))"),
+            module.contains("LumeMap.fromParts(LumeShape.of(\"key\", \"one\", \"value\", 1L))"),
             "{module}"
         );
         assert!(
@@ -8265,28 +8212,28 @@ fn main() Unit {
     }
 
     #[test]
-    fn generated_java_runs_tuple_and_declared_union_map_keys() {
+    fn generated_java_runs_pair_and_declared_union_map_keys() {
         if !command_available("javac") || !command_available("java") {
-            eprintln!("skipping Java tuple/union hashing test because javac/java is not available");
+            eprintln!("skipping Java pair/union hashing test because javac/java is not available");
             return;
         }
 
-        let temp = temp_path("lume-java-tuple-union-hashing");
-        let source = temp.join("tuple_union_hashing.lum");
+        let temp = temp_path("lume-java-pair-union-hashing");
+        let source = temp.join("pair_union_hashing.lum");
         let out = temp.join("out");
         let classes = temp.join("classes");
         fs::create_dir_all(&temp).expect("create temp dir");
         fs::write(
             &source,
             r#"
-module demo/tupleunionhashing
+module demo/pairunionhashing
 
 type LookupKey =
     class Number { value Int }
     | object Default {}
 
 fn main() Unit {
-    positions [(Int, Int): Str] = [(10, 20): "start"]
+    positions [[Int, Int]: Str] = [(10, 20): "start"]
     println(positions[(10, 20)]!)
 
     number LookupKey = LookupKey.Number(7)
@@ -8306,7 +8253,7 @@ fn main() Unit {
             generated.diagnostics
         );
 
-        let key = fs::read_to_string(out.join("demo/tupleunionhashing/LookupKey.java"))
+        let key = fs::read_to_string(out.join("demo/pairunionhashing/LookupKey.java"))
             .expect("read generated union");
         assert!(key.contains("public boolean equals(Object other)"), "{key}");
         assert!(key.contains("public int hashCode()"), "{key}");
@@ -8324,7 +8271,7 @@ fn main() Unit {
             Command::new("java")
                 .arg("-cp")
                 .arg(&classes)
-                .arg("demo.tupleunionhashing.TupleunionhashingMain"),
+                .arg("demo.pairunionhashing.PairunionhashingMain"),
             "java",
         );
         assert_eq!(
@@ -10645,7 +10592,7 @@ public final class Router implements RoutingApi<Router> {
         let mut sources = Vec::new();
         collect_java_source_files(&runtime_dir, &mut sources).expect("collect core java");
 
-        for source_name in ["Option", "Result", "Either"] {
+        for source_name in ["Option", "Result", "Either", "Pair"] {
             let source = repo_root.join(format!(
                 "lume/core/src/main/lume/lume/core/{source_name}.lum"
             ));

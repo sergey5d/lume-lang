@@ -422,7 +422,6 @@ pub(crate) fn conditional_trait(value: &Value, method: &str) -> Option<&'static 
             | Value::Decimal(_)
             | Value::String(_)
             | Value::ReferenceId(_)
-            | Value::Tuple(_)
             | Value::Record(_)
             | Value::Aggregate(_)
     );

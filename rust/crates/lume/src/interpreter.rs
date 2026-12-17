@@ -787,7 +787,7 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
         | ast::Expr::Bool { .. }
         | ast::Expr::Unit { .. } => {}
         ast::Expr::Spread { value, .. } => rewrite_expr_for_runtime(value, module, graph),
-        ast::Expr::ListLiteral { items, .. } | ast::Expr::TupleLiteral { items, .. } => {
+        ast::Expr::ListLiteral { items, .. } | ast::Expr::ExprList { items, .. } => {
             for item in items {
                 rewrite_expr_for_runtime(item, module, graph);
             }
@@ -985,11 +985,6 @@ fn rewrite_type_ref_for_runtime(reference: &mut ast::TypeRef, module: &LoadedMod
                 rewrite_type_ref_for_runtime(arg, module);
             }
         }
-        ast::TypeRef::Tuple { fields, .. } => {
-            for field in fields {
-                rewrite_type_ref_for_runtime(&mut field.ty, module);
-            }
-        }
         ast::TypeRef::Record { fields, .. } => {
             for field in fields {
                 rewrite_type_ref_for_runtime(&mut field.ty, module);
@@ -1088,7 +1083,6 @@ pub(crate) enum Value {
     Decimal(Decimal),
     String(String),
     Char(char),
-    Tuple(Vec<Value>),
     List(Rc<RefCell<Vec<Value>>>),
     Set(Rc<RefCell<Vec<Value>>>),
     Map(Rc<RefCell<Vec<(Value, Value)>>>),
@@ -1130,7 +1124,6 @@ pub(crate) enum RuntimeTypeValue {
     },
     Primitive(String),
     Union(Vec<ir::Type>),
-    Tuple(Vec<ir::Type>),
     Function {
         params: Vec<ir::Type>,
         ret: Box<ir::Type>,
@@ -1172,6 +1165,26 @@ impl Value {
         Self::Set(Rc::new(RefCell::new(items)))
     }
 
+    /// An anonymous two-field shape such as `{ key: k, value: v }`.
+    pub(crate) fn pair_record(
+        first_name: &str,
+        first: Value,
+        second_name: &str,
+        second: Value,
+    ) -> Self {
+        Value::Record(Rc::new(RefCell::new(vec![
+            (first_name.to_string(), first),
+            (second_name.to_string(), second),
+        ])))
+    }
+
+    /// The `key` and `value` fields of a map entry, from an anonymous or named shape.
+    pub(crate) fn entry_fields(&self) -> Option<(Value, Value)> {
+        let key = pattern_field_value(self, "key")?;
+        let value = pattern_field_value(self, "value")?;
+        Some((key, value))
+    }
+
     pub(crate) fn map(entries: Vec<(Value, Value)>) -> Self {
         Self::Map(Rc::new(RefCell::new(entries)))
     }
@@ -1192,14 +1205,6 @@ impl Value {
             Value::Decimal(value) => value.to_string(),
             Value::String(value) => value.clone(),
             Value::Char(value) => value.to_string(),
-            Value::Tuple(items) => format!(
-                "({})",
-                items
-                    .iter()
-                    .map(Value::render)
-                    .collect::<Vec<_>>()
-                    .join(",")
-            ),
             Value::List(items) => format!(
                 "[{}]",
                 items
@@ -1308,14 +1313,6 @@ impl RuntimeTypeValue {
                 .map(render_ir_type)
                 .collect::<Vec<_>>()
                 .join(" | "),
-            RuntimeTypeValue::Tuple(items) => format!(
-                "({})",
-                items
-                    .iter()
-                    .map(render_ir_type)
-                    .collect::<Vec<_>>()
-                    .join(",")
-            ),
             RuntimeTypeValue::Function { params, ret } => format!(
                 "fn({}) {}",
                 params
@@ -1967,16 +1964,6 @@ impl<'a> Interpreter<'a> {
         if args.len() == function.params.len() {
             return Ok(args);
         }
-        if args.len() == 1 {
-            if let Value::Tuple(items) = &args[0] {
-                if items.len() == function.params.len() {
-                    return Ok(items.clone());
-                }
-            }
-        }
-        if function.params.len() == 1 && args.len() > 1 {
-            return Ok(vec![Value::Tuple(args)]);
-        }
         if args.len() < function.params.len()
             && function.param_defaults[args.len()..]
                 .iter()
@@ -2079,12 +2066,6 @@ impl<'a> Interpreter<'a> {
                 .ok_or_else(|| {
                     self.runtime_error(span, format!("unknown value path '{}'", path.join(".")))
                 }),
-            ir::RValue::Tuple(items) => Ok(Value::Tuple(
-                items
-                    .iter()
-                    .map(|item| self.eval_operand_ref(frame, item, span))
-                    .collect::<Result<Vec<_>, _>>()?,
-            )),
             ir::RValue::List(items) => Ok(Value::List(Rc::new(RefCell::new(
                 items
                     .iter()
@@ -2243,12 +2224,6 @@ impl<'a> Interpreter<'a> {
                 Value::Decimal(Decimal::from_int(0))
             }
             ir::Type::Str => Value::String(String::new()),
-            ir::Type::Tuple(items) => Value::Tuple(
-                items
-                    .iter()
-                    .map(|item| self.default_value_for_type(item))
-                    .collect(),
-            ),
             ir::Type::Record(fields) => Value::Record(Rc::new(RefCell::new(
                 fields
                     .iter()
@@ -2377,7 +2352,6 @@ impl<'a> Interpreter<'a> {
                 "Str" => ir::Type::Str,
                 _ => ir::Type::named(name),
             },
-            RuntimeTypeValue::Tuple(items) => ir::Type::Tuple(items),
             RuntimeTypeValue::Union(members) => ir::Type::Union(members),
             RuntimeTypeValue::Function { params, ret } => ir::Type::Function { params, ret },
             RuntimeTypeValue::AnonymousShape(fields) => ir::Type::Record(fields),
@@ -2413,7 +2387,6 @@ impl<'a> Interpreter<'a> {
                 })
                 .unwrap_or_else(|| RuntimeTypeValue::Primitive(name.clone())),
             ir::Type::Union(members) => RuntimeTypeValue::Union(members.clone()),
-            ir::Type::Tuple(items) => RuntimeTypeValue::Tuple(items.clone()),
             ir::Type::Record(fields) => RuntimeTypeValue::AnonymousShape(fields.clone()),
             ir::Type::Function { params, ret } => RuntimeTypeValue::Function {
                 params: params.clone(),
@@ -2431,7 +2404,6 @@ impl<'a> Interpreter<'a> {
             Value::Bool(_) => RuntimeTypeValue::Primitive("Bool".to_string()),
             Value::Unit => RuntimeTypeValue::Primitive("Unit".to_string()),
             Value::Char(_) => RuntimeTypeValue::Primitive("Char".to_string()),
-            Value::Tuple(items) => RuntimeTypeValue::Tuple(vec![ir::Type::Unknown; items.len()]),
             Value::Record(_) => RuntimeTypeValue::AnonymousShape(Vec::new()),
             Value::Closure(_) => RuntimeTypeValue::Function {
                 params: Vec::new(),
@@ -3258,9 +3230,7 @@ impl<'a> Interpreter<'a> {
             RuntimeTypeValue::Primitive(name) => Some(name.clone()),
             RuntimeTypeValue::Union(_) => Some(runtime_type.render()),
             RuntimeTypeValue::Unknown => Some("Unknown".to_string()),
-            RuntimeTypeValue::Tuple(_)
-            | RuntimeTypeValue::Function { .. }
-            | RuntimeTypeValue::AnonymousShape(_) => None,
+            RuntimeTypeValue::Function { .. } | RuntimeTypeValue::AnonymousShape(_) => None,
         }
     }
 
@@ -3288,7 +3258,6 @@ impl<'a> Interpreter<'a> {
             RuntimeTypeValue::Primitive(_)
             | RuntimeTypeValue::Union(_)
             | RuntimeTypeValue::Unknown => "Primitive",
-            RuntimeTypeValue::Tuple(_) => "Tuple",
             RuntimeTypeValue::Function { .. } => "Function",
             RuntimeTypeValue::AnonymousShape(_) => "AnonymousShape",
         }
@@ -4228,7 +4197,7 @@ impl<'a> Interpreter<'a> {
         span: Option<Span>,
     ) -> Result<Value, Diagnostic> {
         let _ = &receiver;
-        Ok(Value::map(map_entries_from_tuple_values(args, span, self)?))
+        Ok(Value::map(map_entries_from_entry_values(args, span, self)?))
     }
 
     pub(crate) fn native_ctor_some(
@@ -4389,7 +4358,7 @@ impl<'a> Interpreter<'a> {
         let out = lhs
             .into_iter()
             .zip(rhs)
-            .map(|(left, right)| Value::Tuple(vec![left, right]))
+            .map(|(left, right)| Value::pair_record("left", left, "right", right))
             .collect();
         Ok(Value::List(Rc::new(RefCell::new(out))))
     }
@@ -4411,7 +4380,9 @@ impl<'a> Interpreter<'a> {
         let out = iterator_values(iterator, span, self)?
             .into_iter()
             .enumerate()
-            .map(|(index, value)| Value::Tuple(vec![value, Value::Int(index as i64)]))
+            .map(|(index, value)| {
+                Value::pair_record("item", value, "index", Value::Int(index as i64))
+            })
             .collect();
         Ok(Value::List(Rc::new(RefCell::new(out))))
     }
@@ -6040,9 +6011,6 @@ impl<'a> Interpreter<'a> {
                 &["value"],
                 vec![Value::String(value.to_string())],
             ),
-            Value::Tuple(values) => {
-                self.json_array(values.iter().map(|value| self.json_encode(value)).collect())
-            }
             Value::List(values) | Value::Set(values) => self.json_array(
                 values
                     .borrow()
@@ -6307,24 +6275,6 @@ impl<'a> Interpreter<'a> {
             }
             RuntimeTypeValue::Runtime { id, args } => {
                 self.decode_json_runtime(value, *id, args, span)
-            }
-            RuntimeTypeValue::Tuple(types) => {
-                let serde_json::Value::Array(values) = value else {
-                    return Err(format!("expected JSON array for {}", target.render()));
-                };
-                if values.len() != types.len() {
-                    return Err(format!(
-                        "expected {} tuple elements, got {}",
-                        types.len(),
-                        values.len()
-                    ));
-                }
-                values
-                    .iter()
-                    .zip(types)
-                    .map(|(value, ty)| self.decode_json_ir_type(value, ty, span))
-                    .collect::<Result<Vec<_>, _>>()
-                    .map(Value::Tuple)
             }
             RuntimeTypeValue::AnonymousShape(fields) => {
                 let serde_json::Value::Object(values) = value else {
@@ -6627,7 +6577,6 @@ impl<'a> Interpreter<'a> {
             | ir::Type::Int
             | ir::Type::Float
             | ir::Type::Str
-            | ir::Type::Tuple(_)
             | ir::Type::Record(_) => Some(self.default_value_for_type(ty)),
             ir::Type::Named { name, .. }
                 if matches!(
@@ -7557,17 +7506,6 @@ impl<'a> Interpreter<'a> {
             (Value::Decimal(lhs), Value::Decimal(rhs)) => Ok(lhs == rhs),
             (Value::String(lhs), Value::String(rhs)) => Ok(lhs == rhs),
             (Value::Char(lhs), Value::Char(rhs)) => Ok(lhs == rhs),
-            (Value::Tuple(lhs), Value::Tuple(rhs)) => {
-                if lhs.len() != rhs.len() {
-                    return Ok(false);
-                }
-                for (lhs, rhs) in lhs.iter().zip(rhs) {
-                    if !self.values_equal(lhs, rhs, span)? {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            }
             (Value::List(lhs), Value::List(rhs)) => {
                 let lhs = lhs.borrow().clone();
                 let rhs = rhs.borrow().clone();
@@ -7749,13 +7687,6 @@ impl<'a> Interpreter<'a> {
                 reference_identity_address(&reference.target)
                     .expect("ReferenceId always retains a reference-bearing value")
                     .hash(&mut hasher);
-            }
-            Value::Tuple(items) => {
-                "Tuple".hash(&mut hasher);
-                items.len().hash(&mut hasher);
-                for item in items {
-                    self.hash_value(item, span)?.hash(&mut hasher);
-                }
             }
             Value::Record(fields) => {
                 "shape".hash(&mut hasher);
@@ -8098,22 +8029,6 @@ impl<'a> Interpreter<'a> {
                 10
             } else if default_suffix_matches {
                 8
-            } else if function.params.len() == 1 && args.len() > 1 {
-                let Some(local) = function.locals.get(function.params[0].0) else {
-                    continue;
-                };
-                let ir::Type::Tuple(items) = &local.ty else {
-                    continue;
-                };
-                if items.len() != args.len()
-                    || !args
-                        .iter()
-                        .zip(items)
-                        .all(|(arg, ty)| self.value_matches_type(arg, ty))
-                {
-                    continue;
-                }
-                5 + 2 * args.len() as i32
             } else {
                 continue;
             };
@@ -8178,8 +8093,6 @@ impl<'a> Interpreter<'a> {
                 }
                 self.invoke_method(Value::Record(fields), name, Vec::new(), span)
             }
-            Value::Tuple(items) => tuple_member(&items, name)
-                .ok_or_else(|| self.runtime_error(span, format!("tuple has no member '{}'", name))),
             other => self.invoke_method(other, name, Vec::new(), span),
         }
     }
@@ -8280,15 +8193,6 @@ impl<'a> Interpreter<'a> {
                 })?;
                 items.get(index).map_or_else(
                     || Err(self.runtime_error(span, format!("array index {} out of bounds", index))),
-                    |value| Ok(self.clone_value(value)),
-                )
-            }
-            Value::Tuple(items) => {
-                let index = normalize_index(items.len(), index).ok_or_else(|| {
-                    self.runtime_error(span, format!("tuple index {} out of bounds", index))
-                })?;
-                items.get(index).map_or_else(
-                    || Err(self.runtime_error(span, format!("tuple index {} out of bounds", index))),
                     |value| Ok(self.clone_value(value)),
                 )
             }
@@ -8563,28 +8467,11 @@ impl<'a> Interpreter<'a> {
             ir::Type::Union(members) => members
                 .iter()
                 .any(|member| self.value_matches_type(value, member)),
-            ir::Type::Tuple(items) => match value {
-                Value::Tuple(values) => {
-                    values.len() == items.len()
-                        && values
-                            .iter()
-                            .zip(items)
-                            .all(|(value, ty)| self.value_matches_type(value, ty))
-                }
-                _ => false,
-            },
             ir::Type::Record(fields) => match value {
                 Value::Record(record) => fields.iter().all(|field| {
                     lookup_named_field(&record.borrow(), &field.name)
                         .is_some_and(|value| self.value_matches_type(&value, &field.ty))
                 }),
-                Value::Tuple(values) => {
-                    values.len() == fields.len()
-                        && values
-                            .iter()
-                            .zip(fields)
-                            .all(|(value, field)| self.value_matches_type(value, &field.ty))
-                }
                 Value::Aggregate(aggregate) => {
                     let aggregate = aggregate.borrow();
                     fields.iter().all(|field| {
@@ -8623,13 +8510,6 @@ impl<'a> Interpreter<'a> {
                     lookup_named_field(&record, &field.name)
                         .is_some_and(|value| self.value_matches_type(&value, &field.ty))
                 })
-            }
-            Value::Tuple(items) => {
-                items.len() == visible_fields.len()
-                    && items
-                        .iter()
-                        .zip(visible_fields.iter())
-                        .all(|(value, field)| self.value_matches_type(value, &field.ty))
             }
             _ => false,
         }
@@ -8715,9 +8595,6 @@ impl<'a> Interpreter<'a> {
                     .collect::<Option<Vec<_>>>()?;
                 Some(self.aggregate_from_shape_values(ty, values, type_args))
             }
-            Value::Tuple(items) if items.len() == visible_fields.len() => {
-                Some(self.aggregate_from_shape_values(ty, items, type_args))
-            }
             other => Some(other).filter(|value| self.value_matches_runtime_shape(value, ty)),
         }
     }
@@ -8731,20 +8608,6 @@ impl<'a> Interpreter<'a> {
                 .and_then(|ty| self.coerce_value_to_named_shape(value.clone(), ty, args))
                 .unwrap_or(value),
             ir::Type::Record(fields) => match value {
-                Value::Tuple(items) if items.len() == fields.len() => {
-                    Value::Record(Rc::new(RefCell::new(
-                        fields
-                            .iter()
-                            .zip(items)
-                            .map(|(field, value)| {
-                                (
-                                    field.name.clone(),
-                                    self.coerce_value_to_type(value, &field.ty),
-                                )
-                            })
-                            .collect(),
-                    )))
-                }
                 Value::Record(record) => {
                     let values = record.borrow();
                     if fields
@@ -8981,11 +8844,6 @@ impl<'a> Interpreter<'a> {
         context: &str,
     ) -> Result<(), Diagnostic> {
         match value {
-            Value::Tuple(items) => {
-                for item in items {
-                    self.ensure_observable_value(item, span, context)?;
-                }
-            }
             Value::List(items) | Value::Set(items) => {
                 for item in items.borrow().iter() {
                     self.ensure_observable_value(item, span, context)?;
@@ -9095,10 +8953,6 @@ fn set_named_field(fields: &mut [(String, Value)], name: &str, value: Value) -> 
     Some(())
 }
 
-fn tuple_member(items: &[Value], name: &str) -> Option<Value> {
-    ordered_member(items.len(), name).and_then(|index| items.get(index).cloned())
-}
-
 fn ordered_member_index(name: &str) -> Option<usize> {
     let index = name.strip_prefix('_')?.parse::<usize>().ok()?;
     index.checked_sub(1)
@@ -9135,12 +8989,13 @@ fn pattern_field_value(value: &Value, name: &str) -> Option<Value> {
     match value {
         Value::Aggregate(aggregate) => aggregate_named_field(&aggregate.borrow(), name),
         Value::Record(fields) => lookup_named_field(&fields.borrow(), name),
-        Value::Tuple(items) => tuple_member(items, name),
         _ => None,
     }
 }
 
-fn map_entries_from_tuple_values(
+/// Builds map entries from `Map(...)` construction arguments: `{ key, value }`
+/// entries and spread maps.
+fn map_entries_from_entry_values(
     values: Vec<Value>,
     span: Option<Span>,
     in_: &mut Interpreter<'_>,
@@ -9148,8 +9003,9 @@ fn map_entries_from_tuple_values(
     let mut entries = Vec::new();
     for value in values {
         match value {
-            Value::Tuple(items) if items.len() == 2 => {
-                in_.map_put_entry(&mut entries, items[0].clone(), items[1].clone(), span)?;
+            entry if entry.entry_fields().is_some() => {
+                let (key, value) = entry.entry_fields().expect("checked above");
+                in_.map_put_entry(&mut entries, key, value, span)?;
             }
             Value::Map(spread) => {
                 for (key, value) in spread.borrow().iter() {
@@ -9157,9 +9013,10 @@ fn map_entries_from_tuple_values(
                 }
             }
             _ => {
-                return Err(
-                    in_.runtime_error(span, "Map expects tuple pair arguments or map spreads")
-                );
+                return Err(in_.runtime_error(
+                    span,
+                    "Map expects { key, value } entry arguments or map spreads",
+                ));
             }
         }
     }
@@ -9223,10 +9080,12 @@ pub(crate) fn iterable_values(
             .borrow()
             .iter()
             .map(|(key, value)| {
-                Ok(Value::Tuple(vec![
+                Ok(Value::pair_record(
+                    "key",
                     in_.clone_value(key),
+                    "value",
                     in_.clone_value(value),
-                ]))
+                ))
             })
             .collect(),
         other => {
@@ -9822,12 +9681,6 @@ fn substitute_runtime_type(ty: &ir::Type, substitutions: &HashMap<String, ir::Ty
                 .map(|member| substitute_runtime_type(member, substitutions))
                 .collect(),
         ),
-        ir::Type::Tuple(items) => ir::Type::Tuple(
-            items
-                .iter()
-                .map(|item| substitute_runtime_type(item, substitutions))
-                .collect(),
-        ),
         ir::Type::Record(fields) => ir::Type::Record(
             fields
                 .iter()
@@ -9900,14 +9753,6 @@ fn render_ir_type(ty: &ir::Type) -> String {
             .map(render_ir_type)
             .collect::<Vec<_>>()
             .join(" | "),
-        ir::Type::Tuple(items) => format!(
-            "({})",
-            items
-                .iter()
-                .map(render_ir_type)
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
         ir::Type::Record(fields) => format!(
             "{{{}}}",
             fields

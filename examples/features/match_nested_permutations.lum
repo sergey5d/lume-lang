@@ -2,19 +2,19 @@
 # class in class 11
 # shape in class 3 usd
 # class in shape 7
-# tuple in tuple 1 2 3
-# tuple tuple tuple 20 21 22 23
-# tuple in class 4 5
-# class in tuple 6 9
-# shape in tuple 8 eur
-# tuple in shape 10 11
+# pair in pair 1 2 3
+# pair pair pair 20 21 22 23
+# pair in class 4 5
+# class in pair 6 9
+# shape in pair 8 eur
+# pair in shape 10 11
 # union in union on
 # class in union 12
 # shape in union 13 cad
-# tuple in union 14 15
+# pair in union 14 15
 # union in class off
 # union in shape on
-# union in tuple off 16
+# union in pair off 16
 
 class Apple {
     size Int
@@ -38,11 +38,11 @@ class AppleShape {
 }
 
 class PairHolder {
-    pair (Int, Int)
+    pair [Int, Int]
 }
 
 class PairShape {
-    pair (Int, Int)
+    pair [Int, Int]
 }
 
 type InnerFlag =
@@ -62,7 +62,7 @@ type MaybeAmount =
     | object NoneX {}
 
 type MaybePair =
-    class SomeX { value (Int, Int) }
+    class SomeX { value [Int, Int] }
     | object NoneX {}
 
 class FlagBox {
@@ -95,39 +95,39 @@ fn main() {
     }
     println(classInShape)
 
-    tupleInTuple = match ((1, 2), 3) {
-        case ((left, right), tail) => "tuple in tuple " + left + " " + right + " " + tail
+    pairInPair = match ((1, 2), 3) {
+        case ((left, right), tail) => "pair in pair " + left + " " + right + " " + tail
     }
-    println(tupleInTuple)
+    println(pairInPair)
 
-    tupleTupleTuple = match ((20, 21), (22, 23)) {
-        case ((left1, right1), (left2, right2)) => "tuple tuple tuple " + left1 + " " + right1 + " " + left2 + " " + right2
+    pairPairPair = match ((20, 21), (22, 23)) {
+        case ((left1, right1), (left2, right2)) => "pair pair pair " + left1 + " " + right1 + " " + left2 + " " + right2
     }
-    println(tupleTupleTuple)
+    println(pairPairPair)
 
     pairHolder = PairHolder { pair: (4, 5) }
-    tupleInClass = match pairHolder {
-        case PairHolder { pair: (left, right) } => "tuple in class " + left + " " + right
+    pairInClass = match pairHolder {
+        case PairHolder { pair: (left, right) } => "pair in class " + left + " " + right
     }
-    println(tupleInClass)
+    println(pairInClass)
 
     apple6 = Apple(6)
-    classInTuple = match (apple6, 9) {
-        case (Apple { size }, tail) => "class in tuple " + size + " " + tail
+    classInPair = match (apple6, 9) {
+        case (Apple { size }, tail) => "class in pair " + size + " " + tail
     }
-    println(classInTuple)
+    println(classInPair)
 
     amount8 = Amount(8, "eur")
-    shapeInTuple = match (amount8, 0) {
-        case (Amount { count, label }, _) => "shape in tuple " + count + " " + label
+    shapeInPair = match (amount8, 0) {
+        case (Amount { count, label }, _) => "shape in pair " + count + " " + label
     }
-    println(shapeInTuple)
+    println(shapeInPair)
 
     pairShape = PairShape { pair: (10, 11) }
-    tupleInShape = match pairShape {
-        case PairShape { pair: (left, right) } => "tuple in shape " + left + " " + right
+    pairInShape = match pairShape {
+        case PairShape { pair: (left, right) } => "pair in shape " + left + " " + right
     }
-    println(tupleInShape)
+    println(pairInShape)
 
     unionInUnion = match OuterFlag.Wrap(InnerFlag.On) {
         case Wrap { value: InnerFlag.On } => "union in union on"
@@ -150,11 +150,11 @@ fn main() {
     }
     println(shapeInUnion)
 
-    tupleInUnion = match MaybePair.SomeX((14, 15)) {
-        case MaybePair.SomeX { value: (left, right) } => "tuple in union " + left + " " + right
-        case MaybePair.NoneX => "tuple in union none"
+    pairInUnion = match MaybePair.SomeX((14, 15)) {
+        case MaybePair.SomeX { value: (left, right) } => "pair in union " + left + " " + right
+        case MaybePair.NoneX => "pair in union none"
     }
-    println(tupleInUnion)
+    println(pairInUnion)
 
     flagBox = FlagBox { value: InnerFlag.Off }
     unionInClass = match flagBox {
@@ -170,9 +170,9 @@ fn main() {
     }
     println(unionInShape)
 
-    unionInTuple = match (InnerFlag.Off, 16) {
-        case (InnerFlag.On, value) => "union in tuple on " + value
-        case (InnerFlag.Off, value) => "union in tuple off " + value
+    unionInPair = match (InnerFlag.Off, 16) {
+        case (InnerFlag.On, value) => "union in pair on " + value
+        case (InnerFlag.Off, value) => "union in pair off " + value
     }
-    println(unionInTuple)
+    println(unionInPair)
 }

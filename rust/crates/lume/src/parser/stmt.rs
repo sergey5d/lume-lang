@@ -316,7 +316,7 @@ impl<'a> Parser<'a> {
             } else {
                 (
                     "parallel_binding",
-                    "comma-separated declarations are not supported; declare each name separately or use 'let (...) = value' to unpack a tuple",
+                    "comma-separated declarations are not supported; declare each name separately or use 'let (...) = value' to unpack a pair or shape",
                 )
             };
             self.diagnostics
@@ -324,7 +324,7 @@ impl<'a> Parser<'a> {
         } else if let Some(extra) = values.get(1) {
             self.diagnostics.push(Diagnostic::error(
                 "multiple_binding_initializers",
-                "a declaration takes one initializer; use parentheses to construct a tuple",
+                "a declaration takes one initializer; use parentheses to construct a pair",
                 extra.span(),
             ));
         }
@@ -432,7 +432,7 @@ impl<'a> Parser<'a> {
         Some((bindings, comma))
     }
 
-    pub(super) fn parse_tuple_binding_list(&mut self, mutable: bool) -> Option<Vec<Binding>> {
+    pub(super) fn parse_positional_binding_list(&mut self, mutable: bool) -> Option<Vec<Binding>> {
         let mut bindings = vec![self.parse_binding(mutable)?];
         while self.match_token(TokenKind::Comma) {
             self.skip_newlines();

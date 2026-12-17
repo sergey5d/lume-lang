@@ -2,7 +2,7 @@
 # if record
 # while record
 # option wildcard
-# tuple wildcard
+# pair wildcard
 # list wildcard
 # record wildcard
 # 0
@@ -35,9 +35,9 @@ fn main() Int {
         case None => {}
     }
 
-    pair (Any, Str) = (Any(5), "value")
+    pair [Any, Str] = (Any(5), "value")
     match pair {
-        case (_ Int, _) => println("tuple wildcard")
+        case (_ Int, _) => println("pair wildcard")
         case _ => {}
     }
 

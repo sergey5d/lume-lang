@@ -113,21 +113,23 @@ public final class LumeLinkedList<T> {
         return true;
     }
 
-    public <X> LumeLinkedList<Tuple2<T, X>> zip(LumeLinkedList<X> other) {
-        var result = LumeLinkedList.<Tuple2<T, X>>empty();
+    /** Pairs items with another list's as {@code { left, right }} shapes. */
+    public <X> LumeLinkedList<LumeShape> zip(LumeLinkedList<X> other) {
+        var result = LumeLinkedList.<LumeShape>empty();
         var left = values.iterator();
         var right = other.values.iterator();
         while (left.hasNext() && right.hasNext()) {
-            result.add(new Tuple2<>(left.next(), right.next()));
+            result.add(LumeShape.of("left", left.next(), "right", right.next()));
         }
         return result;
     }
 
-    public LumeLinkedList<Tuple2<T, Long>> zipWithIndex() {
-        var result = LumeLinkedList.<Tuple2<T, Long>>empty();
+    /** Pairs each item with its position as {@code { item, index }} shapes. */
+    public LumeLinkedList<LumeShape> zipWithIndex() {
+        var result = LumeLinkedList.<LumeShape>empty();
         long index = 0;
         for (var value : values) {
-            result.add(new Tuple2<>(value, index));
+            result.add(LumeShape.of("item", value, "index", index));
             index++;
         }
         return result;
