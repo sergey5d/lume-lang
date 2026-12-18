@@ -46,6 +46,9 @@ Primitive types:
 - `Char`
 - `Unit`, whose only value is written `{}`
 
+`LiteralStr` is a compile-time refinement of `Str` for text written only as
+source string literals; see [Literal-Only Strings](#literal-only-strings).
+
 `Char` represents one Unicode scalar value: U+0000 through U+10FFFF, excluding
 the surrogate range U+D800 through U+DFFF. It is not a byte, a UTF-16 code
 unit, or necessarily a user-perceived character (grapheme cluster).
@@ -660,6 +663,95 @@ multiline source text.
 
 String methods and getters are documented in the
 [string library reference](stdlib/str.md).
+
+### Literal-Only Strings
+
+`LiteralStr` is the type of text that is assembled only from string literals
+written in the source. It lets an API ask for a query, a format, or a command
+that was written by the programmer, and keep runtime text out of it.
+
+A value is a `LiteralStr` when it is built in one of these ways:
+
+- a string literal without interpolation: ordinary or raw, single-line or
+  multiline, with or without escapes
+- `+` between two `LiteralStr` values
+- an `if` or `match` expression in which every value-producing branch is a
+  `LiteralStr`
+- an immutable binding, constant, parameter, field, or function result that is
+  inferred from or declared as `LiteralStr`
+
+```txt
+users = "select id, name from users"          # LiteralStr
+byId = users + " where id = ?"                # LiteralStr
+order = if newestFirst { " order by id desc" } else { " order by id" }
+sorted = users + order                        # LiteralStr
+```
+
+Everything else is general `Str`:
+
+- interpolated text such as `"select $column"`, even when the embedded value
+  is itself a `LiteralStr`
+- `+` with a `Str` or with any non-string operand, whether or not the result
+  could be computed at compile time
+- an `if` or `match` in which any branch is a `Str`
+
+`LiteralStr` widens implicitly to `Str`, so a literal-only value can be passed
+anywhere text is accepted, and every `Str` member, extension, comparison, and
+equality check works on it. There is no way back: a `Str` cannot be assigned,
+cast, or matched to `LiteralStr`. `value is LiteralStr`,
+`if let sql LiteralStr = value`, and `case sql LiteralStr` are compile errors.
+
+`LiteralStr` is kept where a value flows directly or where it is written in a
+type. It is widened to `Str` wherever a type is inferred for a place that can
+later hold other text:
+
+```txt
+sql = "select 1"                 # LiteralStr
+var text = "select 1"            # Str: a var can be reassigned
+values = ["a", "b"]              # Vector[Str]
+wrapped = Some("a")              # Option[Str]
+person = { name: "Ada" }         # { name Str }
+
+var keep LiteralStr = "select 1"            # stays LiteralStr
+parts Vector[LiteralStr] = ["a", "b"]       # stays Vector[LiteralStr]
+```
+
+A field whose type is inferred from its default value is a `Str`; declare the
+field as `LiteralStr` to require literal-only text.
+
+The type exists only for the checker. At runtime, and in generated Java, a
+`LiteralStr` is an ordinary `Str`. That has three consequences: two overloads
+cannot differ only by `Str` versus `LiteralStr`; no declaration can list
+`with LiteralStr`; and `typeOf[LiteralStr]` is an error, like `is LiteralStr`.
+An `ext LiteralStr` block adds methods that only literal-only text can call,
+and such a method may not share its name and parameter list with an `ext Str`
+method, since the two would be one method at runtime.
+
+#### Example: queries with bound parameters
+
+A database API can take its query as `LiteralStr` and its values as separate
+bound parameters:
+
+```txt
+fn query(sql LiteralStr, params Vector[Any]) Vector[Row] = ...
+
+fn findUser(name Str, newestFirst Bool) Vector[Row] {
+    order = if newestFirst { " order by id desc" } else { " order by id" }
+    query("select id, name from users where name = ?" + order, [name])
+}
+
+query("select * from users where name = '$name'", [])     # error
+query("select * from users where name = '" + name + "'", []) # error
+```
+
+The two rejected calls fail with
+`argument has type 'Str' but parameter expects 'LiteralStr'`.
+
+What this guards against is accidentally mixing runtime text into a query:
+values have to travel as bound parameters because they cannot become part of
+the query text. It is not a SQL check. `LiteralStr` does not validate the
+query, and it does not guarantee one fixed query per call site: branches and
+concatenation can still select among several literal-only texts at runtime.
 
 ## Compiled Regular Expressions
 

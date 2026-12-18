@@ -3,6 +3,10 @@
 Public signatures are declared in [str.lum](str.lum). For literals, escapes,
 and interpolation, see [Strings](../SYNTAX.md#strings) in the syntax reference.
 
+`LiteralStr` is a `Str` that was assembled only from source string literals.
+It has every member listed here; see
+[Literal-Only Strings](../SYNTAX.md#literal-only-strings) for its rules.
+
 - `Str.size` returns the number of Unicode scalar values as `Int`; it does not
   count UTF-8 bytes or UTF-16 code units
 - `Str.charAt(index)` uses a zero-based Unicode-scalar index and returns `None`

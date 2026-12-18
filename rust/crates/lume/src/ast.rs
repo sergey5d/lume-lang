@@ -860,6 +860,42 @@ pub enum Expr {
 }
 
 impl Expr {
+    /// True for the `+` chain the parser builds from an interpolated string
+    /// such as `"Hello, $name"`.
+    ///
+    /// Every node of that chain carries the span of the string token, and its
+    /// leftmost operand is a literal part of the same token. A chain whose
+    /// parts are all literal text (for example escaped `\$` only) is not an
+    /// interpolation.
+    pub fn is_string_interpolation(&self) -> bool {
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            span: token_span,
+            ..
+        } = self
+        else {
+            return false;
+        };
+        let is_literal_part =
+            |expr: &Expr| matches!(expr, Expr::String { span, .. } if span == token_span);
+        let mut embeds_value = false;
+        let mut current = self;
+        loop {
+            match current {
+                Expr::Binary {
+                    left,
+                    op: BinaryOp::Add,
+                    right,
+                    span,
+                } if span == token_span => {
+                    embeds_value |= !is_literal_part(right);
+                    current = left;
+                }
+                leftmost => return embeds_value && is_literal_part(leftmost),
+            }
+        }
+    }
+
     pub fn span(&self) -> Span {
         match self {
             Expr::Identifier { span, .. }

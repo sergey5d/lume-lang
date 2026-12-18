@@ -1,0 +1,40 @@
+# EXPECT:
+# select id, name from users where id = ? [42]
+# select id, name from users where name = ? [Ada]
+# select id, name from users order by name desc []
+# select id, name from users order by id []
+# a\b [line one]
+# line two [$5]
+# widened: select id, name from users
+# 26
+
+# A database call that only accepts query text written in the source. Values
+# travel separately as bound parameters.
+fn query(sql LiteralStr, params Vector[Any]) Str = "$sql $params"
+
+USERS = "select id, name from users"
+
+fn orderBy(newestFirst Bool) LiteralStr =
+    if newestFirst { " order by name desc" } else { " order by id" }
+
+fn column(byName Bool) LiteralStr = match byName {
+    case true => "name"
+    case false => "id"
+}
+
+fn main() {
+    println(query(USERS + " where id = ?", [42]))
+
+    filter = " where " + column(true) + " = ?"
+    println(query(USERS + filter, ["Ada"]))
+
+    println(query(USERS + orderBy(true), []))
+    println(query(USERS + orderBy(false), []))
+
+    println(query(raw"a\b", ["line one"]))
+    println(query("""line two""", ["\$5"]))
+
+    text Str = USERS
+    println("widened: " + text)
+    println(USERS.size)
+}

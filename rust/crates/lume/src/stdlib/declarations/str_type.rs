@@ -1,4 +1,4 @@
-use super::super::schema::*;
+use super::super::{LITERAL_STR, schema::*};
 use crate::ast::{Item, TypeKind};
 
 pub(super) fn items() -> Vec<Item> {
@@ -59,11 +59,23 @@ pub(super) fn items() -> Vec<Item> {
             ty("Str"),
         ));
     }
-    vec![Item::Type(declaration(
-        "Str",
-        TypeKind::Interface,
-        vec![],
-        vec![applied("Comparable", vec![ty("Str")])],
-        methods(members),
-    ))]
+    vec![
+        Item::Type(declaration(
+            "Str",
+            TypeKind::Interface,
+            vec![],
+            vec![applied("Comparable", vec![ty("Str")])],
+            methods(members),
+        )),
+        // `LiteralStr` is a compile-time refinement of `Str`: text assembled
+        // only from source string literals. It declares no members of its own
+        // and is erased to `Str` before lowering, so it has no runtime identity.
+        Item::Type(declaration(
+            LITERAL_STR,
+            TypeKind::Interface,
+            vec![],
+            vec![ty("Str")],
+            vec![],
+        )),
+    ]
 }

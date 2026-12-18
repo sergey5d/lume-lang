@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# .*argument has type 'Str' but parameter expects 'LiteralStr'.*
+
+fn query(sql LiteralStr) Str = sql
+
+fn main() {
+    custom = "select 2".trim()
+    println(query(if custom.isEmpty { "select 1" } else { custom }))
+}

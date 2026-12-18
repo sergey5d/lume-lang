@@ -827,10 +827,21 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
             }
         }
         ast::Expr::Index {
-            receiver, index, ..
+            receiver,
+            index,
+            explicit_type_args,
+            ..
         } => {
             rewrite_expr_for_runtime(receiver, module, graph);
             rewrite_expr_for_runtime(index, module, graph);
+            if let Some(type_args) = explicit_type_args {
+                // Explicit type arguments such as `first[LiteralStr](...)` are
+                // kept both as type references and as the bracket expression.
+                for type_arg in type_args {
+                    erase_literal_str_type_ref(type_arg);
+                }
+                erase_literal_str_type_arg_expr(index);
+            }
         }
         ast::Expr::RecordLiteral { fields, values, .. } => {
             for field in fields {
@@ -967,11 +978,72 @@ fn rewrite_else_expr_branch_for_runtime(
     }
 }
 
+/// Replaces the checker-only `LiteralStr` with the `Str` it refines.
+fn erase_literal_str_type_ref(reference: &mut ast::TypeRef) {
+    match reference {
+        ast::TypeRef::Wildcard { .. } => {}
+        ast::TypeRef::Named { name, args, .. } => {
+            if name == crate::stdlib::LITERAL_STR && args.is_empty() {
+                *name = "Str".to_string();
+            }
+            for arg in args {
+                erase_literal_str_type_ref(arg);
+            }
+        }
+        ast::TypeRef::Record { fields, .. } => {
+            for field in fields {
+                erase_literal_str_type_ref(&mut field.ty);
+            }
+        }
+        ast::TypeRef::Function { params, ret, .. } => {
+            for param in params {
+                erase_literal_str_type_ref(param);
+            }
+            erase_literal_str_type_ref(ret);
+        }
+        ast::TypeRef::Union { members, .. } => {
+            for member in members {
+                erase_literal_str_type_ref(member);
+            }
+        }
+    }
+}
+
+/// Same erasure for type arguments written in bracket-expression form.
+fn erase_literal_str_type_arg_expr(expr: &mut ast::Expr) {
+    match expr {
+        ast::Expr::Identifier { name, .. } if name == crate::stdlib::LITERAL_STR => {
+            *name = "Str".to_string();
+        }
+        ast::Expr::Index {
+            receiver, index, ..
+        } => {
+            erase_literal_str_type_arg_expr(receiver);
+            erase_literal_str_type_arg_expr(index);
+        }
+        ast::Expr::ExprList { items, .. } => {
+            for item in items {
+                erase_literal_str_type_arg_expr(item);
+            }
+        }
+        ast::Expr::Binary { left, right, .. } => {
+            erase_literal_str_type_arg_expr(left);
+            erase_literal_str_type_arg_expr(right);
+        }
+        ast::Expr::Group { inner, .. } => erase_literal_str_type_arg_expr(inner),
+        _ => {}
+    }
+}
+
 fn rewrite_type_ref_for_runtime(reference: &mut ast::TypeRef, module: &LoadedModule) {
     match reference {
         ast::TypeRef::Wildcard { .. } => {}
         ast::TypeRef::Named { name, args, .. } => {
-            if let Some((module_alias, member)) = name.split_once('.')
+            if name == crate::stdlib::LITERAL_STR && args.is_empty() {
+                // `LiteralStr` only exists for the checker. Lowering and the
+                // Java backend see the `Str` it refines.
+                *name = "Str".to_string();
+            } else if let Some((module_alias, member)) = name.split_once('.')
                 && !member.contains('.')
                 && module.imports.contains_key(module_alias)
             {
