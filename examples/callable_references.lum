@@ -55,7 +55,7 @@ fn printAt(label Str, dtos [UserDto], index Int) {
     println(label, dto.name)
 }
 
-fn main() Int {
+fn main Int {
     users = [
         UserEntity { id: 1, name: "Ada" },
         UserEntity { id: 2, name: "Grace" }

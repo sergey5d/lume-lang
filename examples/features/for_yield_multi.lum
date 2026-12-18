@@ -6,7 +6,7 @@
 # size 4
 # 0
 
-fn main() Int {
+fn main Int {
     items = for left <- [1, 2] {
         yield ...for right <- [10, 20] {
             let (base, extra) = (left, right)

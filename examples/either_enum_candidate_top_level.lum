@@ -7,7 +7,7 @@ type Either[L, R] =
     | class Right { value R }
 
 ext Either[L, R] {
-    fn isLeft() Bool = match this {
+    fn isLeft Bool = match this {
         case Left { value: _ } => true
         case Right { value: _ } => false
     }

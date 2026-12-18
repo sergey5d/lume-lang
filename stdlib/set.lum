@@ -5,7 +5,7 @@
 interface SetApi[T] with Iterable[T] {
     fn add(value T) Set[T]
     fn addAll(values Iterable[T]) Set[T]
-    fn iterator() Iterator[T]
+    fn iterator Iterator[T]
     fn map[X](f fn(T) X) Set[X]
     fn flatMap[X](f fn(T) Iterable[X]) Set[X]
     fn filter(f fn(T) Bool) Set[T]

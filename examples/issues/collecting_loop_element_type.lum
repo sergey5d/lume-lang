@@ -22,7 +22,7 @@ class Company with Named {
 
 fn elementType[T](values [T]) Str = typeOf[T].name!
 
-fn main() {
+fn main {
     inferred = for let (x, y) <- [(2, 3)] {
         total = x + y
         yield total

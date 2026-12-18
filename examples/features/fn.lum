@@ -2,14 +2,14 @@
 # fn function
 # fn block
 
-fn keywordFunction() Str =
+fn keywordFunction Str =
     "function"
 
-fn blockWithEquals() Str {
+fn blockWithEquals Str {
     "block"
 }
 
-fn main() {
+fn main {
     println("fn", keywordFunction())
     println("fn", blockWithEquals())
 }

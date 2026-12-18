@@ -56,7 +56,7 @@ fn fallbackEither(label Str, value Int) Either[Str, Int] {
     Right(value)
 }
 
-fn main() {
+fn main {
     some Int? = Some(5)
     none Int? = None
     ok Result[Int, Str] = Ok(7)

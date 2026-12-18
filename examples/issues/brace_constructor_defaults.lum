@@ -11,7 +11,7 @@ class Config {
 object Initializers {
     var calls Int = 0
 
-    fn next() Int {
+    fn next Int {
         calls += 1
         calls
     }
@@ -32,7 +32,7 @@ class Tagged[T] {
     value T
 }
 
-fn main() {
+fn main {
     cfg Config = new()
     named = Config {}
     positional = Config()

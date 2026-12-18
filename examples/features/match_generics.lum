@@ -18,6 +18,6 @@ fn unwrapBox(value Box[Int]) Int = match value {
     case Box { value as x } => x + 2
 }
 
-fn main() Int {
+fn main Int {
     0
 }

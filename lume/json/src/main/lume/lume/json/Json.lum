@@ -1,6 +1,6 @@
 module lume/json
 
-use lume/json/ { JsonRuntime }
+use lume/json/{JsonRuntime}
 
 public annotation JsonName {
     value Str
@@ -22,11 +22,11 @@ public type JsonValue =
     | class JsonObject { fields [JsonField] }
 
 ext JsonValue {
-    fn stringify() Str = JsonRuntime.stringify(this)
+    fn stringify Str = JsonRuntime.stringify(this)
 
     # Extracts provider-style rich text from strings, nested arrays, and
     # objects containing value, text, or content fields.
-    fn textContent() Str = JsonRuntime.textContent(this)
+    fn textContent Str = JsonRuntime.textContent(this)
 }
 
 public object Json {
@@ -39,7 +39,7 @@ public object Json {
 
     fn bool(value Bool) JsonValue = JsonRuntime.bool(value)
 
-    fn nil() JsonValue = JsonRuntime.nil()
+    fn nil JsonValue = JsonRuntime.nil()
 
     fn field(name Str, value JsonValue) JsonField = JsonRuntime.field(name, value)
 

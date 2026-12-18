@@ -11,7 +11,7 @@ shape Settings {
     value Int = 42
 }
 
-fn main() {
+fn main {
     hidden = Hidden()
     explicit = { ...hidden, value: 7 }
     defaults Settings = { ...hidden }

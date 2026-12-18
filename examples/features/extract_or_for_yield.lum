@@ -35,7 +35,7 @@ fn breakOnMissing(values [Int?]) [Int] =
         yield value * 2
     }
 
-fn main() {
+fn main {
     values [Int?] = [Some(1), None, Some(3)]
 
     println("yield default " + sum(defaultValues(values)))

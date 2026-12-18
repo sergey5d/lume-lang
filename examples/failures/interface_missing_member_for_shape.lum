@@ -2,13 +2,13 @@
 # .*shape 'NamedShape' declares interface 'Labeled' but does not implement required method 'label'.*
 
 interface Labeled {
-    fn label() Str
+    fn label Str
 }
 
 shape NamedShape with Labeled {
     name Str
 }
 
-fn main() {
+fn main {
     named Labeled = NamedShape { name: "bad" }
 }

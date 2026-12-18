@@ -5,7 +5,7 @@
 # pair 1 2
 # 0
 
-fn main() Int {
+fn main Int {
     exactPair = match (1, 2) {
         case (1, 2) => "exact pair"
         case _ => "miss"

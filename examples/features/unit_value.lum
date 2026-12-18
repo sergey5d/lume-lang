@@ -6,11 +6,11 @@
 # {} unit
 # done
 
-fn noop() = {}
+fn noop = {}
 
-fn finish() Result[Unit, Str] = Ok({})
+fn finish Result[Unit, Str] = Ok({})
 
-fn report(value Int?) Unit = match value {
+fn report(value Int?) = match value {
     case Some { value as number } => println(number)
     case None => {}
 }
@@ -27,7 +27,7 @@ class Logger {
     }
 }
 
-fn main() {
+fn main {
     println(noop())
     println(finish()!)
     report(None)

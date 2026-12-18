@@ -17,16 +17,16 @@ shape Settings {
     retries Int = 3
 }
 
-fn noop() {}
+fn noop {}
 
-fn noop2() = {}
+fn noop2 = {}
 
-fn createCache() Cache = Cache {}
-fn createSettings() Settings = new()
+fn createCache Cache = Cache {}
+fn createSettings Settings = new()
 
 fn accept(cache Cache) Int = cache.value
 
-fn main() {
+fn main {
     cache Cache = new()
     settings Settings = new()
     named = Settings()

@@ -22,7 +22,7 @@ fn bareReturn(done Bool) {
     if done then return else assert(!done)
 }
 
-fn main() {
+fn main {
     assert(classify(-1) == "negative")
     assert(classify(0) == "zero")
     assert(classify(1) == "positive")

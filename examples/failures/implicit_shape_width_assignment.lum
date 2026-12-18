@@ -12,7 +12,7 @@ shape Point3D {
     z Int
 }
 
-fn main() {
+fn main {
     original = Point3D(1, 2, 3)
     point Point = original
 }

@@ -5,7 +5,7 @@ fn run(work fn() Unit) {
     work()
 }
 
-fn main() {
+fn main {
     for maybe <- [Some(1)] {
         run { () =>
             value = maybe ?? continue

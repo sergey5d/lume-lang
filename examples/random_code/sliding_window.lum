@@ -63,7 +63,7 @@ class SlidingWindowLimiter {
 }
 
 
-fn main() {
+fn main {
     # Capacity 5 over a 5-tick sliding window.
     bucket = SlidingWindowLimiter(5, 5)
 

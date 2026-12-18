@@ -7,9 +7,9 @@ annotation Route {
 
 object Routes {
 
-    fn health() Str = "/health"
+    fn health Str = "/health"
 }
 
 
 @Route { path: Routes.health() }
-fn main() {}
+fn main {}

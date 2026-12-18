@@ -3,7 +3,7 @@
 
 fn same[T](left T, right T) {}
 
-fn main() {
+fn main {
     left [_] = [1]
     right [_] = [2]
 

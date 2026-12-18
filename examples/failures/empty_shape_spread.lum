@@ -5,7 +5,7 @@ shape Hidden {
     private value Int = 1
 }
 
-fn main() {
+fn main {
     hidden = Hidden()
     empty = { ...hidden }
     println(empty is Unit)

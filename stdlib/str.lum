@@ -9,22 +9,22 @@ public interface Str with Comparable[Str] {
     get isBlank Bool
     fn compareTo(other Str) Int
     fn charAt(index Int) Char?
-    fn slice() Str
+    fn slice Str
     fn slice(start Int) Str
     fn slice(start Int, end Int) Str
     fn split(separator Str) Vector[Str]
     fn splitRegex(pattern Str) Vector[Str]
-    fn trim() Str
-    fn trimLeft() Str
-    fn trimRight() Str
-    fn toLower() Str
-    fn toUpper() Str
+    fn trim Str
+    fn trimLeft Str
+    fn trimRight Str
+    fn toLower Str
+    fn toUpper Str
     fn contains(part Str) Bool
     fn startsWith(prefix Str) Bool
     fn endsWith(suffix Str) Bool
     fn indexOf(part Str) Int?
     fn lastIndexOf(part Str) Int?
-    fn lines() Vector[Str]
+    fn lines Vector[Str]
     fn repeat(count Int) Str
     fn replaceFirst(target Str, replacement Str) Str
     fn replaceAll(target Str, replacement Str) Str

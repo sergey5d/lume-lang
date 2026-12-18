@@ -16,7 +16,7 @@ class Worker {
     age Int
 }
 
-fn origin() Point = {
+fn origin Point = {
     x: 0
     y: 0
 }
@@ -24,7 +24,7 @@ fn origin() Point = {
 fn describe(worker Worker) Str =
     "${worker.name} ${worker.age}"
 
-fn main() {
+fn main {
     x = 1
     y = 2
     point Point = { x: x, y: y }

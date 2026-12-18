@@ -10,7 +10,7 @@ type Outcome =
     | object Cancelled {}
 
 ext Outcome {
-    fn result() Str = match this {
+    fn result Str = match this {
         case Success { value } => value
         case Failure { message } => "Failed: " + message
         case Cancelled => "Cancelled"
@@ -28,7 +28,7 @@ ext Boxed[T] {
     }
 }
 
-fn main() {
+fn main {
     success Outcome = Success { value: "Great" }
     failure Outcome = Failure { message: "nope" }
     cancelled Outcome = Cancelled

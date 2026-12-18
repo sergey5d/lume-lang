@@ -99,7 +99,7 @@ fn findCircleNumTraversal(isConnected [[Int]]) Int {
     return areaCount
 }
 
-fn main() Int {
+fn main Int {
     connected1 [[Int]] = [
         [1, 1, 0],
         [1, 1, 0],

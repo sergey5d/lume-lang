@@ -5,7 +5,7 @@
 # 8
 
 class User {
-    fn label() Str = this.name
+    fn label Str = this.name
 
     new(name Str) {
         this.name = name
@@ -15,28 +15,28 @@ class User {
 }
 
 shape Counter {
-    fn doubled() Int = this.value * 2
+    fn doubled Int = this.value * 2
 
     value Int
 }
 
 interface Doubled {
-    fn doubled() Int
+    fn doubled Int
 }
 
 objectValue = object {
-    fn doubled() Int = this.value * 2
+    fn doubled Int = this.value * 2
 
     value Int = 3
 }
 
 objIfaceValue = object with Doubled {
-    fn doubled() Int = this.value * 2
+    fn doubled Int = this.value * 2
 
     value Int = 4
 }
 
-fn main() {
+fn main {
     println(User("Ada").label())
     println(Counter(2).doubled())
     println(objectValue.doubled())

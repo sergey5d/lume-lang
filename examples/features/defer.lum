@@ -3,19 +3,19 @@
 # body inner outer
 # 0
 
-fn basic() {
+fn basic {
     OS.print("start ")
     defer println("done")
     OS.print("middle ")
 }
 
-fn lifo() {
+fn lifo {
     defer println("outer")
     defer OS.print("inner ")
     OS.print("body ")
 }
 
-fn main() Int {
+fn main Int {
     basic()
     lifo()
     0

@@ -4,7 +4,7 @@
 
 interface MapApi[K with Hashed[K], V] with Iterable[{ key K, value V }] {
     fn put(key K, value V) Map[K, V]
-    fn iterator() Iterator[{ key K, value V }]
+    fn iterator Iterator[{ key K, value V }]
     fn map[X](f fn(K, V) X) Vector[X]
     fn mapValues[X](f fn(V) X) Map[K, X]
     fn flatMap[X](f fn(K, V) Iterable[X]) Vector[X]
@@ -19,10 +19,10 @@ interface MapApi[K with Hashed[K], V] with Iterable[{ key K, value V }] {
     get size Int
     get isEmpty Bool
     get nonEmpty Bool
-    fn clear()
-    fn entries() [{ key K, value V }]
-    fn keys() [K]
-    fn values() [V]
+    fn clear
+    fn entries [{ key K, value V }]
+    fn keys [K]
+    fn values [V]
 }
 
 public class Map[K with Hashed[K], V] with MapApi[K, V] {

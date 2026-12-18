@@ -16,7 +16,7 @@ class Counter {
 
 seed Int = 1
 
-fn run() Int {
+fn run Int {
     c Counter = Counter(seed)
     return c.bump(2)
 }

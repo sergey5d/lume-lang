@@ -10,7 +10,7 @@ public class IntRange with Iterable[Int] {
     end Int
     step Int
 
-    fn iterator() Iterator[Int] = RangeIterator { start: this.start, end: this.end, step: this.step }
+    fn iterator Iterator[Int] = RangeIterator { start: this.start, end: this.end, step: this.step }
 
     fn zip[X](other [X]) [{ left Int, right X }] {
         out [{ left Int, right X }] = []
@@ -24,7 +24,7 @@ public class IntRange with Iterable[Int] {
         return out
     }
 
-    fn zipWithIndex() [{ item Int, index Int }] {
+    fn zipWithIndex [{ item Int, index Int }] {
         out [{ item Int, index Int }] = []
         var index = 0
         for item <- this {
@@ -53,7 +53,7 @@ class RangeIterator with Iterator[Int] {
         return this.current > this.end
     }
 
-    fn next() Int {
+    fn next Int {
         value Int = this.current
         this.current := this.current + this.step
         value

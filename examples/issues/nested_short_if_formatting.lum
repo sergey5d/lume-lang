@@ -16,7 +16,7 @@ fn choose(first Bool, second Bool) Int {
     value
 }
 
-fn main() {
+fn main {
     if true then
         if false then
             println("inner true")

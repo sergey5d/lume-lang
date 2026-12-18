@@ -4,13 +4,13 @@
 # 3
 
 interface Named {
-    fn label() Str
+    fn label Str
 }
 
 class Tag with Named {
     text Str
 
-    fn label() Str = text
+    fn label Str = text
 }
 
 class Pair[L, R] {
@@ -27,7 +27,7 @@ class Pair[L, R] {
     get count Int = 2
 }
 
-fn main() {
+fn main {
     println(Pair(1, 1).same)
     println(Pair(Tag("a"), 2).leftLabel)
     println(Pair(1, "x").count + 1)

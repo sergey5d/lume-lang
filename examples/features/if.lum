@@ -6,7 +6,7 @@
 # precedence
 # 0
 
-fn main() Int {
+fn main Int {
     if true {
         println("then")
     } else {

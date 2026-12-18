@@ -5,7 +5,7 @@
 
 fn bump(source Int?) [Int] = for value <- source yield value + 1
 
-fn main() {
+fn main {
     println(bump(Some(2)))
     println(bump(None))
 

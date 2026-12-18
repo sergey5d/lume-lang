@@ -26,7 +26,7 @@ fn unpackError(result Result[Int, Str]) Str {
     "let err ${error}"
 }
 
-fn main() {
+fn main {
     success Result[Int, Str] = Ok(7)
     failure Result[Int, Str] = Err("missing")
 

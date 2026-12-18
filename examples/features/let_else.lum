@@ -24,7 +24,7 @@ fn printResult(label Str, value Result[Int, Str]) {
     }
 }
 
-fn main() {
+fn main {
     printResult("let else option", plusOne(Some(5)))
     printResult("let else option", plusOne(None))
     printResult("let else group", sumBoth(Some(4), Some(5)))

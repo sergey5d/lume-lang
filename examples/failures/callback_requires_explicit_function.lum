@@ -3,6 +3,6 @@
 
 fn invoke(work fn() Int) Int = work()
 
-fn main() {
+fn main {
     invoke(5)
 }

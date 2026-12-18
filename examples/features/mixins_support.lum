@@ -4,10 +4,10 @@ public interface Counted {
     get count Int
 }
 
-fn suffix() Str = " imported"
+fn suffix Str = " imported"
 
 public mixin CountParts with Counted {
-    fn summary() Str = this.count.toStr() + suffix()
+    fn summary Str = this.count.toStr() + suffix()
 }
 
 mixin PrivateParts {
@@ -15,7 +15,7 @@ mixin PrivateParts {
 }
 
 internal mixin InternalParts with Counted {
-    fn doubled() Int = this.count * 2
+    fn doubled Int = this.count * 2
 }
 
 public class HiddenCounter with Counted {

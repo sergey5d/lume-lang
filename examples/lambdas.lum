@@ -20,7 +20,7 @@ class Adder {
 }
 
 
-fn main() Int {
+fn main Int {
     adder Adder = Adder(5)
 
     emptyLambda = () => 4

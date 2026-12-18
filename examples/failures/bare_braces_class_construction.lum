@@ -6,4 +6,4 @@ class User {
 }
 
 fn accept(user User) {}
-fn main() { accept({ name: "Ada" }) }
+fn main { accept({ name: "Ada" }) }

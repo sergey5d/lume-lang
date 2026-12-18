@@ -19,7 +19,7 @@ fn requireLargeInt(value Int) Result[Int, Str] {
     Ok(value)
 }
 
-fn main() {
+fn main {
     first Result[Unit, Str] = requireLarge(20)
     match first {
         case Ok { value: _ } => println("ok")

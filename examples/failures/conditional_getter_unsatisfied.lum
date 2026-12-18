@@ -8,6 +8,6 @@ class Pair[L, R] {
     get same[when L = R] L = left
 }
 
-fn main() {
+fn main {
     println(Pair(1, "x").same)
 }

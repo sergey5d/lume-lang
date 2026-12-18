@@ -3,6 +3,6 @@
 
 class User { name Str }
 class Team { leader User }
-fn main() {
+fn main {
     team Team = { leader: { name: "Ada" } }
 }

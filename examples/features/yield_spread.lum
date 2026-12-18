@@ -7,7 +7,7 @@
 # [2,4,6]
 # [0,2,4,99,0,6,8,99]
 
-fn main() {
+fn main {
     rows = [[1, 2], [3, 4]]
 
     # yield ... appends every element of an iterable

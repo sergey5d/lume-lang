@@ -16,7 +16,7 @@ shape Person {
     retries RetrySettings
 }
 
-fn main() {
+fn main {
     person Person = { nickname: None, scores: [], retries: RetrySettings() }
     changed Person = {
         name: "Jordan"

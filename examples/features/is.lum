@@ -5,7 +5,7 @@
 class Worker {
     name Str
 
-    fn label() Str = this.name
+    fn label Str = this.name
 }
 
 fn workerLabel(value Any) Str {
@@ -17,7 +17,7 @@ fn workerLabel(value Any) Str {
     value.label()
 }
 
-fn main() {
+fn main {
     value Any = Worker("Ada")
 
     if value is not Worker {

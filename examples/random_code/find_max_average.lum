@@ -28,7 +28,7 @@ fn findMaxAverage(nums Array[Float], k Int) Float {
     return maxTotal / divisor
 }
 
-fn main() Int {
+fn main Int {
     nums Array[Float] = Array(1., 12., -5., -6., 50., 3.)
 
     println(findMaxAverage(nums, 4))

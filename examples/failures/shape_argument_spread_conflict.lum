@@ -2,6 +2,6 @@
 # .*shape argument spreads both supply 'value'; provide an explicit argument to choose its value.*
 
 fn consume(value Int) {}
-fn main() {
+fn main {
     consume(... { value: 1 }, ... { value: 2 })
 }

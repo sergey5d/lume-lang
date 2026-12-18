@@ -6,4 +6,4 @@ fn bad(value Int) Int {
     value
 }
 
-fn main() Int = bad(1)
+fn main Int = bad(1)

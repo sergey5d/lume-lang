@@ -3,4 +3,4 @@
 
 fn bad(marker Unit) = {}
 
-fn main() = {}
+fn main = {}

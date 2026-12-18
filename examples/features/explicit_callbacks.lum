@@ -10,12 +10,12 @@ fn choose(usePrimary Bool, fallback fn() Str) Str =
     fallback()
 }
 
-fn expensiveFallback() Str {
+fn expensiveFallback Str {
     println("lazy evaluated")
     "fallback"
 }
 
-fn main() {
+fn main {
     println("lazy", choose(1 == 1, { => expensiveFallback() }))
     println("lazy", choose(1 == 2, expensiveFallback))
 }

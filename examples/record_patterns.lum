@@ -82,7 +82,7 @@ fn typedLet(value Any) Str {
     name + " " + age
 }
 
-fn main() Int {
+fn main Int {
     location = Location { city: "Portland", country: "US" }
     user = User { name: "Mira", location: location, age: 29 }
     adult = User { name: "Mira", location: location, age: 18 }

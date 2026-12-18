@@ -38,7 +38,7 @@ ext T? {
         case None => None
     }
 
-    fn iterator() Iterator[T] = match this {
+    fn iterator Iterator[T] = match this {
         case Some { value } => [value].iterator()
         case None => Vector[T]().iterator()
     }

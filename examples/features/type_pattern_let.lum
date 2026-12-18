@@ -33,4 +33,4 @@ fn run(value CounterPrecursor) Int {
     0
 }
 
-fn main() Int = run(Counter {})
+fn main Int = run(Counter {})

@@ -2,10 +2,10 @@
 # .*interface 'Reader' cannot be constructed directly; use 'object with Reader \{ ... \}' and define all required members.*
 
 interface Reader {
-    fn read() Str
+    fn read Str
 }
 
-fn main() {
+fn main {
     reader = Reader()
     alsoReader = Reader {}
 }

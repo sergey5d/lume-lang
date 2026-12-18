@@ -3,4 +3,4 @@
 
 type Recursive[T] = [Recursive[T]]
 
-fn main() {}
+fn main {}

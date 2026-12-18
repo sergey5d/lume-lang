@@ -6,12 +6,12 @@ module examples/zerolambdas
 class Counter {
     var calls Int = 0
 
-    fn next() Int {
+    fn next Int {
         calls += 1
         calls
     }
 
-    fn tick() {
+    fn tick {
         calls += 1
     }
 }
@@ -29,12 +29,12 @@ fn prepareFallback(counter Counter) fn() Int? {
     { => Some(counter.next()) }
 }
 
-fn callbackReturn() Int {
+fn callbackReturn Int {
     value = invoke { => return 40 }
     value + 2
 }
 
-fn main() {
+fn main {
     counter = Counter()
     work fn() Int = { => counter.next() }
     forwarded = forward(work)

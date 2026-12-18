@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # invalid_yield_type .*: cannot yield 'Int' in a loop collecting 'Str'
 
-fn main() {
+fn main {
     names [Str] = for item <- [1, 2] yield item
     println(names)
 }

@@ -4,7 +4,7 @@
 # 31
 # 0
 
-fn main() Int {
+fn main Int {
     base = 10
 
     fn add(left Int, right Int) Int {

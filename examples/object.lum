@@ -12,7 +12,7 @@ class B {
 object A {
     var count Int = 2
 
-    fn value() Int = this.count
+    fn value Int = this.count
 
     fn create(sizeValue Int) B = B { size: sizeValue }
     fn create(str Str) B = B { size: 1 }
@@ -23,7 +23,7 @@ object A {
 }
 
 
-fn main() Int {
+fn main Int {
     b1 B = A.create(5)
     b2 B = A.create("string of strings")
 

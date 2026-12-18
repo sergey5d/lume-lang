@@ -1,13 +1,13 @@
 # EXPECT:
 # 3
 
-fn calculate() Int {
+fn calculate Int {
     mapper fn(Int) Int = value =>
         value + 1
     next = 2
     mapper(next)
 }
 
-fn main() {
+fn main {
     println(calculate())
 }

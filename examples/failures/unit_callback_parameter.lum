@@ -3,4 +3,4 @@
 
 fn run(callback fn(Unit) Int) = {}
 
-fn main() = {}
+fn main = {}

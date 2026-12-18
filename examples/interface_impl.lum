@@ -4,11 +4,11 @@
 # 0
 
 interface Hopper {
-    fn hop() Str
+    fn hop Str
 }
 
 mixin Hopping with Hopper {
-    fn hop() Str = "hop"
+    fn hop Str = "hop"
 }
 
 interface Jumper {
@@ -22,7 +22,7 @@ class Rabbit with Hopper, Jumper {
 }
 
 
-fn main() Int {
+fn main Int {
     rabbit Hopper = Rabbit {}
     jumper Jumper = Rabbit {}
     println(rabbit.hop())

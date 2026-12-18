@@ -8,5 +8,5 @@ public interface Eq[T] {
 
 # Values whose equality is compatible with stable hashing.
 public interface Hashed[T] with Eq[T] {
-    fn hash() Int
+    fn hash Int
 }

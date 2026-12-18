@@ -1,7 +1,7 @@
 # EXPECT:
 # 2 1
 
-fn main() {
+fn main {
     var left = 1
     var right = 2
     saved = left

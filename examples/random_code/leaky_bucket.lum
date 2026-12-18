@@ -50,11 +50,11 @@ class LeakyBucket {
         true
     }
 
-    fn currentLevel() Int = this.level
+    fn currentLevel Int = this.level
 }
 
 
-fn main() {
+fn main {
     # Capacity 5, leaking 1 unit per tick.
     bucket = LeakyBucket(5, 1)
 

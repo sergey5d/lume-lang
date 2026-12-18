@@ -11,7 +11,7 @@ class User with Named {
     get name Str = this.value
 }
 
-fn main() {
+fn main {
     value Named = User("Ada")
     id = value.referenceId
 }

@@ -11,6 +11,6 @@ shape Snapshot {
 
 fn requireHash[T with Hashed[T]](value T) = {}
 
-fn main() {
+fn main {
     requireHash(Snapshot(MutableReference(1)))
 }

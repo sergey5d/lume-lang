@@ -9,7 +9,7 @@ shape Leak {
     token Str
 }
 
-fn main() {
+fn main {
     secret Secret = Secret()
     leak Leak = secret
 }

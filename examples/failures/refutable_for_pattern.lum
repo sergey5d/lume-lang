@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*for pattern must be irrefutable for value of type 'Option\[Int\]'.*
 
-fn main() {
+fn main {
     values [Int?] = [Some(1), None]
 
     mapped = for let Some { value } <- values yield value

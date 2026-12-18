@@ -5,4 +5,4 @@ class Worker {
     fn run(marker Unit) = {}
 }
 
-fn main() = {}
+fn main = {}

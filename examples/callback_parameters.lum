@@ -7,15 +7,15 @@
 class Counter {
     private var value Int = 0
 
-    fn next() Int {
+    fn next Int {
         this.value := this.value + 1
         this.value
     }
 
-    fn reset() =
+    fn reset =
         this.value := 0
 
-    fn current() Int =
+    fn current Int =
         this.value
 }
 
@@ -34,7 +34,7 @@ fn cachedOnce(value fn() Int) Int {
     cached + cached
 }
 
-fn main() {
+fn main {
     counter Counter = Counter()
 
     println(twice { => counter.next() })

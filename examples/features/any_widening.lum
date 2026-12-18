@@ -12,7 +12,7 @@ shape Point {
 
 fn printAnything(value Any) = println(value.toStr())
 
-fn main() {
+fn main {
     number = Any(42)
     text = Any("hello")
     point = Point(1, 2)

@@ -2,7 +2,7 @@
 # .*type 'Plain' does not satisfy generic bound 'Callable'.*
 
 interface Callable {
-    fn call()
+    fn call
 }
 
 class Plain {}

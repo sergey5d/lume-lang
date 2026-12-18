@@ -33,7 +33,7 @@ fn matchSingleLine(value MaybeInt) Int = match value {
     case MaybeInt.NoneX => 100
 }
 
-fn main() Int {
+fn main Int {
     some MaybeInt = MaybeInt.SomeX(5)
     none MaybeInt = MaybeInt.NoneX
     printOption(some)

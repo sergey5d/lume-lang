@@ -48,7 +48,7 @@ fn replace(calls Counter) Str {
     "replacement"
 }
 
-fn main() {
+fn main {
     missing User? = None
     let Some { value as user } = missing else User("fallback")
     assert(user.name == "fallback")

@@ -9,6 +9,6 @@ public class ReferenceId with Hashed[ReferenceId] {
     fn equals(other ReferenceId) Bool =
         panic("ReferenceId equality is provided by the active runtime")
 
-    fn hash() Int =
+    fn hash Int =
         panic("ReferenceId hashing is provided by the active runtime")
 }

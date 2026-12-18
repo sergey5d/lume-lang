@@ -6,7 +6,7 @@ module examples/issues/mixin_alias_type_arguments
 mixin IdentityParts {
     fn identity[T](value T) T = value
     fn pair[A, B](left A, right B) [A, B] = (left, right)
-    fn index() Int = 0
+    fn index Int = 0
 }
 
 fn keep[T](value T) T = value
@@ -14,25 +14,25 @@ fn keep[T](value T) T = value
 class Host {
     mix IdentityParts as Int
 
-    fn run() Int = Int.identity[Int](42)
-    fn inferred() Int = Int.identity(42)
-    fn optional() Int? {
+    fn run Int = Int.identity[Int](42)
+    fn inferred Int = Int.identity(42)
+    fn optional Int? {
         value Int? = ^42
         Int.identity[Int?](value)
     }
-    fn vector() [Int] = Int.identity[[Int]]([42])
-    fn externalGeneric() Int = keep[Int](42)
-    fn constructor() [Int] = Vector[Int]()
-    fn nested() [Int] = Int.identity[Vector[Int]]([42])
-    fn pair() [Int, Int] = Int.pair[Int, Int](41, 42)
+    fn vector [Int] = Int.identity[[Int]]([42])
+    fn externalGeneric Int = keep[Int](42)
+    fn constructor [Int] = Vector[Int]()
+    fn nested [Int] = Int.identity[Vector[Int]]([42])
+    fn pair [Int, Int] = Int.pair[Int, Int](41, 42)
 
-    fn callback() Int {
+    fn callback Int {
         source fn(Int) Int = value => value + 1
         callback = Int.identity[fn(Int) Int](source)
         callback(41)
     }
 
-    fn indexed() Int = [42][Int.index()]
+    fn indexed Int = [42][Int.index()]
 
     fn shadowedIndex(Int Int) Int = [42][Int]
 
@@ -46,8 +46,8 @@ class GenericHost[T] {
     mix IdentityParts as T
     value T
 
-    fn run() T = T.identity[T](value)
-    fn nested() [T] = T.identity[Vector[T]]([value])
+    fn run T = T.identity[T](value)
+    fn nested [T] = T.identity[Vector[T]]([value])
 }
 
 class MethodHost {
@@ -56,7 +56,7 @@ class MethodHost {
     fn run[T](value T) T = T.identity[T](value)
 }
 
-fn main() {
+fn main {
     host = Host()
     assert(host.run() == 42)
     assert(host.inferred() == 42)

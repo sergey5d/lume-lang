@@ -4,19 +4,19 @@
 
 public interface Int with Comparable[Int] {
     fn compareTo(other Int) Int
-    fn abs() Int
+    fn abs Int
     fn pow(exponent Int) Int
     fn wrappingAdd(other Int) Int
     fn wrappingSub(other Int) Int
     fn wrappingMul(other Int) Int
-    fn wrappingNeg() Int
+    fn wrappingNeg Int
     fn checkedAdd(other Int) Int?
     fn checkedSub(other Int) Int?
     fn checkedMul(other Int) Int?
     fn checkedPow(exponent Int) Int?
-    fn sqrt() Float
-    fn toFloat() Float
-    fn toDecimal() Decimal
+    fn sqrt Float
+    fn toFloat Float
+    fn toDecimal Decimal
 }
 
 public object Int {
@@ -30,16 +30,16 @@ public object Int {
 
 public interface Float with Comparable[Float] {
     fn compareTo(other Float) Int
-    fn abs() Float
+    fn abs Float
     fn pow(exponent Int) Float
     fn pow(exponent Float) Float
-    fn floor() Float
-    fn ceil() Float
-    fn round() Float
-    fn sqrt() Float
-    fn log() Float
-    fn toInt() Int
-    fn toDecimal() Decimal?
+    fn floor Float
+    fn ceil Float
+    fn round Float
+    fn sqrt Float
+    fn log Float
+    fn toInt Int
+    fn toDecimal Decimal?
 }
 
 public object Float {

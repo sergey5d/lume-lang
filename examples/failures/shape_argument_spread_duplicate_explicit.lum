@@ -3,6 +3,6 @@
 
 fn consume(value Int) {}
 
-fn main() {
+fn main {
     consume(value = 1, ... { value: 2 }, value = 3)
 }

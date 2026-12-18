@@ -6,7 +6,7 @@
 
 module examples/char
 
-fn main() {
+fn main {
     separator Char = ",".charAt(0)!
     letter Char = "Ж".charAt(0)!
     symbol Char = "😀".charAt(0)!

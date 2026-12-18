@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*argument has type 'Int' but parameter expects 'Bool'.*
 
-fn main() {
+fn main {
     assert(1)
 }

@@ -3,7 +3,7 @@
 
 fn invoke(work fn() Unit) = work()
 
-fn main() {
+fn main {
     for value <- [1] {
         invoke { => break }
     }

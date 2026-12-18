@@ -2,6 +2,6 @@
 # .*call expects 2\.\.2 arguments, got 1.*
 
 fn consume(first Int, second Int) {}
-fn main() {
+fn main {
     consume(... { first: 1 })
 }

@@ -15,19 +15,19 @@ type Outcome =
     }
 
 ext Outcome {
-    fn describe() Str = match this {
+    fn describe Str = match this {
         case Left { value } => "left: " + value
         case Right { value } => "right: num " + value
     }
 
-    fn tag() Str = match this {
+    fn tag Str = match this {
         case Left { tag } => tag
         case Right { tag } => tag
     }
 }
 
 
-fn main() {
+fn main {
     left Outcome = Outcome.Left("bad")
     right Outcome = Outcome.Right(7)
 

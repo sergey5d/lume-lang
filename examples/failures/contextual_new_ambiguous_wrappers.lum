@@ -28,4 +28,4 @@ fn check(ready Bool) {
     })
 }
 
-fn main() = check(true)
+fn main = check(true)

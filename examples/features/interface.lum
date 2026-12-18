@@ -2,13 +2,13 @@
 # interface Ada
 
 interface Named {
-    fn name() Str
+    fn name Str
 }
 
 class Person with Named {
     storedName Str
 
-    fn name() Str =
+    fn name Str =
         this.storedName
 }
 
@@ -16,7 +16,7 @@ class Person with Named {
 fn describe(value Named) Str =
     value.name()
 
-fn main() {
+fn main {
     person Person = Person { storedName: "Ada" }
     println("interface", describe(person))
 }

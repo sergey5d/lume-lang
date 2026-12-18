@@ -9,7 +9,7 @@ type LookupKey =
 fn requireEq[T with Eq[T]](value T) = {}
 fn requireHash[T with Hashed[T]](value T) = {}
 
-fn main() {
+fn main {
     position = (10, 20)
     requireEq(position)
     requireHash(position)

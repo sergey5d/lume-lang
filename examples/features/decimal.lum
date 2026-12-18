@@ -25,7 +25,7 @@ fn identity[T](value T) T = value
 
 fn withDefault(value Decimal = 1.25d) Decimal = value
 
-fn main() {
+fn main {
     price = 19.99d
     quantity = 3d
     assert(price * quantity == 59.97d)

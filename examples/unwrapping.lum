@@ -30,7 +30,7 @@ fn twoEithers(value Either[Str, Int], value2 Either[Str, Str]) Either[Str, Int] 
     return Right(item + str.size / 2 + size)
 }
 
-fn main() {
+fn main {
     optionSome = plusOneOption(Some(5))
     optionNone = plusOneOption(None)
 

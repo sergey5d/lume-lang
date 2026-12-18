@@ -35,7 +35,7 @@ ext Either[L, R] {
         case Right { value } => f(value)
     }
 
-    fn merge[when L = R]() L = match this {
+    fn merge[when L = R] L = match this {
         case Left { value } => value
         case Right { value } => value
     }
@@ -45,22 +45,22 @@ ext Either[L, R] {
         case Right { value } => Right(value)
     }
 
-    fn toOption() Option[R] = match this {
+    fn toOption R? = match this {
         case Left { value: _ } => None
         case Right { value } => Some(value)
     }
 
-    fn toResult() Result[R, L] = match this {
+    fn toResult Result[R, L] = match this {
         case Left { value } => Err(value)
         case Right { value } => Ok(value)
     }
 
-    fn expectLeft() L = match this {
+    fn expectLeft L = match this {
         case Left { value } => value
         case Right { value: _ } => panic("expected Either.Left")
     }
 
-    fn expectRight() R = match this {
+    fn expectRight R = match this {
         case Left { value: _ } => panic("expected Either.Right")
         case Right { value } => value
     }

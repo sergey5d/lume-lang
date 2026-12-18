@@ -14,6 +14,6 @@ shape Point3D {
 
 fn consume(point Point) Int = point.x
 
-fn main() {
+fn main {
     consume(Point3D(1, 2, 3))
 }

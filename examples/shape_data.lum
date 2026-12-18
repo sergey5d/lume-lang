@@ -14,7 +14,7 @@
 # named shapes support field-wise updates, methods, and interface conformance
 
 interface Hopper {
-    fn hop() Str
+    fn hop Str
 }
 
 interface Jumper {
@@ -32,11 +32,11 @@ shape Amount with Hopper, Jumper {
         count: 0
     }
 
-    fn reportAmount() {
+    fn reportAmount {
         println("amount:", this.amount)
     }
 
-    fn hop() Str = "Hop-hop"
+    fn hop Str = "Hop-hop"
 
     fn jump(steps Int) Str = "Jump " + steps + " steps"
 }
@@ -53,7 +53,7 @@ a3 Amount = { ...a2, amount: 101, description: a2.description + " updated" }
 
 a4 Amount = { ...a3, amount: 102, count: 7 }
 
-fn main() {
+fn main {
     println(amountAmount)
     println(amountDescr)
     println(a1.count)
