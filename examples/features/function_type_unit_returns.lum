@@ -1,0 +1,53 @@
+# EXPECT:
+# field callback
+# binding callback
+# parameter callback
+# interface callback
+# log: hello
+# log: via binding
+# log: via parameter
+# both ran
+
+# A function type always names its return type, including Unit:
+# `fn Unit` for no parameters, `fn(Str) Unit` with parameters.
+
+interface Notifier {
+    fn onDone -> fn -> Unit
+    fn logger -> fn(Str) -> Unit
+}
+
+class Console with Notifier {
+    callback fn -> Unit = { => println("field callback") }
+
+    fn onDone -> fn -> Unit = { => println("interface callback") }
+    fn logger -> fn(Str) -> Unit = message => println("log: " + message)
+}
+
+fn runTwice(work fn -> Unit) {
+    work()
+    work()
+}
+
+fn runOnce(work fn -> Unit) = work()
+
+fn say(log fn(Str) -> Unit, message Str) = log(message)
+
+fn main {
+    console = Console()
+    console.callback()
+
+    binding fn -> Unit = { => println("binding callback") }
+    binding()
+
+    runOnce { => println("parameter callback") }
+    console.onDone()()
+
+    console.logger()("hello")
+    logger fn(Str) -> Unit = console.logger()
+    logger("via binding")
+    say(console.logger(), "via parameter")
+
+    ticks [Str] = []
+    runTwice { => ticks.add("tick") }
+    if ticks.size == 2 then println("both ran")
+}

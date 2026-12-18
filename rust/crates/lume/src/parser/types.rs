@@ -644,33 +644,19 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn can_start_type_ref(&self) -> bool {
-        // `fn(` starts a function type with parameters and `fn T` a
-        // zero-parameter one. Callers that may sit at the start of a line
-        // (see `parse_optional_return_type`) rule out `fn name` declarations.
+        // In type position `fn` always starts a function type (`fn(Int) -> Str`,
+        // `fn -> Str`); a bare `fn` is reported by `parse_function_type_ref`.
+        // Callers that may sit at the start of a line (see
+        // `parse_optional_return_type`) rule out `fn name` declarations.
         matches!(
             self.current_kind(),
             TokenKind::Identifier
                 | TokenKind::Keyword(Keyword::Shape)
+                | TokenKind::Keyword(Keyword::Fn)
                 | TokenKind::LParen
                 | TokenKind::LBrace
                 | TokenKind::LBracket
-        ) || self.at_function_type_start()
-    }
-
-    /// `fn(`, `fn Str`, `fn [Int]`, `fn { ... }`, or `fn fn(...) T`.
-    pub(super) fn at_function_type_start(&self) -> bool {
-        self.at_keyword(Keyword::Fn)
-            && self.tokens.get(self.index + 1).is_some_and(|next| {
-                matches!(
-                    next.kind,
-                    TokenKind::LParen
-                        | TokenKind::Arrow
-                        | TokenKind::Identifier
-                        | TokenKind::LBracket
-                        | TokenKind::LBrace
-                        | TokenKind::Keyword(Keyword::Fn)
-                )
-            })
+        )
     }
 
     pub(super) fn parse_path_string(&mut self) -> Option<String> {

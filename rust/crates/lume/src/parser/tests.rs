@@ -8320,3 +8320,39 @@ class Box {
         result.diagnostics
     );
 }
+
+#[test]
+fn reports_bare_fn_in_parameter_and_field_types() {
+    for source in [
+        "fn invoke(work fn) = work()\n",
+        "class Button {\n    onClick fn\n}\n",
+        "fn main {\n    var work fn = { => 1 }\n}\n",
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.iter().any(|diag| {
+                diag.code == "invalid_function_type"
+                    && diag
+                        .message
+                        .contains("expected a parameter list or return type after 'fn'")
+            }),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
+    }
+}
+
+#[test]
+fn interface_signature_before_fn_on_next_line_has_no_return_type() {
+    let result = parse(
+        r#"
+interface Factory {
+    fn start
+    fn status Str
+    fn callback fn Str
+    fn other
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+}
