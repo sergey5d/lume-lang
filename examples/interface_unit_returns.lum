@@ -3,26 +3,26 @@
 # implicit
 
 interface ExplicitPrinter {
-    fn printExplicit()
+    fn printExplicit
 }
 
 interface ImplicitPrinter {
-    fn printImplicit()
+    fn printImplicit
 }
 
 class Printer with ExplicitPrinter, ImplicitPrinter {
     # An explicit Unit annotation is valid and matches the interface.
-    fn printExplicit() {
+    fn printExplicit {
         println("explicit")
     }
 
-    fn printImplicit() {
+    fn printImplicit {
         println("implicit")
     }
 }
 
 
-fn main() {
+fn main {
     printer Printer = Printer {}
     # A function type spells out the return type.
     printExplicit fn() Unit = { => printer.printExplicit() }

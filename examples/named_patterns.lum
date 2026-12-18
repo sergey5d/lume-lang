@@ -93,7 +93,7 @@ fn showResult(ok Result[Str, Str], err Result[Str, Str]) {
     }
 }
 
-fn main() Int {
+fn main Int {
     showSome(Some(5))
     showResult(Ok("ready"), Err("failed"))
 

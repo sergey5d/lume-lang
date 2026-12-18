@@ -19,7 +19,7 @@ class Effects {
 fn copyItems[T](items Iterable[T]) [T] =
     Vector.from(items)
 
-fn main() {
+fn main {
     effects = Effects()
     filled = Vector.fill(
         value = effects.mark("value", 7),

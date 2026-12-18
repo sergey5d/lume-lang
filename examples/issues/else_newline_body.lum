@@ -22,7 +22,7 @@ fn unwrap(maybe Int?) Int {
     value
 }
 
-fn main() {
+fn main {
     println(sign(5), sign(0), sign(-5))
     println(unwrap(^7), unwrap(None))
 

@@ -5,6 +5,6 @@ shape Person {
     name Str = "Alex"
 }
 
-fn main() {
+fn main {
     person Person = default { name: "Ada" }
 }

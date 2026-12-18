@@ -3,7 +3,7 @@
 
 public interface Annotated {
     fn annotation[Ann]() AnnotationValue?
-    fn hasAnnotation[Ann]() Bool
+    fn hasAnnotation[Ann] Bool
 }
 
 public interface AnnotationValue {
@@ -33,12 +33,12 @@ public interface Type[A] with Annotated {
     get qualifiedName Str?
     get kind TypeKind
 
-    fn asClass() ClassType[A]?
-    fn asShape() ShapeType[A]?
-    fn asUnion() UnionType[A]?
-    fn asInterface() InterfaceType[A]?
-    fn asObject() ObjectType[A]?
-    fn asAnnotation() AnnotationType[A]?
+    fn asClass ClassType[A]?
+    fn asShape ShapeType[A]?
+    fn asUnion UnionType[A]?
+    fn asInterface InterfaceType[A]?
+    fn asObject ObjectType[A]?
+    fn asAnnotation AnnotationType[A]?
 }
 
 public interface ClassType[A] with Type[A] {

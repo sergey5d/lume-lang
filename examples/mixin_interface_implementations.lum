@@ -3,43 +3,43 @@
 # conflict first
 
 interface Greeter {
-    fn greet() Str
+    fn greet Str
 }
 
 mixin Greeting with Greeter {
-    fn greet() Str = "interface"
+    fn greet Str = "interface"
 }
 
 class OverrideBox with Greeter {
     mix Greeting
 
-    fn greet() Str = "class"
+    fn greet Str = "class"
 }
 
 interface FirstChoice {
-    fn choose() Str
+    fn choose Str
 }
 
 interface SecondChoice {
-    fn choose() Str
+    fn choose Str
 }
 
 mixin FirstImplementation with FirstChoice {
-    fn choose() Str = "first"
+    fn choose Str = "first"
 }
 
 mixin SecondImplementation with SecondChoice {
-    fn choose() Str = "second"
+    fn choose Str = "second"
 }
 
 class PreferFirst with FirstChoice, SecondChoice {
     mix FirstImplementation
     mix SecondImplementation
 
-    fn choose() Str = "first"
+    fn choose Str = "first"
 }
 
-fn main() {
+fn main {
     greeter Greeter = OverrideBox {}
     prefer = PreferFirst {}
 

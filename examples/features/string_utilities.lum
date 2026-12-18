@@ -3,7 +3,7 @@
 
 module examples/string_utilities
 
-fn main() {
+fn main {
     blank Bool = " \t\r\n".isBlank
     assert(blank)
     assert("".isBlank)

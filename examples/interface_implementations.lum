@@ -6,7 +6,7 @@
 # annotation Annotation
 
 interface Labeled {
-    fn label() Str
+    fn label Str
 }
 
 interface Metadata {
@@ -20,7 +20,7 @@ annotation Route with Metadata {
 shape NamedShape with Labeled {
     name Str
 
-    fn label() Str = this.name
+    fn label Str = this.name
 }
 
 
@@ -29,7 +29,7 @@ type Status =
     | class Failed { reason Str }
 
 ext Status {
-    fn label() Str = match this {
+    fn label Str = match this {
         case Ready => "ready"
         case Failed { reason } => reason
     }
@@ -38,13 +38,13 @@ ext Status {
 
 object Greeter with Labeled {
 
-    fn label() Str = this.hello()
+    fn label Str = this.hello()
 
-    fn hello() Str = "hi"
+    fn hello Str = "hi"
 }
 
 
-fn main() {
+fn main {
     named NamedShape = NamedShape { name: "shape-value" }
     namedLabel Labeled = named
     println("shape", namedLabel.label())

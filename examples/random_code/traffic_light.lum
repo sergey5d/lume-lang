@@ -4,7 +4,7 @@ type Side =
     | object EW {}
 
 ext Side {
-    fn reverse() Side {
+    fn reverse Side {
         match this {
             case NS => EW
             case EW => NS
@@ -17,7 +17,7 @@ fn await(side Side, timeout Int) Int {
     return 1
 }
 
-fn set_light() {
+fn set_light {
 }
 
 class TrafficControl {
@@ -35,7 +35,7 @@ class TrafficControl {
         }
     }
 
-    fn getPassed() Int {
+    fn getPassed Int {
         if this.side == NS {
             this.passedNS
         } else {
@@ -43,14 +43,14 @@ class TrafficControl {
         }
     }
 
-    fn reverseAndZero() {
+    fn reverseAndZero {
         this.side := this.side.reverse()
         this.passedNS := 0
         this.passedEW := 0
     }
 }
 
-fn doProcess() {
+fn doProcess {
 
     min Int = 10
     max Int = 1000

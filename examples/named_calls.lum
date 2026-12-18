@@ -19,7 +19,7 @@ fn format(prefix Str, value Int) Str {
     return prefix + value
 }
 
-fn main() Int {
+fn main Int {
     formatter = Formatter {}
 
     println("plain function", format("regular-", 7))

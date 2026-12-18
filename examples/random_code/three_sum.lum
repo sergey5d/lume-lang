@@ -98,7 +98,7 @@ fn printTriplets(label Str, triplets [[Int]]) {
     }
 }
 
-fn main() Int {
+fn main Int {
 
     solver = Solution
 

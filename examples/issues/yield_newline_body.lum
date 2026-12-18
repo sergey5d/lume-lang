@@ -4,7 +4,7 @@
 # 4,6
 # 1
 
-fn main() {
+fn main {
     var after Int = 0
     values = for item <- [1, 2] yield
         item * 2

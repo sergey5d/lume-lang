@@ -2,7 +2,7 @@
 # JAVA_SKIP
 
 public interface Spec {
-    fn it()
+    fn it
 }
 
 ext Bool {

@@ -6,6 +6,6 @@ class Page {
     title Str
 }
 
-fn main() {
+fn main {
     _ Page = Page("Intro")
 }

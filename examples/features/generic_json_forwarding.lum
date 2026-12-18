@@ -21,7 +21,7 @@ class Repository[T] {
     fn read(text Str) Result[T, Str] = load[T](text)
 }
 
-fn main() {
+fn main {
     customers = loadRows[Customer]("""[{"name":"Ada"}]""")!
     assert(customers[0].name == "Ada")
     repository = Repository[Customer]()

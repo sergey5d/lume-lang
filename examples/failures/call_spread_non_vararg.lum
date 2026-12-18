@@ -3,7 +3,7 @@
 
 fn fixed(value Int) = {}
 
-fn main() {
+fn main {
     values = [1, 2]
     fixed(...values)
 }

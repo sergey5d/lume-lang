@@ -33,12 +33,12 @@ public type SeekFrom =
 
 public interface Closeable {
     get closed Bool
-    fn close() Result[Unit, FileError]
+    fn close Result[Unit, FileError]
 }
 
 public interface ByteReader {
     fn read(maxBytes Int) Result[[Byte], FileError]
-    fn readToEnd() Result[[Byte], FileError]
+    fn readToEnd Result[[Byte], FileError]
 }
 
 public interface Seekable {
@@ -48,8 +48,8 @@ public interface Seekable {
 }
 
 public interface TextReader with Closeable {
-    fn readLine() Result[Str?, FileError]
-    fn readToEnd() Result[Str, FileError]
+    fn readLine Result[Str?, FileError]
+    fn readToEnd Result[Str, FileError]
 }
 
 public class FileStream with ByteReader, Seekable, Closeable {
@@ -62,7 +62,7 @@ public class FileStream with ByteReader, Seekable, Closeable {
     fn read(maxBytes Int) Result[[Byte], FileError] =
         panic("FileStream is provided by the active runtime")
 
-    fn readToEnd() Result[[Byte], FileError] =
+    fn readToEnd Result[[Byte], FileError] =
         panic("FileStream is provided by the active runtime")
 
     fn seek(offset Int) Result[Int, FileError] =
@@ -71,7 +71,7 @@ public class FileStream with ByteReader, Seekable, Closeable {
     fn seek(offset Int, from SeekFrom) Result[Int, FileError] =
         panic("FileStream is provided by the active runtime")
 
-    fn close() Result[Unit, FileError] =
+    fn close Result[Unit, FileError] =
         panic("FileStream is provided by the active runtime")
 }
 
@@ -81,13 +81,13 @@ public class TextFileReader with TextReader {
     get path Str = panic("TextFileReader is provided by the active runtime")
     get closed Bool = panic("TextFileReader is provided by the active runtime")
 
-    fn readLine() Result[Str?, FileError] =
+    fn readLine Result[Str?, FileError] =
         panic("TextFileReader is provided by the active runtime")
 
-    fn readToEnd() Result[Str, FileError] =
+    fn readToEnd Result[Str, FileError] =
         panic("TextFileReader is provided by the active runtime")
 
-    fn close() Result[Unit, FileError] =
+    fn close Result[Unit, FileError] =
         panic("TextFileReader is provided by the active runtime")
 }
 

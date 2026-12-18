@@ -32,10 +32,10 @@ class Payload {
 }
 
 fn describe(user User) Str = user.name
-fn createUser() User = User { rawName: "return" }
-fn createPoint() Point = { x: 4, y: 5 }
+fn createUser User = User { rawName: "return" }
+fn createPoint Point = { x: 4, y: 5 }
 
-fn main() {
+fn main {
     user User = { rawName: "Ada" }
     named = User { rawName: "Lin" }
     empty User = new()

@@ -36,7 +36,7 @@ class OrderManager {
         )
     }
 
-    fn checkQueuedOrders() {
+    fn checkQueuedOrders {
         while !this.queue.isEmpty {
             first = this.queue[0]
             if first.status == "NEW" {
@@ -97,7 +97,7 @@ class OrderManager {
         }
     }
 
-    fn testOrders() [Str] {
+    fn testOrders [Str] {
 
         orders = [
             "1234, BUY, BTC, 10, NEW",
@@ -112,7 +112,7 @@ class OrderManager {
 }
 
 
-fn main() {
+fn main {
 
     manager = OrderManager {}
 

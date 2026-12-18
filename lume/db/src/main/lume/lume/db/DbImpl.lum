@@ -3,7 +3,7 @@ module lume/db
 use DbApi/{BoundExec, Database, Exec, Query, Row, RowQuery, Transaction}
 use lume/db/{DbError, JdbcDatabase, JdbcRow, JdbcRowDecoder, JdbcRunner, JdbcTransaction}
 
-private object JdbcRowDecoderCache {
+object JdbcRowDecoderCache {
     private var decoders Map[Str, JdbcRowDecoder] = Map()
 
     fn decoder(targetType Type[_]) Result[JdbcRowDecoder, DbError] {
@@ -24,47 +24,47 @@ private object JdbcRowDecoderCache {
 }
 
 
-private class JdbcRowImpl with Row {
+class JdbcRowImpl with Row {
     private backend JdbcRow
 
     new(backend JdbcRow) {
         this.backend = backend
     }
 
-    fn columns() [Str] = this.backend.columns()
+    fn columns [Str] = this.backend.columns()
 
     fn has(column Str) Bool = this.backend.has(column)
 
     fn value(column Str) Result[Any, DbError] = this.backend.value(column)
 
-    fn nullableValue(column Str) Result[Option[Any], DbError] = this.backend.nullableValue(column)
+    fn nullableValue(column Str) Result[Any?, DbError] = this.backend.nullableValue(column)
 
-    fn decode[T]() Result[T, DbError] {
+    fn decode[T] Result[T, DbError] {
         decoder JdbcRowDecoder = try JdbcRowDecoderCache.decoder(typeOf[T])
         decoder.decode(this.backend)
     }
 
     fn str(column Str) Result[Str, DbError] = this.backend.str(column)
 
-    fn strOpt(column Str) Result[Option[Str], DbError] = this.backend.strOpt(column)
+    fn strOpt(column Str) Result[Str?, DbError] = this.backend.strOpt(column)
 
     fn int(column Str) Result[Int, DbError] = this.backend.intValue(column)
 
-    fn intOpt(column Str) Result[Option[Int], DbError] = this.backend.intOpt(column)
+    fn intOpt(column Str) Result[Int?, DbError] = this.backend.intOpt(column)
 
     fn float(column Str) Result[Float, DbError] = this.backend.floatValue(column)
 
     fn float64(column Str) Result[Float, DbError] = this.backend.float64(column)
 
-    fn floatOpt(column Str) Result[Option[Float], DbError] = this.backend.floatOpt(column)
+    fn floatOpt(column Str) Result[Float?, DbError] = this.backend.floatOpt(column)
 
     fn bool(column Str) Result[Bool, DbError] = this.backend.bool(column)
 
-    fn boolOpt(column Str) Result[Option[Bool], DbError] = this.backend.boolOpt(column)
+    fn boolOpt(column Str) Result[Bool?, DbError] = this.backend.boolOpt(column)
 }
 
 
-private class JdbcQuery with Query {
+class JdbcQuery with Query {
     private runner JdbcRunner
     private sql Str
     private values [Any]
@@ -77,7 +77,7 @@ private class JdbcQuery with Query {
 
     fn bind(values [Any] vararg) Query = JdbcQuery(this.runner, this.sql, values)
 
-    fn rows() Result[[Row], DbError] {
+    fn rows Result[[Row], DbError] {
         jdbcRows [JdbcRow] = try this.runner.query(this.sql, this.values)
         out [Row] = []
 
@@ -88,7 +88,7 @@ private class JdbcQuery with Query {
         Ok(out)
     }
 
-    fn all() Result[[Row], DbError] = this.rows()
+    fn all Result[[Row], DbError] = this.rows()
 
     fn map[T](mapper fn(Row) T) Result[[T], DbError] {
         rows [Row] = try this.rows()
@@ -120,7 +120,7 @@ private class JdbcQuery with Query {
         Ok(out)
     }
 
-    fn decodeAll[T]() Result[[T], DbError] {
+    fn decodeAll[T] Result[[T], DbError] {
         jdbcRows [JdbcRow] = try this.runner.query(this.sql, this.values)
         decoder JdbcRowDecoder = try JdbcRowDecoderCache.decoder(typeOf[T])
         out [T] = []
@@ -142,7 +142,7 @@ private class JdbcQuery with Query {
 }
 
 
-private class JdbcRowQuery with RowQuery {
+class JdbcRowQuery with RowQuery {
     private runner JdbcRunner
     private sql Str
     private values [Any]
@@ -155,7 +155,7 @@ private class JdbcRowQuery with RowQuery {
 
     fn bind(values [Any] vararg) RowQuery = JdbcRowQuery(this.runner, this.sql, values)
 
-    fn row() Result[Option[Row], DbError] {
+    fn row Result[Row?, DbError] {
         rows [Row] = try JdbcQuery(this.runner, this.sql, this.values).rows()
         count Int = rows.size
 
@@ -168,8 +168,8 @@ private class JdbcRowQuery with RowQuery {
         }
     }
 
-    fn map[T](mapper fn(Row) T) Result[Option[T], DbError] {
-        maybeRow Option[Row] = try this.row()
+    fn map[T](mapper fn(Row) T) Result[T?, DbError] {
+        maybeRow Row? = try this.row()
 
         match maybeRow {
             case Some { value as row } => Ok(Some(mapper(row)))
@@ -177,8 +177,8 @@ private class JdbcRowQuery with RowQuery {
         }
     }
 
-    fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[Option[T], DbError] {
-        maybeRow Option[Row] = try this.row()
+    fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[T?, DbError] {
+        maybeRow Row? = try this.row()
 
         match maybeRow {
             case Some { value as row } => {
@@ -192,7 +192,7 @@ private class JdbcRowQuery with RowQuery {
         }
     }
 
-    fn decodeOne[T]() Result[Option[T], DbError] {
+    fn decodeOne[T] Result[T?, DbError] {
         jdbcRows [JdbcRow] = try this.runner.query(this.sql, this.values)
         count Int = jdbcRows.size
 
@@ -213,7 +213,7 @@ private class JdbcRowQuery with RowQuery {
 }
 
 
-private class JdbcExec with Exec {
+class JdbcExec with Exec {
     private runner JdbcRunner
     private sql Str
 
@@ -224,11 +224,11 @@ private class JdbcExec with Exec {
 
     fn bind(values [Any] vararg) BoundExec = JdbcBoundExec(this.runner, this.sql, values)
 
-    fn run() Result[Int, DbError] = this.runner.exec(this.sql)
+    fn run Result[Int, DbError] = this.runner.exec(this.sql)
 }
 
 
-private class JdbcBoundExec with BoundExec {
+class JdbcBoundExec with BoundExec {
     private runner JdbcRunner
     private sql Str
     private values [Any]
@@ -239,11 +239,11 @@ private class JdbcBoundExec with BoundExec {
         this.values = values
     }
 
-    fn run() Result[Int, DbError] = this.runner.exec(this.sql, this.values)
+    fn run Result[Int, DbError] = this.runner.exec(this.sql, this.values)
 }
 
 
-private class JdbcTransactionImpl with Transaction {
+class JdbcTransactionImpl with Transaction {
     private backend JdbcTransaction
 
     new(backend JdbcTransaction) {
@@ -258,15 +258,15 @@ private class JdbcTransactionImpl with Transaction {
 
     fn exec(sql Str, values [Any] vararg) Result[Int, DbError] = this.backend.exec(sql, values)
 
-    fn commit() Result[Unit, DbError] = this.backend.commit()
+    fn commit Result[Unit, DbError] = this.backend.commit()
 
-    fn rollback() Result[Unit, DbError] = this.backend.rollback()
+    fn rollback Result[Unit, DbError] = this.backend.rollback()
 
-    fn close() Result[Unit, DbError] = this.backend.close()
+    fn close Result[Unit, DbError] = this.backend.close()
 }
 
 
-private class JdbcDatabaseImpl with Database {
+class JdbcDatabaseImpl with Database {
     private backend JdbcDatabase
 
     new(backend JdbcDatabase) {
@@ -281,12 +281,12 @@ private class JdbcDatabaseImpl with Database {
 
     fn exec(sql Str, values [Any] vararg) Result[Int, DbError] = this.backend.exec(sql, values)
 
-    fn beginTransaction() Result[Transaction, DbError] {
+    fn beginTransaction Result[Transaction, DbError] {
         backendTx JdbcTransaction = try this.backend.beginTransaction()
         Ok(JdbcTransactionImpl(backendTx))
     }
 
-    fn begin() Result[Transaction, DbError] = this.beginTransaction()
+    fn begin Result[Transaction, DbError] = this.beginTransaction()
 
     fn transactionally[T](work fn(Transaction) Result[T, DbError]) Result[T, DbError] {
         tx Transaction = try this.beginTransaction()
@@ -310,5 +310,5 @@ private class JdbcDatabaseImpl with Database {
         }
     }
 
-    fn close() Result[Unit, DbError] = this.backend.close()
+    fn close Result[Unit, DbError] = this.backend.close()
 }

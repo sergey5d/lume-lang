@@ -4,11 +4,11 @@
 class SecretBox {
     private value Str = "secret"
 
-    fn reveal() Str =
+    fn reveal Str =
         this.value
 }
 
-fn main() {
+fn main {
     box SecretBox = SecretBox {}
     println("private", box.reveal())
 }

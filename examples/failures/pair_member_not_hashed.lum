@@ -5,7 +5,7 @@ class MutableReference {
     id Int
 }
 
-fn main() {
+fn main {
     key [MutableReference, Int] = (MutableReference(1), 2)
     _ = [key: "value"]
 }

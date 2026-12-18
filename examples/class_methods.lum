@@ -9,7 +9,7 @@ class Adder {
 }
 
 
-fn main() Int {
+fn main Int {
     adder Adder = Adder(5)
     println(adder.add(7))
     0

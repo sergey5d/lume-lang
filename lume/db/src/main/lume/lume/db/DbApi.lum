@@ -1,48 +1,48 @@
 module lume/db
 
-use lume/db/ { DbError }
+use lume/db/{DbError}
 
 public interface Row {
-    fn columns() [Str]
+    fn columns [Str]
     fn has(column Str) Bool
     fn value(column Str) Result[Any, DbError]
-    fn nullableValue(column Str) Result[Option[Any], DbError]
-    fn decode[T]() Result[T, DbError]
+    fn nullableValue(column Str) Result[Any?, DbError]
+    fn decode[T] Result[T, DbError]
     fn str(column Str) Result[Str, DbError]
-    fn strOpt(column Str) Result[Option[Str], DbError]
+    fn strOpt(column Str) Result[Str?, DbError]
     fn int(column Str) Result[Int, DbError]
-    fn intOpt(column Str) Result[Option[Int], DbError]
+    fn intOpt(column Str) Result[Int?, DbError]
     fn float(column Str) Result[Float, DbError]
     fn float64(column Str) Result[Float, DbError]
-    fn floatOpt(column Str) Result[Option[Float], DbError]
+    fn floatOpt(column Str) Result[Float?, DbError]
     fn bool(column Str) Result[Bool, DbError]
-    fn boolOpt(column Str) Result[Option[Bool], DbError]
+    fn boolOpt(column Str) Result[Bool?, DbError]
 }
 
 public interface Query {
     fn bind(values [Any] vararg) Query
-    fn rows() Result[[Row], DbError]
-    fn all() Result[[Row], DbError]
+    fn rows Result[[Row], DbError]
+    fn all Result[[Row], DbError]
     fn map[T](mapper fn(Row) T) Result[[T], DbError]
     fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[[T], DbError]
-    fn decodeAll[T]() Result[[T], DbError]
+    fn decodeAll[T] Result[[T], DbError]
 }
 
 public interface RowQuery {
     fn bind(values [Any] vararg) RowQuery
-    fn row() Result[Option[Row], DbError]
-    fn map[T](mapper fn(Row) T) Result[Option[T], DbError]
-    fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[Option[T], DbError]
-    fn decodeOne[T]() Result[Option[T], DbError]
+    fn row Result[Row?, DbError]
+    fn map[T](mapper fn(Row) T) Result[T?, DbError]
+    fn flatMap[T](mapper fn(Row) Result[T, DbError]) Result[T?, DbError]
+    fn decodeOne[T] Result[T?, DbError]
 }
 
 public interface Exec {
     fn bind(values [Any] vararg) BoundExec
-    fn run() Result[Int, DbError]
+    fn run Result[Int, DbError]
 }
 
 public interface BoundExec {
-    fn run() Result[Int, DbError]
+    fn run Result[Int, DbError]
 }
 
 public interface Transaction {
@@ -50,9 +50,9 @@ public interface Transaction {
     fn queryRow(sql Str, values [Any] vararg) RowQuery
     fn exec(sql Str) Exec
     fn exec(sql Str, values [Any] vararg) Result[Int, DbError]
-    fn commit() Result[Unit, DbError]
-    fn rollback() Result[Unit, DbError]
-    fn close() Result[Unit, DbError]
+    fn commit Result[Unit, DbError]
+    fn rollback Result[Unit, DbError]
+    fn close Result[Unit, DbError]
 }
 
 public interface Database {
@@ -60,8 +60,8 @@ public interface Database {
     fn queryRow(sql Str, values [Any] vararg) RowQuery
     fn exec(sql Str) Exec
     fn exec(sql Str, values [Any] vararg) Result[Int, DbError]
-    fn beginTransaction() Result[Transaction, DbError]
-    fn close() Result[Unit, DbError]
-    fn begin() Result[Transaction, DbError]
+    fn beginTransaction Result[Transaction, DbError]
+    fn close Result[Unit, DbError]
+    fn begin Result[Transaction, DbError]
     fn transactionally[T](work fn(Transaction) Result[T, DbError]) Result[T, DbError]
 }

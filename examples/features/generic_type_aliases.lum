@@ -49,7 +49,7 @@ fn keep[T](value AppResult[T]) AppResult[T] = value
 fn sameValue[X](value Identity[X]) Identity[X] = value
 fn echoRemote(value ImportedResult[Customer]) ImportedResult[Customer] = value
 
-fn main() {
+fn main {
     loaded AppResult[Int] = loadCustomer(7)
     same Result[Int, AppError] = loaded
     assert(same! == 7)

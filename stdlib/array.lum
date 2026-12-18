@@ -9,7 +9,7 @@ interface ArrayApi[T] with Iterable[T] {
     get first T?
     get last T?
 
-    fn clone() Array[T]
+    fn clone Array[T]
 
     fn map[X](f fn(T) X) Array[X]
     fn forEach(f fn(T) Unit)
@@ -25,7 +25,7 @@ interface ArrayApi[T] with Iterable[T] {
     fn indexOf(value T) Int?
 
     fn zip[X](other Array[X]) Array[{ left T, right X }]
-    fn zipWithIndex() Array[{ item T, index Int }]
+    fn zipWithIndex Array[{ item T, index Int }]
 
     get size Int
 }

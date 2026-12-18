@@ -7,16 +7,16 @@ use module_alias_support/customers/storage as sameCustomerStore
 
 fn countRows(rows customerStore.CustomerRows[Str]) Int = rows.size
 fn load(id Int) Str = "local:" + id.toStr()
-fn prefix() Str = "local:"
+fn prefix Str = "local:"
 
 class PrefixView {
     prefix Str
-    fn read() Str = prefix
+    fn read Str = prefix
 }
 
 fn useLoader(callback fn(Int) Str) Str = callback(3)
 
-fn main() {
+fn main {
     assert(customerStore.load(7) == "customer:7")
     assert(auditStore.load(8) == "audit:8")
     assert(sameCustomerStore.load(9) == "customer:9")

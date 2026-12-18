@@ -23,7 +23,7 @@ class AssetPrices {
         this.asset2PriceMap = this.makePrices()
     }
 
-    fn makePrices() [Str: [[Str, Float]]] {
+    fn makePrices [Str: [[Str, Float]]] {
         result [Str: [[Str, Float]]] = []
 
         for asset <- this.assets {
@@ -99,7 +99,7 @@ class AssetPrices {
 }
 
 
-fn main() {
+fn main {
 
     fn printResults(results [Str]?) = match results {
         case Some { value as list } => list.forEach { elem =>

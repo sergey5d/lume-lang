@@ -240,7 +240,7 @@ type Outcome =
     | object Cancelled {}
 
 ext Outcome {
-    fn result() Str = match this {
+    fn result Str = match this {
         case Success { value } => value
         case Failure { message } => "Failed: " + message
         case Cancelled => "Cancelled"
@@ -813,7 +813,7 @@ not part of the prelude; specs are executed by the test runner:
 use spec/*
 
 class PrimitiveSpec with Spec {
-    fn it() {
+    fn it {
         5.shouldBe(5)
         "ok".shouldBe("ok")
     }
@@ -861,16 +861,16 @@ object Routes {
 }
 
 @Route { path: ROUTE_PATH }
-fn status() Str = "ok"
+fn status Str = "ok"
 
 @Route { path: "/health" }
-fn health() Str = "ok"
+fn health Str = "ok"
 
 @Route { path: Routes.HEALTH }
-fn healthFromObject() Str = "ok"
+fn healthFromObject Str = "ok"
 
 @Route { path: "/health", method: "POST" }
-fn health2() Str = "ok"
+fn health2 Str = "ok"
 
 @Metadata {
     text: "literal",
@@ -882,7 +882,7 @@ fn health2() Str = "ok"
     tags: ["a", "b"],
     nested: { name: Routes.HEALTH, value: 1 }
 }
-fn richMetadata() Str = "ok"
+fn richMetadata Str = "ok"
 ```
 
 Annotation arguments are compile-time metadata values. They may only be literals, stable constants, aggregate literals made from allowed values, or constant expressions composed from allowed values:
@@ -950,7 +950,7 @@ Examples:
 
 ```txt
 interface Named {
-    fn label() Str
+    fn label Str
 }
 
 class Box[T] {
@@ -996,7 +996,7 @@ class Parser {
     }
 
     interface Input {
-        fn read() Str?
+        fn read Str?
     }
 
     object Defaults {
@@ -1035,7 +1035,7 @@ allowed in functions, methods, constructors, getters, lambdas, or nested
 executable blocks:
 
 ```txt
-fn process() {
+fn process {
     shape Entry { value Int } # invalid
 }
 ```
@@ -1047,7 +1047,7 @@ function, method, constructor, getter, or lambda body. A `fn` inside an `if`,
 `while`, `for`, `match` arm, or another nested block is invalid; move it to the
 direct callable body.
 
-Arbitrary statements such as `if`, `for`, `match`, `defer`, or expression statements are not valid at top level. Put executable code inside a function such as `fn main() { ... }`.
+Arbitrary statements such as `if`, `for`, `match`, `defer`, or expression statements are not valid at top level. Put executable code inside a function such as `fn main { ... }`.
 
 ## Variable Declarations
 
@@ -1281,7 +1281,7 @@ new(value, other)                # positional construction; parentheses, not bra
 - Classification selects only the first expression; postfix and infix parsing
   continue normally.
 - Bare `{}` is always the Unit value in expression position, even in a typed
-  initializer. `fn noop() {}`, `fn noop2() = {}`, `x => {}`, and `return {}` all
+  initializer. `fn noop {}`, `fn noop2 = {}`, `x => {}`, and `return {}` all
   produce Unit. `()` is call syntax, not a value.
 - Braces required by declarations and control flow (`class Marker {}`,
   `if ... {}`) remain body delimiters.
@@ -1292,7 +1292,7 @@ result = {
     left + right
 }
 
-fn origin() Point = { x: 0, y: 0 }
+fn origin Point = { x: 0, y: 0 }
 mapper = value => { x: value, y: 0 }
 
 point Point = match ready {
@@ -1305,12 +1305,12 @@ points = for value <- values yield {
     y: 0
 }
 
-fn readX() Int = { x: 1 }.x      # construction, then member access
-fn answer() Int = { 40 } + 2     # block, then infix
-fn calculation() Int = { 40 }    # a bare block body stays a block
+fn readX Int = { x: 1 }.x      # construction, then member access
+fn answer Int = { 40 } + 2     # block, then infix
+fn calculation Int = { 40 }    # a bare block body stays a block
 
-fn noop() {}                     # Unit body
-fn noop2() = {}                  # Unit value
+fn noop {}                     # Unit body
+fn noop2 = {}                  # Unit value
 ```
 
 ### Target selection
@@ -1328,7 +1328,7 @@ anonymous shape from their fields.
 fn makePoint(x Int, y Int) Point = { x: x, y: y }
 rollups[key] := { count: 0, total: 0 }
 describe({ name: "Cara", age: 14 })        # parameter supplies the schema
-fn narrow() Rollup? = source().map(r => { ...r })
+fn narrow Rollup? = source().map(r => { ...r })
 pair [Point, Point] = ({ x: 1, y: 2 }, { x: 3, y: 4 })
 points [Point] = for value <- [1, 2] yield { x: value, y: 0 }
 
@@ -1354,9 +1354,9 @@ other site, including return expressions, call arguments, nested inputs,
 indexed assignment, and `yield`, class construction names the class:
 
 ```txt
-fn createCache() Cache = Cache {}          # name the class in a return
-fn invalidCache() Cache = {}               # error: Unit is not a Cache
-fn createCache() Cache {}                  # error: empty Unit body does not return Cache
+fn createCache Cache = Cache {}          # name the class in a return
+fn invalidCache Cache = {}               # error: Unit is not a Cache
+fn createCache Cache {}                  # error: empty Unit body does not return Cache
 
 save(User { name: "Ada", age: 42 })
 save({ name: "Ada", age: 42 })             # invalid when save expects a class
@@ -1447,7 +1447,7 @@ named = Settings()
 namedFields = Settings {}
 names [Str] = []            # empty Vector literal
 
-fn noop() = {}            # Unit
+fn noop = {}            # Unit
 unknown Any = {}          # Unit widened to Any
 wrong Settings = {}       # error: Unit is not Settings
 unknownTarget = new()      # error: no concrete expected target
@@ -1546,9 +1546,9 @@ including when a signature omits its `Unit` return type:
 
 ```txt
 interface Worker {
-    fn start()
-    fn status() Str
-    fn createCallback() fn() Str
+    fn start
+    fn status Str
+    fn createCallback fn() Str
 }
 ```
 
@@ -1575,7 +1575,7 @@ When the return type is omitted, the callable returns `Unit` regardless of its
 body spelling:
 
 ```txt
-fn reset() {
+fn reset {
     this.value := 0
 }
 
@@ -1585,7 +1585,7 @@ private fn addEmbeddingLine(lines [Str], label Str, value Str?) {
     }
 }
 
-fn announce() = println("ready")
+fn announce = println("ready")
 
 fn isMissing(value Int?) Bool = value is None
 ```
@@ -1602,18 +1602,21 @@ callback that returns no useful value. See the
 
 ### Getters
 
-Methods use `fn` and getters use `get`. A method always has a parameter list,
-including an empty `()`, while a getter has no parameter list:
+Methods use `fn` and getters use `get`. The difference is application: a
+method is always called with parentheses, `point.coordinates()`, while a getter
+is read without them, `point.coordinates`. A declaration lists parameters only
+when it has some; a zero-parameter method is written `fn name Type`, and the
+empty `fn name() Type` form is accepted and formatted to it:
 
 ```txt
-fn coordinates() [Int, Int] = (x, y)  # method returning a pair
-get coordinates [Int, Int] = (x, y)    # getter returning a pair
+fn coordinates [Int, Int] = (x, y)   # method returning a pair
+get coordinates [Int, Int] = (x, y)  # getter returning a pair
 
-fn values() [Int] = items             # method returning a vector
-get values [Int] = items               # getter returning a vector
+fn values [Int] = items              # method returning a vector
+get values [Int] = items             # getter returning a vector
 
-fn callback() fn() Int = action       # method returning a function
-get callback fn() Int = action         # getter returning a function
+fn callback fn() Int = action        # method returning a function
+get callback fn() Int = action       # getter returning a function
 ```
 
 `get` is contextual:
@@ -1643,9 +1646,10 @@ interface Positioned {
 ```
 
 The keyword makes bracket-leading return types unambiguous. A bracket touching
-a method or getter name begins a generic clause; after a space it is the return
-type. A getter's clause may only hold `when` conditions, which make the getter
-available on receivers that satisfy them:
+a function, method, or getter name begins a generic clause; after a space it is
+the return type, so `fn empty[T] [T] = []` is generic in `T` and returns a
+vector. A getter's clause may only hold `when` conditions, which make the
+getter available on receivers that satisfy them:
 
 ```txt
 class Pair[L, R] {
@@ -1669,7 +1673,7 @@ field-versus-method precedence:
 class Amount {
     label Str
 
-    fn label() Str = this.label  # invalid: field/method collision
+    fn label Str = this.label  # invalid: field/method collision
 }
 ```
 
@@ -1778,7 +1782,7 @@ fn invoke[T with Callable](value T) =
     value.call()
 
 class Merger[L, R] {
-    fn merge[when L = R]() L =
+    fn merge[when L = R] L =
         ...
 }
 
@@ -1829,7 +1833,7 @@ value Str = left.merge()
 Runtime type metadata is available for ordinary generic parameters:
 
 ```txt
-fn metadata[T]() Type[T] = typeOf[T]
+fn metadata[T] Type[T] = typeOf[T]
 
 fn decode[T](text Str) Result[T, Str] = Json.decode[T](text)
 
@@ -2103,11 +2107,11 @@ own implementation:
 ```txt
 class Counter {
     value Int
-    fn inc() Int = this.value + 1
+    fn inc Int = this.value + 1
 }
 
 ext Counter {
-    fn doubled() Int = this.value * 2
+    fn doubled Int = this.value * 2
 }
 
 counter = Counter { value: 3 }
@@ -2145,7 +2149,7 @@ interface Sized {
 mixin CollectionParts with Sized {
     get nonEmpty Bool = this.size > 0
 
-    fn describe() Str =
+    fn describe Str =
         if this.nonEmpty { "has elements" } else { "empty" }
 }
 
@@ -2219,7 +2223,7 @@ mixin CounterParts {
     private var count Int
     new(start Int = 0) { this.count = start }
     get current Int = count
-    fn increment() { count := count + 1 }
+    fn increment { count := count + 1 }
 }
 
 class Counter { mix CounterParts }
@@ -2533,7 +2537,7 @@ Class:
 ```txt
 class Box[T] with Named {
     value T
-    fn label() Str = "box"
+    fn label Str = "box"
 }
 ```
 
@@ -2571,17 +2575,17 @@ Shape:
 shape Point {
     x Int
     y Int
-    fn sum() Int = this.x + this.y
+    fn sum Int = this.x + this.y
 }
 
 interface Named {
-    fn label() Str
+    fn label Str
 }
 
 shape NamedPoint with Named {
     x Int
     y Int
-    fn label() Str = this.x + "," + this.y
+    fn label Str = this.x + "," + this.y
 }
 
 origin = Point(0, 0)
@@ -2634,7 +2638,7 @@ Named object:
 object MathBox {
     value Int = 5
 
-    fn valuePlusOne() Int = this.value + 1
+    fn valuePlusOne Int = this.value + 1
     fn double(value Int) Int = value * 2
 }
 
@@ -2653,7 +2657,7 @@ value = object {
     count Int = 4
     label Str = "items"
 
-    fn describe() Str = this.label + ": " + this.count.toStr()
+    fn describe Str = this.label + ": " + this.count.toStr()
 }
 ```
 
@@ -2672,7 +2676,7 @@ To create an anonymous nominal interface implementation, use `object with`:
 greeter Greeter = object with Greeter {
     greeting Str = "hello"
 
-    fn greet() Str = greeting
+    fn greet Str = greeting
 }
 ```
 
@@ -2716,7 +2720,7 @@ No forwarding `get id Int = this.id` declaration is required. The interface
 exposes only read access, even when the backing field is mutable. Mutating the
 field through its concrete type is visible through existing interface views.
 Private and internal fields do not satisfy the contract, and an ordinary
-zero-argument method such as `fn id() Int` is not a getter implementation.
+zero-argument method such as `fn id Int` is not a getter implementation.
 Classes, shapes, and named or anonymous objects may instead compute the value
 with an explicit getter. This choice belongs to the implementation, not the
 interface. A getter or stored field does not implement an ordinary `fn` method.
@@ -2731,7 +2735,7 @@ class Service with Readable, Writable {
 }
 
 value = object with Readable, Writable {
-    fn read() Str = "value"
+    fn read Str = "value"
     fn write(value Str) = {}
 }
 ```
@@ -3031,8 +3035,8 @@ type:
 names [Str] = []                 # empty vector
 counts [Str: Int] = []          # empty map
 
-fn emptyNames() [Str] = []
-fn emptyCounts() [Str: Int] = []
+fn emptyNames [Str] = []
+fn emptyCounts [Str: Int] = []
 
 consumeNames([])                  # valid when the parameter is [Str]
 consumeCounts([])                 # valid when the parameter is [Str: Int]
@@ -4678,7 +4682,7 @@ interface Eq[T] {
 }
 
 interface Hashed[T] with Eq[T] {
-    fn hash() Int
+    fn hash Int
 }
 
 class Map[K with Hashed[K], V] {
@@ -4703,7 +4707,7 @@ class StableId with Hashed[StableId] {
     value Int
 
     fn equals(other StableId) Bool = this.value == other.value
-    fn hash() Int = this.value
+    fn hash Int = this.value
 }
 
 shape CacheKey {
@@ -4896,7 +4900,7 @@ a = 1
 - and this also stays valid:
 
 ```txt
-fn value() Int =
+fn value Int =
     1 + 2
 
 if flag {

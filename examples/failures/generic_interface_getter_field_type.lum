@@ -9,7 +9,7 @@ class User[T] with Identified[T] {
     var id T
 }
 
-fn main() {
+fn main {
     user = User[Int](1)
     user.id := "wrong type"
 }

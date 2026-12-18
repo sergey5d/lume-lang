@@ -5,6 +5,6 @@ shape User {
     name Str
 }
 
-fn main() {
+fn main {
     user User = new()
 }

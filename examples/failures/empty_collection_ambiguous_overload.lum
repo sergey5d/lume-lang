@@ -8,6 +8,6 @@ class Consumer {
 }
 
 
-fn main() {
+fn main {
     consumer = Consumer([])
 }

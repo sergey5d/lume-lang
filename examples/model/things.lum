@@ -3,18 +3,18 @@
 module things
 
 public interface Named {
-    fn label() Str
+    fn label Str
 }
 
 public class A with Named {
 
-    fn label() Str = "A"
+    fn label Str = "A"
 }
 
 
 public class B with Named {
 
-    fn label() Str = "B"
+    fn label Str = "B"
 }
 
 

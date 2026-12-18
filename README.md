@@ -150,14 +150,14 @@ shape CustomerSummary {
 
 interface OrderSource {
     get name Str
-    fn load() Result[[Order], Str]
+    fn load Result[[Order], Str]
 }
 
 class JsonOrderSource with OrderSource {
     name Str
     text Str
 
-    fn load() Result[[Order], Str] {
+    fn load Result[[Order], Str] {
         batch = try Json.decode[OrderBatch](text)
         Ok(batch.orders)
     }
@@ -213,7 +213,7 @@ fn printReport(source OrderSource) {
     }
 }
 
-fn main() {
+fn main {
     source OrderSource = JsonOrderSource {
         name: "Daily orders"
         text: raw"""{"orders": [

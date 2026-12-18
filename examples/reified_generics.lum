@@ -16,12 +16,12 @@ class Inspector {
     fn valueTypeName[A](value A) Str =
         typeOf[A].name !
 
-    fn namedTypeName[A]() Str =
+    fn namedTypeName[A] Str =
         typeOf[A].name !
 }
 
 
-fn main() Int {
+fn main Int {
     user User = User { name: "Ada" }
     inspector Inspector = Inspector {}
 

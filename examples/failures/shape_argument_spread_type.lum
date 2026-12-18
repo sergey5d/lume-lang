@@ -2,6 +2,6 @@
 # .*argument has type 'Str' but parameter expects 'Int'.*
 
 fn consume(value Int) {}
-fn main() {
+fn main {
     consume(... { value: "wrong" })
 }

@@ -5,6 +5,6 @@ shape Point {
     x Int
 }
 
-fn main() {
+fn main {
     id = Point(1).referenceId
 }

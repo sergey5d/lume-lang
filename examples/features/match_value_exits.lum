@@ -121,7 +121,7 @@ fn plain(number Int) Int {
     value
 }
 
-fn main() {
+fn main {
     println(show(incremented(true)), show(incremented(false)))
     println(show(passthrough(true)), show(passthrough(false)))
     printValue(false)

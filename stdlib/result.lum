@@ -13,7 +13,7 @@ ext Result[T, E] {
 
     get isErr Bool = !this.isOk
 
-    fn expectErr() E = match this {
+    fn expectErr E = match this {
         case Ok { value: _ } => panic("expected Result.Err")
         case Err { error } => error
     }
@@ -23,12 +23,12 @@ ext Result[T, E] {
         case Err { error: _ } => fallback()
     }
 
-    fn toOption() T? = match this {
+    fn toOption T? = match this {
         case Ok { value } => Some(value)
         case Err { error: _ } => None
     }
 
-    fn toEither() Either[E, T] = match this {
+    fn toEither Either[E, T] = match this {
         case Ok { value } => Right(value)
         case Err { error } => Left(error)
     }

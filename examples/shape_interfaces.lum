@@ -7,14 +7,14 @@
 # pixel-is-named false
 
 interface Named {
-    fn label() Str
+    fn label Str
 }
 
 shape PointView with Named {
     x Int
     y Int
 
-    fn label() Str = this.x + "," + this.y
+    fn label Str = this.x + "," + this.y
 
     fn move(dx Int, dy Int) PointView = PointView {
         x: this.x + dx
@@ -28,7 +28,7 @@ class Pixel {
     y Int
 }
 
-fn main() {
+fn main {
     point PointView = PointView(3, 4)
     moved = point.move(10, 20)
     named Named = point

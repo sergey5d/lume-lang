@@ -4,25 +4,25 @@
 # solo
 
 interface Reader {
-    fn read() Str
+    fn read Str
 }
 
 interface Closer {
-    fn close()
+    fn close
 }
 
-fn main() {
+fn main {
     handler = object with Reader, Closer {
         source Str = "x"
 
-        fn read() Str = source
-        fn close() = println("closed")
+        fn read Str = source
+        fn close = println("closed")
     }
 
     soloReader Reader = object with Reader {
         source Str = "solo"
 
-        fn read() Str = source
+        fn read Str = source
     }
 
     println(handler.read())

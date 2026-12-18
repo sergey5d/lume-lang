@@ -5,19 +5,19 @@
 # 0
 
 interface WorkerLike {
-    fn doWork() Int
+    fn doWork Int
 }
 
 class Worker with WorkerLike {
-    fn doWork() Int = 7
+    fn doWork Int = 7
 }
 
 class Other with WorkerLike {
-    fn doWork() Int = 3
+    fn doWork Int = 3
 }
 
 class Slacker with WorkerLike {
-    fn doWork() Int = -1
+    fn doWork Int = -1
 }
 
 fn describe(value WorkerLike) {
@@ -36,7 +36,7 @@ fn describe(value WorkerLike) {
     }
 }
 
-fn main() Int {
+fn main Int {
     describe(Worker {})
     describe(Other {})
     describe(Slacker {})

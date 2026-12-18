@@ -4,11 +4,11 @@
 class Counter {
     count Int
 
-    fn bad() Int {
+    fn bad Int {
         count = 1
         count
     }
 }
 
 
-fn main() {}
+fn main {}

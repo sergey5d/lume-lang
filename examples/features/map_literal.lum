@@ -12,14 +12,14 @@
 # map keys 4
 # 0
 
-fn makeKey() Str = "made"
+fn makeKey Str = "made"
 
 shape PersonKey {
     name Str
     id Int
 }
 
-fn main() Int {
+fn main Int {
     dynamicKey = "dynamic"
 
     builtIn [Str: Int] = [

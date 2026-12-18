@@ -1,7 +1,7 @@
 # EXPECT:
 # yield 6
 
-fn main() {
+fn main {
     values = for value <- [1, 2, 3] yield value * 2
 
     third = values.at(2) ?? panic("expected third value")

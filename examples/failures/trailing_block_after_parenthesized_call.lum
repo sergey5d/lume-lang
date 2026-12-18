@@ -4,7 +4,7 @@
 fn it(title Str, block fn() Unit) =
     block()
 
-fn main() {
+fn main {
     it("bad") { () =>
         println("this should be passed as an explicit argument")
     }

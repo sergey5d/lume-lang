@@ -34,11 +34,11 @@ class Cursor {
         this.seek(Location(-1, -1))
     }
 
-    fn isValid() Bool = this.valid
+    fn isValid Bool = this.valid
 
     fn get() Location = this.current
 
-    fn advance() {
+    fn advance {
         if this.valid {
             this.seek(Location(this.current.docId, this.current.position + 1))
         }
@@ -84,7 +84,7 @@ class Cursor {
 }
 
 
-fn toBeOrNotToBe() {
+fn toBeOrNotToBe {
 
     documents [Str] = [
         "to be",
@@ -163,7 +163,7 @@ fn toBeOrNotToBe() {
     }
 }
 
-fn main() Int {
+fn main Int {
     documents [Str] = [
         "cat dog cat",
         "bird cat",

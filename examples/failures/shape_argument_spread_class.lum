@@ -3,6 +3,6 @@
 
 class Options { value Int }
 fn consume(value Int) {}
-fn main() {
+fn main {
     consume(...Options(1))
 }

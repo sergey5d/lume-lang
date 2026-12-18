@@ -6,6 +6,6 @@ shape Point {
     y Str
 }
 
-fn main() {
+fn main {
     point Point = { x: 4, y: 5 }
 }

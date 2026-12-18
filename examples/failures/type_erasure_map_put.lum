@@ -1,9 +1,9 @@
 # FAIL_REGEX:
 # .*argument has type 'Int' but parameter expects captured key type of Map\[_, Str\].*
 
-fn intStrMap() [Int: Str] = []
+fn intStrMap [Int: Str] = []
 
-fn main() {
+fn main {
     keyErased [_: Str] = intStrMap()
     keyErased.put(1, "one")
 }

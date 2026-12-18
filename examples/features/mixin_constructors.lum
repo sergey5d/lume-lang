@@ -54,10 +54,10 @@ internal mixin Configured with Labeled {
     }
 
     get doubled Int = stored * 2
-    fn describe() Str = this.label
+    fn describe Str = this.label
 }
 
-fn initialLabel() Str {
+fn initialLabel Str {
     Trace.add("F")
     "label"
 }
@@ -65,7 +65,7 @@ fn initialLabel() Str {
 class ExplicitOwner with Labeled {
     label Str = initialLabel()
     mix Configured(marked("A", 5))
-    fn describe() Str = "O"
+    fn describe Str = "O"
 
     new() {
         assert(this.doubled == 10)
@@ -158,12 +158,12 @@ interface Counted { get count Int }
 mixin CounterParts {
     var count Int
     new(start Int = 0) { this.count = start }
-    fn increment() { count := count + 1 }
+    fn increment { count := count + 1 }
 }
 
 class Counter with Counted { mix CounterParts }
 
-fn main() {
+fn main {
     owner = ImplicitOwner(5)
     assert(owner.base == 5 && owner.amount == 5 && owner.adjusted == 6)
     named ImplicitOwner = { base: 8 }

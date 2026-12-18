@@ -40,7 +40,7 @@ fn dietPlanPerformance(calories [Int], k Int, lower Int, upper Int) Int {
     points
 }
 
-fn main() Int {
+fn main Int {
     println("sample1", dietPlanPerformance([1, 2, 3, 4, 5], 1, 3, 3))
     println("sample2", dietPlanPerformance([3, 2], 2, 0, 1))
     println("sample3", dietPlanPerformance([6, 5, 0, 0], 2, 1, 5))

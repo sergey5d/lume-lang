@@ -24,7 +24,7 @@ shape Point3D {
 fn requireEq[T with Eq[T]](value T) = {}
 fn requireHash[T with Hashed[T]](value T) = {}
 
-fn main() {
+fn main {
     point = Point(1, 2)
     same = Position(2, 1)
     different = Position(1, 2)

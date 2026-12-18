@@ -9,7 +9,7 @@ type JobState =
     object Ready {}
     | object Running {}
 
-fn main() {
+fn main {
     state ConnectionState = ConnectionState.Ready
     match state {
         case Ready => println("ready")

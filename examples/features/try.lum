@@ -6,7 +6,7 @@ fn increment(value Int?) Int? {
     Some(item + 1)
 }
 
-fn main() {
+fn main {
     value = increment(Some(2)) ?? panic("expected incremented value")
     println("try", value)
 }

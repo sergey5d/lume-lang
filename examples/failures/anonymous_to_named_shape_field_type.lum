@@ -6,7 +6,7 @@ shape Profile {
     age Int
 }
 
-fn main() {
+fn main {
     anonymous = {
         name: "Ada"
         age: "thirty-seven"

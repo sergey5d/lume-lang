@@ -2,6 +2,6 @@
 # .*callable has no parameter named 'typo'.*
 
 fn consume(value Int) {}
-fn main() {
+fn main {
     consume(... { value: 1, typo: 2 })
 }

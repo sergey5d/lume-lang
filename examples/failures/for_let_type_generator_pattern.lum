@@ -3,7 +3,7 @@
 
 class Worker {}
 
-fn main() {
+fn main {
     values [Any] = [Worker()]
 
     for let worker Worker <- values {

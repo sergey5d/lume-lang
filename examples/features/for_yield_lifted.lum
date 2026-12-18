@@ -23,7 +23,7 @@ fn eitherAdd(left Either[Str, Int], right Either[Str, Int]) Either[Str, Int] {
     Right(x + y)
 }
 
-fn main() Int {
+fn main Int {
     optionValue Int? = optionAdd(Some(2), Some(5))
     let Some { value as optionNumber } = optionValue else return 1
     println("option " + optionNumber)

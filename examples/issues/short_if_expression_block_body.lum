@@ -35,7 +35,7 @@ fn contextualBlock(flag Bool) { items [Int] } {
     if flag then { items: [] } else { items: [1] }
 }
 
-fn main() {
+fn main {
     for flag <- [true, false] {
         assert(shapeExpression(flag) == shapeBlock(flag))
         assert(arithmeticExpression(flag) == arithmeticBlock(flag))

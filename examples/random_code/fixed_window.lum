@@ -32,12 +32,12 @@ class FixedWindowRateLimiter {
         true
     }
 
-    fn reset() {
+    fn reset {
         map.clear()
     }
 }
 
-fn main() {
+fn main {
 
     limiter = FixedWindowRateLimiter { windowSize: 5, limit: 5 }
 

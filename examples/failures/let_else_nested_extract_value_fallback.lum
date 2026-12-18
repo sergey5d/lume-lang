@@ -3,7 +3,7 @@
 
 class User { name Str }
 
-fn main() {
+fn main {
     candidate User? = None
     let User { name } <- candidate else "Unknown"
     println(name)

@@ -133,7 +133,7 @@ fn syntax4(rows [Row]) {
     }
 }
 
-fn main() {
+fn main {
     rows [Row] = [
         Row(0, 0, "1"),
         Row(0, 1, "2"),

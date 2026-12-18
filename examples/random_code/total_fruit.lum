@@ -80,7 +80,7 @@ fn totalFruit(fruits [Int]) Int {
     maxFruits
 }
 
-fn main() Int {
+fn main Int {
     println("sample1", totalFruit([1, 2, 1]))
     println("sample2", totalFruit([0, 1, 2, 2]))
     println("sample3", totalFruit([1, 2, 3, 2, 2]))

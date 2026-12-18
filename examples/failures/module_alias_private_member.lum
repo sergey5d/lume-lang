@@ -3,6 +3,6 @@
 
 use features/module_alias_support/customers/storage as customerStore
 
-fn main() {
+fn main {
     println(customerStore.prefix())
 }

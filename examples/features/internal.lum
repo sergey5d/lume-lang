@@ -2,17 +2,17 @@ module internal_visibility
 
 # Internal declarations and members are shared by files in this module, but
 # they are not visible to other modules.
-internal fn moduleGreeting() Str = "hello"
+internal fn moduleGreeting Str = "hello"
 
 class Counter {
     internal var value Int = 0
 
-    internal fn increment() = this.value += 1
+    internal fn increment = this.value += 1
 
-    fn current() Int = this.value
+    fn current Int = this.value
 }
 
-fn main() {
+fn main {
     counter = Counter {}
     counter.increment()
     println(moduleGreeting(), counter.current())

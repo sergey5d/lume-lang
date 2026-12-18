@@ -52,11 +52,11 @@ class TokenBucket {
         true
     }
 
-    fn currentTokens() Int = this.tokens
+    fn currentTokens Int = this.tokens
 }
 
 
-fn main() {
+fn main {
     # Capacity 5, refilling 1 token per tick.
     bucket = TokenBucket(5, 1)
 

@@ -1,6 +1,6 @@
 # FAIL_REGEX:
 # .*union variant 'None' does not accept call syntax; use 'None'.*
 
-fn main() {
+fn main {
     value Int? = None()
 }

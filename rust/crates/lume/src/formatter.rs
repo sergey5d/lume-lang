@@ -570,6 +570,9 @@ fn collect_function_rewrites(
         collect_type_rewrites(ty, tokens, rewrites);
     }
     collect_explicit_unit_return(&function.return_type, rewrites);
+    if function.params.is_empty() {
+        collect_empty_parameter_list(tokens, function.span.start, rewrites);
+    }
     for annotation in &function.annotations {
         collect_annotation_rewrites(annotation, tokens, rewrites);
     }
@@ -603,6 +606,9 @@ fn collect_method_rewrites(
     collect_redundant_visibility(tokens, method.span.start, Keyword::Public, rewrites);
     if !method.getter {
         collect_explicit_unit_return(&method.return_type, rewrites);
+        if method.params.is_empty() {
+            collect_empty_parameter_list(tokens, method.span.start, rewrites);
+        }
     }
     for annotation in &method.annotations {
         collect_annotation_rewrites(annotation, tokens, rewrites);
@@ -618,6 +624,52 @@ fn collect_method_rewrites(
     }
     if let Some(body) = &method.body {
         collect_callable_body_rewrites(body, method.span, tokens, rewrites);
+    }
+}
+
+/// Removes the empty `()` after a named zero-parameter function or method:
+/// `fn name() T` is accepted, `fn name T` is canonical. Operator methods such
+/// as `fn -() Vec` keep their parentheses because `fn - Vec` reads as a type.
+fn collect_empty_parameter_list(
+    tokens: &[Token],
+    declaration_start: usize,
+    rewrites: &mut SourceRewrites<'_>,
+) {
+    let Some(keyword) = tokens
+        .iter()
+        .position(|token| token.span.start == declaration_start)
+    else {
+        return;
+    };
+    let mut index = keyword + 1;
+    if tokens.get(index).map(|token| token.kind) != Some(TokenKind::Identifier) {
+        return;
+    }
+    index += 1;
+    if tokens.get(index).map(|token| token.kind) == Some(TokenKind::LBracket) {
+        let mut depth = 0usize;
+        loop {
+            let Some(token) = tokens.get(index) else {
+                return;
+            };
+            index += 1;
+            match token.kind {
+                TokenKind::LBracket => depth += 1,
+                TokenKind::RBracket => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    if let (Some(open), Some(close)) = (tokens.get(index), tokens.get(index + 1))
+        && open.kind == TokenKind::LParen
+        && close.kind == TokenKind::RParen
+    {
+        rewrites.replace(open.span.start, close.span.end, "");
     }
 }
 
@@ -1843,18 +1895,26 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_empty_parameter_lists_on_declarations() {
+        assert_formatted(
+            "fn status() Str = \"ok\"\nfn empty[T]() [T] = []\nfn run() {\nprintln(status())\n}\nclass Vec {\nx Int\nfn -() Vec = Vec(-this.x)\nfn label() Str = \"vec\"\nfn make[T]() [T] = []\nget size Int = 1\n}\ninterface Labeled {\nfn label() Str\n}\n",
+            "fn status Str = \"ok\"\nfn empty[T] [T] = []\nfn run {\n    println(status())\n}\nclass Vec {\n    x Int\n    fn -() Vec = Vec(-this.x)\n    fn label Str = \"vec\"\n    fn make[T] [T] = []\n    get size Int = 1\n}\ninterface Labeled {\n    fn label Str\n}\n",
+        );
+    }
+
+    #[test]
     fn canonicalizes_option_type_annotations() {
         assert_formatted(
-            "type MaybeId = Option[Int]\nshape Envelope {\nvalue Option[Str]\nget optionalValue Option[Str] = value\nfn echo(input Option[Int]) Option[Int] = input\n}\nfn keep[T](value T) T = value\nfn main() {\nvalues [Option[Int]] = [None]\nlocal Option[Int] = keep[Option[Int]](values[0])\nreader fn(Option[Int]) Option[Str] =\n(item Option[Int]) => None\nprintln(typeOf[Option[Int]])\n}\n",
-            "type MaybeId = Int?\nshape Envelope {\n    value Str?\n    get optionalValue Str? = value\n    fn echo(input Int?) Int? = input\n}\nfn keep[T](value T) T = value\nfn main() {\n    values [Int?] = [None]\n    local Int? = keep[Int?](values[0])\n    reader fn(Int?) Str? =\n        (item Int?) => None\n    println(typeOf[Int?])\n}\n",
+            "type MaybeId = Option[Int]\nshape Envelope {\nvalue Option[Str]\nget optionalValue Option[Str] = value\nfn echo(input Option[Int]) Option[Int] = input\n}\nfn keep[T](value T) T = value\nfn main {\nvalues [Option[Int]] = [None]\nlocal Option[Int] = keep[Option[Int]](values[0])\nreader fn(Option[Int]) Option[Str] =\n(item Option[Int]) => None\nprintln(typeOf[Option[Int]])\n}\n",
+            "type MaybeId = Int?\nshape Envelope {\n    value Str?\n    get optionalValue Str? = value\n    fn echo(input Int?) Int? = input\n}\nfn keep[T](value T) T = value\nfn main {\n    values [Int?] = [None]\n    local Int? = keep[Int?](values[0])\n    reader fn(Int?) Str? =\n        (item Int?) => None\n    println(typeOf[Int?])\n}\n",
         );
     }
 
     #[test]
     fn canonicalizes_simple_extraction_bindings_to_extract_or() {
         assert_formatted(
-            "fn parse(minutesText Str) Int? {\nlet minutes <- Int.parse(minutesText) else return None\nSome(minutes)\n}\nfn fallback(value Int?) Int {\nlet item <- value else 42\nitem\n}\nfn main() {\nfor value <- [Some(1), None] {\nlet item <- value else continue\nlet next <- value else break\nprintln(item, next)\n}\n}\n",
-            "fn parse(minutesText Str) Int? {\n    minutes = Int.parse(minutesText) ?? return None\n    Some(minutes)\n}\nfn fallback(value Int?) Int {\n    item = value ?? 42\n    item\n}\nfn main() {\n    for value <- [Some(1), None] {\n        item = value ?? continue\n        next = value ?? break\n        println(item, next)\n    }\n}\n",
+            "fn parse(minutesText Str) Int? {\nlet minutes <- Int.parse(minutesText) else return None\nSome(minutes)\n}\nfn fallback(value Int?) Int {\nlet item <- value else 42\nitem\n}\nfn main {\nfor value <- [Some(1), None] {\nlet item <- value else continue\nlet next <- value else break\nprintln(item, next)\n}\n}\n",
+            "fn parse(minutesText Str) Int? {\n    minutes = Int.parse(minutesText) ?? return None\n    Some(minutes)\n}\nfn fallback(value Int?) Int {\n    item = value ?? 42\n    item\n}\nfn main {\n    for value <- [Some(1), None] {\n        item = value ?? continue\n        next = value ?? break\n        println(item, next)\n    }\n}\n",
         );
     }
 
@@ -1938,7 +1998,7 @@ fn loops(values [Int?]) Int {
     }
     total
 }
-fn main() {
+fn main {
     println(
         early(None), early(Some(5)), resultValue(Err("missing")),
         eitherValue(Right(3)), nested(Some(None), Some(9)),
@@ -1983,28 +2043,28 @@ fn main() {
     #[test]
     fn optional_shorthand_preserves_comments_and_literal_text() {
         assert_formatted(
-            "# Option[Int] stays in this comment\ntype Multiline = Option[\nInt,\n]\ntype Commented = Option[\n# payload comment\nInt,\n]\nfn text() Str = \"Option[Int]\"\n",
-            "# Option[Int] stays in this comment\ntype Multiline = Int?\ntype Commented = Option[\n    # payload comment\n    Int,\n]\nfn text() Str = \"Option[Int]\"\n",
+            "# Option[Int] stays in this comment\ntype Multiline = Option[\nInt,\n]\ntype Commented = Option[\n# payload comment\nInt,\n]\nfn text Str = \"Option[Int]\"\n",
+            "# Option[Int] stays in this comment\ntype Multiline = Int?\ntype Commented = Option[\n    # payload comment\n    Int,\n]\nfn text Str = \"Option[Int]\"\n",
         );
     }
 
     #[test]
     fn optional_shorthand_does_not_rewrite_value_indexing() {
         assert_formatted(
-            "fn main() {\nOption = [0]\nInt = 0\nhandlers = [() => 5]\nvalue Option[Str] = None\nprintln(handlers[Option[Int]]())\n}\n",
-            "fn main() {\n    Option = [0]\n    Int = 0\n    handlers = [() => 5]\n    value Str? = None\n    println(handlers[Option[Int]]())\n}\n",
+            "fn main {\nOption = [0]\nInt = 0\nhandlers = [() => 5]\nvalue Option[Str] = None\nprintln(handlers[Option[Int]]())\n}\n",
+            "fn main {\n    Option = [0]\n    Int = 0\n    handlers = [() => 5]\n    value Str? = None\n    println(handlers[Option[Int]]())\n}\n",
         );
     }
 
     #[test]
     fn formats_blocks_continuations_and_trailing_whitespace() {
         let result = format(
-            "fn main() Unit {\nprintln(\"start\")  \nvalue = 1 +\n2\nif true {\nprintln(value)\n}\n}\n",
+            "fn main Unit {\nprintln(\"start\")  \nvalue = 1 +\n2\nif true {\nprintln(value)\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn main() {\n    println(\"start\")\n    value = 1 +\n        2\n    if true {\n        println(value)\n    }\n}\n"
+            "fn main {\n    println(\"start\")\n    value = 1 +\n        2\n    if true {\n        println(value)\n    }\n}\n"
         );
     }
 
@@ -2016,7 +2076,7 @@ fn main() {
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn calculate(input Int) Int = input\nfn identity[T](input T) T = input\nclass Calculator {\n    fn calculate(input Int) Int = input\n    fn convert[T]() T = panic(\"missing\")\n}\n"
+            "fn calculate(input Int) Int = input\nfn identity[T](input T) T = input\nclass Calculator {\n    fn calculate(input Int) Int = input\n    fn convert[T] T = panic(\"missing\")\n}\n"
         );
     }
 
@@ -2033,43 +2093,42 @@ fn main() {
     #[test]
     fn formats_fn_declarations_and_function_types() {
         assert_formatted(
-            "interface Worker {\nfn start()\nfn status() Str\nfn callback() fn () Str\n}\nfn normalize (value Str) Str=value.trim()\nfn main() {\ncallback fn (Str) Str=normalize\n}\n",
-            "interface Worker {\n    fn start()\n    fn status() Str\n    fn callback() fn() Str\n}\nfn normalize(value Str) Str = value.trim()\nfn main() {\n    callback fn(Str) Str = normalize\n}\n",
+            "interface Worker {\nfn start\nfn status Str\nfn callback fn () Str\n}\nfn normalize (value Str) Str=value.trim()\nfn main {\ncallback fn (Str) Str=normalize\n}\n",
+            "interface Worker {\n    fn start\n    fn status Str\n    fn callback fn() Str\n}\nfn normalize(value Str) Str = value.trim()\nfn main {\n    callback fn(Str) Str = normalize\n}\n",
         );
     }
 
     #[test]
     fn indentation_does_not_extend_an_unbraced_lambda() {
         let result = format(
-            "fn main() Unit {\nmapper fn(Int) Int = value =>\n        value + 1\n        next = 2\nprintln(mapper(next))\n}\n",
+            "fn main Unit {\nmapper fn(Int) Int = value =>\n        value + 1\n        next = 2\nprintln(mapper(next))\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn main() {\n    mapper fn(Int) Int = value =>\n        value + 1\n    next = 2\n    println(mapper(next))\n}\n"
+            "fn main {\n    mapper fn(Int) Int = value =>\n        value + 1\n    next = 2\n    println(mapper(next))\n}\n"
         );
     }
 
     #[test]
     fn preserves_multiline_string_contents() {
         let result = format(
-            "fn main() Unit {\n    text = \"\"\"first\n  second   \nthird\"\"\"\nprintln(text)\n}",
+            "fn main Unit {\n    text = \"\"\"first\n  second   \nthird\"\"\"\nprintln(text)\n}",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn main() {\n    text = \"\"\"first\n  second   \nthird\"\"\"\n    println(text)\n}\n"
+            "fn main {\n    text = \"\"\"first\n  second   \nthird\"\"\"\n    println(text)\n}\n"
         );
     }
 
     #[test]
     fn aligns_comma_separated_entries_and_closing_delimiters() {
-        let result =
-            format("fn main() Unit {\nvalues = [\n1,\n2\n]\npoint = {\nx: 1,\ny: 2\n}\n}\n");
+        let result = format("fn main Unit {\nvalues = [\n1,\n2\n]\npoint = {\nx: 1,\ny: 2\n}\n}\n");
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn main() {\n    values = [\n        1,\n        2\n    ]\n    point = {\n        x: 1,\n        y: 2\n    }\n}\n"
+            "fn main {\n    values = [\n        1,\n        2\n    ]\n    point = {\n        x: 1,\n        y: 2\n    }\n}\n"
         );
     }
 
@@ -2087,12 +2146,11 @@ fn main() {
 
     #[test]
     fn normalizes_map_type_colon_spacing() {
-        let result =
-            format("fn main() Unit {\nspaced [Str : Int] = []\ncompact [Str:Int] = []\n}\n");
+        let result = format("fn main Unit {\nspaced [Str : Int] = []\ncompact [Str:Int] = []\n}\n");
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn main() {\n    spaced [Str: Int] = []\n    compact [Str: Int] = []\n}\n"
+            "fn main {\n    spaced [Str: Int] = []\n    compact [Str: Int] = []\n}\n"
         );
     }
 
@@ -2130,7 +2188,7 @@ fn main() {
     fn formats_direct_declaration_construction() {
         assert_formatted(
             "class User {name Str}\nfn main(){\nuser User={name:\"Ada\"}\n}\n",
-            "class User { name Str }\nfn main() {\n    user User = { name: \"Ada\" }\n}\n",
+            "class User { name Str }\nfn main {\n    user User = { name: \"Ada\" }\n}\n",
         );
     }
 
@@ -2153,20 +2211,20 @@ fn main() {
     #[test]
     fn preserves_interleaved_named_argument_and_shape_spread_order() {
         assert_formatted(
-            "fn main() {\nreport(\"ready\",...options(),error=mark(5),...more())\nreport(\n\"ready\",\n...options(),\nerror=mark(5),\n...more(),\namount=mark(11)\n)\n}\n",
-            "fn main() {\n    report(\"ready\", ...options(), error = mark(5), ...more())\n    report(\n        \"ready\",\n        ...options(),\n        error = mark(5),\n        ...more(),\n        amount = mark(11)\n    )\n}\n",
+            "fn main {\nreport(\"ready\",...options(),error=mark(5),...more())\nreport(\n\"ready\",\n...options(),\nerror=mark(5),\n...more(),\namount=mark(11)\n)\n}\n",
+            "fn main {\n    report(\"ready\", ...options(), error = mark(5), ...more())\n    report(\n        \"ready\",\n        ...options(),\n        error = mark(5),\n        ...more(),\n        amount = mark(11)\n    )\n}\n",
         );
     }
 
     #[test]
     fn formats_zero_argument_braced_lambdas() {
         let result = format(
-            "fn invoke(work fn() Int) Int = work()\nfn main() {\nwork fn() Int={=>\nfirst=1\nfirst + 2\n}\ninvoke {=>\nwork()\n}\ninvoke({=>4})\n}\n",
+            "fn invoke(work fn() Int) Int = work()\nfn main {\nwork fn() Int={=>\nfirst=1\nfirst + 2\n}\ninvoke {=>\nwork()\n}\ninvoke({=>4})\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn invoke(work fn() Int) Int = work()\nfn main() {\n    work fn() Int = { =>\n        first = 1\n        first + 2\n    }\n    invoke { =>\n        work()\n    }\n    invoke({ => 4 })\n}\n"
+            "fn invoke(work fn() Int) Int = work()\nfn main {\n    work fn() Int = { =>\n        first = 1\n        first + 2\n    }\n    invoke { =>\n        work()\n    }\n    invoke({ => 4 })\n}\n"
         );
         assert_eq!(format(&result.text).text, result.text);
     }
@@ -2222,20 +2280,20 @@ fn main() {
     #[test]
     fn removes_only_visibility_modifiers_that_match_the_scope_default() {
         let result = format(
-            "private fn helper() Unit {}\npublic fn api() Unit {}\nprivate type Name = Str\nprivate class Hidden {\npublic value Int\nprivate secret Int\npublic get visible Int = value\npublic fn read() Int = value\n}\n",
+            "private fn helper Unit {}\npublic fn api Unit {}\nprivate type Name = Str\nprivate class Hidden {\npublic value Int\nprivate secret Int\npublic get visible Int = value\npublic fn read Int = value\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn helper() {}\npublic fn api() {}\ntype Name = Str\nclass Hidden {\n    value Int\n    private secret Int\n    get visible Int = value\n    fn read() Int = value\n}\n"
+            "fn helper {}\npublic fn api {}\ntype Name = Str\nclass Hidden {\n    value Int\n    private secret Int\n    get visible Int = value\n    fn read Int = value\n}\n"
         );
     }
 
     #[test]
     fn preserves_whole_module_aliases() {
         assert_formatted(
-            "use customers / storage  as  customerStore\nuse audit/storage as auditStore\nuse models/User as Customer\nfn main() {\ncustomerStore.load(1)\n}\n",
-            "use customers/storage as customerStore\nuse audit/storage as auditStore\nuse models/User as Customer\nfn main() {\n    customerStore.load(1)\n}\n",
+            "use customers / storage  as  customerStore\nuse audit/storage as auditStore\nuse models/User as Customer\nfn main {\ncustomerStore.load(1)\n}\n",
+            "use customers/storage as customerStore\nuse audit/storage as auditStore\nuse models/User as Customer\nfn main {\n    customerStore.load(1)\n}\n",
         );
     }
 
@@ -2303,8 +2361,8 @@ fn main() {
     #[test]
     fn indents_nested_short_if_bodies_and_their_owning_else() {
         assert_formatted(
-            "fn main() {\nif true then\nif false then\nprintln(\"inner true\")\nelse\nprintln(\"inner else\")\nprintln(\"after\")\n}\n",
-            "fn main() {\n    if true then\n        if false then\n            println(\"inner true\")\n        else\n            println(\"inner else\")\n    println(\"after\")\n}\n",
+            "fn main {\nif true then\nif false then\nprintln(\"inner true\")\nelse\nprintln(\"inner else\")\nprintln(\"after\")\n}\n",
+            "fn main {\n    if true then\n        if false then\n            println(\"inner true\")\n        else\n            println(\"inner else\")\n    println(\"after\")\n}\n",
         );
     }
 
@@ -2382,7 +2440,7 @@ fn main() {
         let source = r#"fn describe(value Int) Str =
 if value == 0 then { "zero" } else if value > 0 then { "positive" } else "negative"
 
-fn main() {
+fn main {
 for value <- [-1, 0, 1] do { println(describe(value)) }
 var count = 0
 while count < 2 do
@@ -2394,7 +2452,7 @@ for value <- [3] do { println(value) }
         let expected = r#"fn describe(value Int) Str =
     if value == 0 { "zero" } else if value > 0 { "positive" } else "negative"
 
-fn main() {
+fn main {
     for value <- [-1, 0, 1] { println(describe(value)) }
     var count = 0
     while count < 2 { count += 1 }
@@ -2418,36 +2476,36 @@ fn main() {
     #[test]
     fn inline_record_argument_does_not_consume_lambda_indentation() {
         let result = format(
-            "fn main() Unit {\nargs { verbose Bool, help Bool }=\nOS.args.fold({verbose: false, help : false}, (acc, arg) => {\nif arg == \"--verbose\" {\n{...acc, verbose: true}\n} else if arg == \"--help\" {\n{...acc, help: true}\n} else {\nacc\n}\n})\n}\n",
+            "fn main Unit {\nargs { verbose Bool, help Bool }=\nOS.args.fold({verbose: false, help : false}, (acc, arg) => {\nif arg == \"--verbose\" {\n{...acc, verbose: true}\n} else if arg == \"--help\" {\n{...acc, help: true}\n} else {\nacc\n}\n})\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn main() {\n    args { verbose Bool, help Bool } =\n        OS.args.fold({ verbose: false, help: false }, (acc, arg) => {\n            if arg == \"--verbose\" {\n                { ...acc, verbose: true }\n            } else if arg == \"--help\" {\n                { ...acc, help: true }\n            } else {\n                acc\n            }\n        })\n}\n"
+            "fn main {\n    args { verbose Bool, help Bool } =\n        OS.args.fold({ verbose: false, help: false }, (acc, arg) => {\n            if arg == \"--verbose\" {\n                { ...acc, verbose: true }\n            } else if arg == \"--help\" {\n                { ...acc, help: true }\n            } else {\n                acc\n            }\n        })\n}\n"
         );
     }
 
     #[test]
     fn normalizes_horizontal_spacing_without_changing_literals_or_comments() {
         let result = format(
-            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\nget coordinates  [Int, Int] = ( 1, 2 )\nfn label() Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
+            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\nget coordinates  [Int, Int] = ( 1, 2 )\nfn label Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    get coordinates [Int, Int] = (1, 2)\n    fn label() Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
+            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    get coordinates [Int, Int] = (1, 2)\n    fn label Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
         );
     }
 
     #[test]
     fn preserves_equals_before_assignment_style_callable_body() {
         let result = format(
-            "class Counter {\nprivate var value Int = 0\nfn reset() Unit =\nthis.value := 0\n}\n",
+            "class Counter {\nprivate var value Int = 0\nfn reset Unit =\nthis.value := 0\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "class Counter {\n    private var value Int = 0\n    fn reset() =\n        this.value := 0\n}\n"
+            "class Counter {\n    private var value Int = 0\n    fn reset =\n        this.value := 0\n}\n"
         );
         assert_eq!(format(&result.text).text, result.text);
         assert!(format(&result.text).diagnostics.is_empty());
@@ -2456,12 +2514,12 @@ fn main() {
     #[test]
     fn canonicalizes_unit_returns_and_callable_block_bodies() {
         let result = format(
-            "interface Action {\nfn run() Unit\nget invalid Unit\n}\nclass Worker {\nfn run() Unit = {\nprintln(\"run\")\n}\nfn answer() Int = {\n42\n}\nget count Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback() fn() Unit = () => {}\nfn make() { x Int } = { x: 1 }\n",
+            "interface Action {\nfn run Unit\nget invalid Unit\n}\nclass Worker {\nfn run Unit = {\nprintln(\"run\")\n}\nfn answer Int = {\n42\n}\nget count Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback fn() Unit = () => {}\nfn make { x Int } = { x: 1 }\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "interface Action {\n    fn run()\n    get invalid Unit\n}\nclass Worker {\n    fn run() {\n        println(\"run\")\n    }\n    fn answer() Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback() fn() Unit = () => {}\nfn make() { x Int } = { x: 1 }\n"
+            "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback fn() Unit = () => {}\nfn make { x Int } = { x: 1 }\n"
         );
     }
 
@@ -2475,7 +2533,7 @@ fn main() {
 
     #[test]
     fn formatting_is_idempotent() {
-        let first = format("fn main() Unit {\nprintln(\"ok\")\n}");
+        let first = format("fn main Unit {\nprintln(\"ok\")\n}");
         assert!(!first.has_errors());
         let second = format(&first.text);
         assert!(!second.has_errors());

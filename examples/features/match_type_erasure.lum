@@ -7,13 +7,13 @@
 # 0
 
 interface Named {
-    fn label() Str
+    fn label Str
 }
 
 class Worker with Named {
     name Str
 
-    fn label() Str = this.name
+    fn label Str = this.name
 }
 
 class Amount {
@@ -52,7 +52,7 @@ fn describeNamedWorker(value Named) {
     }
 }
 
-fn main() Int {
+fn main Int {
     describeVector([1, 2, 3])
     describeClass(Worker("Ada"))
     describeShape(Amount(7, "usd"))

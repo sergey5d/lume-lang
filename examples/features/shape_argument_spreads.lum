@@ -51,7 +51,7 @@ class Trace {
         value
     }
 
-    fn options() { first Int, second Int } {
+    fn options { first Int, second Int } {
         text := text + "S"
         { second: mark("B", 2), first: mark("X", 99) }
     }
@@ -68,7 +68,7 @@ fn service(trace Trace) Service {
     Service()
 }
 
-fn main() {
+fn main {
     verify(methodA(... { value: "heh", error: 5, whoAteMyCookie: 10d }), 5, 10d)
     options = { error: 6, whoAteMyCookie: 11d }
     error = 6

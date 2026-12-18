@@ -5,6 +5,6 @@ shape Settings {
     retries Int = 3
 }
 
-fn main() {
+fn main {
     settings Settings = {}
 }

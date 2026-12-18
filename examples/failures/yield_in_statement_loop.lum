@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*yield is only valid inside a loop used as an expression, such as 'items = for item <- source \{ yield item \}'.*
 
-fn main() {
+fn main {
     var remaining = 3
     while remaining > 0 {
         remaining -= 1

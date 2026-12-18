@@ -20,7 +20,7 @@ fn next(label Str, value Int) Int {
     value + 1
 }
 
-fn main() Int {
+fn main Int {
     var count Int = 0
     while count < 3 {
         println("block " + count)

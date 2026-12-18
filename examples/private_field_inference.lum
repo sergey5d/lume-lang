@@ -8,11 +8,11 @@ class CounterBox {
     private count = 1
     private var hits = 0
 
-    fn bump() {
+    fn bump {
         this.hits += this.count
     }
 
-    fn total() Int = this.hits
+    fn total Int = this.hits
 }
 
 
@@ -23,7 +23,7 @@ object Greeter {
 }
 
 
-fn main() Int {
+fn main Int {
     box = CounterBox {}
     box.bump()
     box.bump()

@@ -14,7 +14,7 @@ class Saver {
     fn save(admin Admin) = {}
 }
 
-fn main() {
+fn main {
     saver = Saver()
     saver.save(new("Ada"))
 }

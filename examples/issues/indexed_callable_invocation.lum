@@ -17,10 +17,10 @@ class HandlerService {
     fn echo[T](value T) T = value
 }
 
-fn metadata[T]() Type[T] =
+fn metadata[T] Type[T] =
     typeOf[T]
 
-fn main() {
+fn main {
     handlers [fn() Int] = [() => 26]
     index = 0
     service = HandlerService(handlers)

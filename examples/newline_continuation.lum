@@ -22,14 +22,14 @@
 # lambda continuation 8 9
 # total 80
 
-fn helper() Int =
+fn helper Int =
     3 +
     4
 
-fn splitValue() Int =
+fn splitValue Int =
     5
 
-fn main() {
+fn main {
     split =
         5
 
