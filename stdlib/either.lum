@@ -23,7 +23,7 @@ ext Either[L, R] {
         case Right { value: _ } => panic("Either has no left value")
     }
 
-    fn orElse(fallback fn() Either[L, R]) Either[L, R] = match this {
+    fn orElse(fallback fn Either[L, R]) Either[L, R] = match this {
         case Left { value: _ } => fallback()
         case Right { value } => Right(value)
     }

@@ -37,7 +37,7 @@ fn forwarded[T](value T) Type[T] = inferred(value)
 
 fn inferred[T](value T) Type[T] = typeOf[T]
 
-fn delayed[T] fn() Type[T] = { => metadata[T]() }
+fn delayed[T] fn Type[T] = { => metadata[T]() }
 
 fn usesOrdinaryIdentifiers[T](reified Str, __type_T Str) Str =
     reified + __type_T + typeOf[T].name!

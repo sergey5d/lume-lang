@@ -1,0 +1,55 @@
+# EXPECT:
+# start
+# ok
+# cb
+# 7
+# 42
+# 1
+# 5
+# n3
+# 9
+# 2
+# opt
+# 2
+# legacy
+
+interface Factory {
+    fn start
+    fn status Str
+    fn createCallback fn Str
+    fn legacy fn Int
+}
+
+class Impl with Factory {
+    fn start = println("start")
+    fn status Str = "ok"
+    fn createCallback fn Str = { => "cb" }
+    fn legacy fn Int = { => 7 }
+    get creator fn Int = { => 42 }
+}
+
+fn invoke(work fn Int) Int = work()
+fn create fn Int = { => 5 }
+fn nested fn fn(Int) Str = { => (n Int) => "n" + n.toStr() }
+
+fn main {
+    impl = Impl()
+    impl.start()
+    println(impl.status())
+    println(impl.createCallback()())
+    println(impl.legacy()())
+    println(impl.creator())
+    println(invoke { => 1 })
+    println(create()())
+    println(nested()()(3))
+    work fn Int = { => 9 }
+    println(work())
+    callbacks [fn Int] = [{ => 5 }, work]
+    println(callbacks.size)
+    maybe (fn Str)? = Some({ => "opt" })
+    println(maybe!())
+    list fn [Int] = { => [1, 2] }
+    println(list().size)
+    legacyBinding fn Str = { => "legacy" }
+    println(legacyBinding())
+}

@@ -18,7 +18,7 @@ ext Result[T, E] {
         case Err { error } => error
     }
 
-    fn orElse(fallback fn() Result[T, E]) Result[T, E] = match this {
+    fn orElse(fallback fn Result[T, E]) Result[T, E] = match this {
         case Ok { value } => Ok(value)
         case Err { error: _ } => fallback()
     }

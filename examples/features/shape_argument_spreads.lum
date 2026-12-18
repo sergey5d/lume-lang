@@ -35,8 +35,8 @@ fn last[T](first T, second T) T = second
 fn keep[T](value T) T = value
 fn itemCount(items [Int]) Int = items.size
 fn pointSum(point Point) Int = point.x + point.y
-fn useCallback(first fn() Int, second Int) Int = second
-fn readTwice(first Int, second fn() Int) Int = first + second() + second()
+fn useCallback(first fn Int, second Int) Int = second
+fn readTwice(first Int, second fn Int) Int = first + second() + second()
 fn sum(values [Int] vararg) Int = values.fold(0, (acc, value) => acc + value)
 
 object StaticService {

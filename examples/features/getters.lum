@@ -24,7 +24,7 @@ shape Point {
 }
 
 class Factory {
-    get creator fn() Int = () => 42
+    get creator fn Int = () => 42
 }
 
 fn main {

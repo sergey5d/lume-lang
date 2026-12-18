@@ -249,7 +249,7 @@
       "patterns": [
         {
           "name": "entity.name.function.lume",
-          "match": "(?<=\\bfn\\s)[a-zA-Z_][A-Za-z0-9_]*"
+          "match": "(?<=\\bfn\\s)[a-z_][A-Za-z0-9_]*"
         },
         {
           "name": "entity.name.function.lume",

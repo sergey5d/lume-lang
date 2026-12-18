@@ -434,7 +434,7 @@ if true {
     assert!(
         result.diagnostics.iter().any(|diag| {
             diag.code == "unexpected_top_level_statement"
-                && diag.message.contains("fn main() { ... }")
+                && diag.message.contains("fn main { ... }")
         }),
         "{:#?}",
         result.diagnostics
@@ -2152,9 +2152,10 @@ fn rejects_by_name_parameters_in_every_callable_kind() {
     ] {
         let result = parse(source);
         assert!(
-            result.diagnostics.iter().any(|diag| {
-                diag.code == "by_name_parameter" && diag.message.contains("fn() T")
-            }),
+            result
+                .diagnostics
+                .iter()
+                .any(|diag| { diag.code == "by_name_parameter" && diag.message.contains("fn T") }),
             "{source}: {:#?}",
             result.diagnostics
         );
@@ -8195,6 +8196,60 @@ fn apply(f fn(q Int) Int) Int = f(1)
         result.diagnostics.iter().any(|diag| {
             diag.code == "invalid_function_type" && diag.message.contains("not 'fn(q Int) ...'")
         }),
+        "{:#?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn parses_zero_parameter_function_types_without_parens() {
+    let result = parse(
+        r#"
+interface Factory {
+    fn start
+    fn status Str
+    fn createCallback fn Str
+    fn legacy fn() Int
+}
+fn invoke(work fn Int) Int = work()
+fn create fn Int = { => 5 }
+fn nested fn fn(Int) Str = { => (n Int) => "n" }
+fn main {
+    work fn Int = { => 9 }
+    callbacks [fn Int] = [work]
+    maybe Option[fn Str] = None
+    list fn [Int] = { => [1] }
+    legacy fn() Str = { => "legacy" }
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+}
+
+#[test]
+fn reports_bare_fn_in_function_typed_bindings() {
+    let result = parse(
+        r#"
+fn main {
+    printQ fn = { => 1 }
+}
+"#,
+    );
+    assert!(
+        result.diagnostics.iter().any(|diag| {
+            diag.code == "invalid_function_type"
+                && diag
+                    .message
+                    .contains("expected a parameter list or return type after 'fn'")
+        }),
+        "{:#?}",
+        result.diagnostics
+    );
+    assert!(
+        !result
+            .diagnostics
+            .iter()
+            .any(|diag| diag.code == "missing_statement_separator"),
         "{:#?}",
         result.diagnostics
     );

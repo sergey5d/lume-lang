@@ -20,7 +20,7 @@ mixin CollectionParts with Sized {
     fn describe Str =
         if this.nonEmpty { "has elements" } else { "empty" }
 
-    fn describeLater fn() Str = () => this.describe()
+    fn describeLater fn Str = () => this.describe()
 }
 
 class Bag with Sized, Described {
@@ -112,7 +112,7 @@ fn main {
     assert(!empty.nonEmpty && empty.describe() == "empty")
     assert(full.nonEmpty && full.describe() == "has elements")
     assert(full.viaMember() == "has elements")
-    callback fn() Str = full.describe
+    callback fn Str = full.describe
     assert(callback() == "has elements")
     replacement = AlwaysNonEmpty()
     assert(replacement.size == 0 && replacement.describe() == "has elements")

@@ -285,9 +285,9 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    /// `name fn(` can only begin a binding with a function type, never an
-    /// expression, so its parse errors are reported instead of being discarded
-    /// by the speculative binding parse.
+    /// `name fn` on one line can only begin a binding with a function type,
+    /// never an expression, so its parse errors are reported instead of being
+    /// discarded by the speculative binding parse.
     fn starts_function_typed_binding(&self) -> bool {
         if !self.at(TokenKind::Identifier) {
             return false;
@@ -296,12 +296,7 @@ impl<'a> Parser<'a> {
         let Some(next) = self.tokens.get(self.index + 1) else {
             return false;
         };
-        next.kind == TokenKind::Keyword(Keyword::Fn)
-            && next.span.start_pos.line == name_line
-            && self
-                .tokens
-                .get(self.index + 2)
-                .is_some_and(|token| token.kind == TokenKind::LParen)
+        next.kind == TokenKind::Keyword(Keyword::Fn) && next.span.start_pos.line == name_line
     }
 
     fn parse_function_typed_binding_stmt(&mut self) -> Option<BindingStmt> {
@@ -370,7 +365,10 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_binding(&mut self, mutable: bool) -> Option<Binding> {
         let (name, start) = self.expect_binding_name("expected binding name")?;
-        let ty = if self.binding_type_starts_on_same_line(start) && self.can_start_type_ref() {
+        // A bare `fn` is parsed as a type so it gets the function-type error.
+        let ty = if self.binding_type_starts_on_same_line(start)
+            && (self.can_start_type_ref() || self.at_keyword(Keyword::Fn))
+        {
             Some(self.parse_type_ref()?)
         } else {
             None

@@ -319,19 +319,25 @@ impl Ty {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            Ty::Function(params, ret) => format!(
-                "fn({}) {}",
-                params
-                    .iter()
-                    .map(Ty::describe)
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                if matches!(ret.as_ref(), Ty::Union(_)) {
+            Ty::Function(params, ret) => {
+                let ret = if matches!(ret.as_ref(), Ty::Union(_)) {
                     format!("({})", ret.describe())
                 } else {
                     ret.describe()
+                };
+                if params.is_empty() {
+                    format!("fn {ret}")
+                } else {
+                    format!(
+                        "fn({}) {ret}",
+                        params
+                            .iter()
+                            .map(Ty::describe)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
                 }
-            ),
+            }
             Ty::TypeParam(name) => name.clone(),
         }
     }
