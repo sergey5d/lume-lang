@@ -97,6 +97,10 @@ impl<'a> Parser<'a> {
                     let function = self.parse_function_decl(Vec::new(), Visibility::Default)?;
                     return Some(Stmt::LocalFunction(function));
                 }
+                if self.starts_function_typed_binding() {
+                    let binding = self.parse_function_typed_binding_stmt()?;
+                    return Some(Stmt::Binding(binding));
+                }
                 if let Some(binding) = self.try_parse_binding_stmt() {
                     return Some(Stmt::Binding(binding));
                 }
@@ -279,6 +283,32 @@ impl<'a> Parser<'a> {
             value,
             span: start.cover(end),
         }))
+    }
+
+    /// `name fn(` can only begin a binding with a function type, never an
+    /// expression, so its parse errors are reported instead of being discarded
+    /// by the speculative binding parse.
+    fn starts_function_typed_binding(&self) -> bool {
+        if !self.at(TokenKind::Identifier) {
+            return false;
+        }
+        let name_line = self.current_span().end_pos.line;
+        let Some(next) = self.tokens.get(self.index + 1) else {
+            return false;
+        };
+        next.kind == TokenKind::Keyword(Keyword::Fn)
+            && next.span.start_pos.line == name_line
+            && self
+                .tokens
+                .get(self.index + 2)
+                .is_some_and(|token| token.kind == TokenKind::LParen)
+    }
+
+    fn parse_function_typed_binding_stmt(&mut self) -> Option<BindingStmt> {
+        let (bindings, comma) = self.parse_declaration_head(false)?;
+        self.consume(TokenKind::Eq, "expected '=' after binding type")?;
+        let start = bindings[0].span;
+        self.parse_declaration_initializer(start, bindings, comma)
     }
 
     pub(super) fn try_parse_binding_stmt(&mut self) -> Option<BindingStmt> {

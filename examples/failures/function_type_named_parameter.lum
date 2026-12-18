@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*function types list parameter types only; write 'fn\(Quote\) \.\.\.', not 'fn\(q Quote\) \.\.\.'.*
+
+shape Quote {
+    amount Int
+}
+
+fn main {
+    printQ fn(q Quote) Unit = println(q.amount)
+    printQ(Quote(1))
+}
