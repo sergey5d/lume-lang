@@ -1344,6 +1344,13 @@ fn is_builtin_primitive_type_name(name: &str) -> bool {
     crate::stdlib::is_primitive(name)
 }
 
+/// Types no declaration may implement. `LiteralStr` joins the closed
+/// primitives: it is a checker-only refinement of `Str`, so a class claiming
+/// to be one would let runtime text pose as literal-only text.
+fn is_closed_implementation_target(name: &str) -> bool {
+    is_builtin_primitive_type_name(name) || name == LITERAL_STR
+}
+
 fn primitive_implementation_diagnostic(name: &str, span: crate::source::Span) -> Diagnostic {
     Diagnostic::error(
         "invalid_primitive_implementation",
@@ -1679,6 +1686,22 @@ impl World {
         type_name: &str,
         method: &str,
     ) -> Vec<FunctionSig> {
+        let mut out = self.declared_extension_method_sigs(module, type_name, method);
+        if type_name == LITERAL_STR {
+            // Every `LiteralStr` is a `Str`, so extensions of `Str` apply.
+            out.extend(self.declared_extension_method_sigs(module, "Str", method));
+        }
+        out
+    }
+
+    /// Extension methods declared for exactly `type_name`, without the
+    /// `Str` fallback that `LiteralStr` receivers get.
+    fn declared_extension_method_sigs(
+        &self,
+        module: &ModuleInfo,
+        type_name: &str,
+        method: &str,
+    ) -> Vec<FunctionSig> {
         let mut out = Vec::new();
         if let Some(methods) = self
             .ambient
@@ -1706,10 +1729,6 @@ impl World {
             {
                 out.extend(methods.clone());
             }
-        }
-        if type_name == LITERAL_STR {
-            // Every `LiteralStr` is a `Str`, so extensions of `Str` apply.
-            out.extend(self.extension_method_sigs(module, "Str", method));
         }
         out
     }
@@ -2428,7 +2447,7 @@ impl<'a> Checker<'a> {
                     bound.span(),
                 );
             }
-            if args.is_empty() && is_builtin_primitive_type_name(&name) {
+            if args.is_empty() && is_closed_implementation_target(&name) {
                 self.diagnostics
                     .push(primitive_implementation_diagnostic(&name, bound.span()));
             }
@@ -2692,7 +2711,7 @@ impl<'a> Checker<'a> {
             let Ty::Named(interface_name, _) = bound else {
                 continue;
             };
-            if is_builtin_primitive_type_name(interface_name) {
+            if is_closed_implementation_target(interface_name) {
                 continue;
             }
             let Some(interface_sig) = self.lookup_any_type(interface_name) else {
@@ -3284,6 +3303,7 @@ impl<'a> Checker<'a> {
             return;
         }
         self.check_extension_member_name_collisions(target_name, &type_sig, block);
+        self.check_literal_str_extension_collisions(target_name, block);
         let previous_extension_target = self.current_extension_target.clone();
         self.current_extension_target = Some(target_name.to_string());
         self.push_type_params_with_conditions(
@@ -3303,6 +3323,52 @@ impl<'a> Checker<'a> {
         }
         self.pop_type_params();
         self.current_extension_target = previous_extension_target;
+    }
+
+    /// `LiteralStr` is erased to `Str`, so an extension method on one of them
+    /// is the same runtime method as a same-named, same-parameter extension
+    /// method on the other. A collision is reported once, on the `LiteralStr`
+    /// block when both blocks are in the same module.
+    fn check_literal_str_extension_collisions(
+        &mut self,
+        target_name: &str,
+        block: &ExtensionBlock,
+    ) {
+        let counterpart = match target_name {
+            LITERAL_STR => "Str",
+            "Str" => LITERAL_STR,
+            _ => return,
+        };
+        let target_type_params = impl_target_type_params(&block.target);
+        for method in &block.methods {
+            let sig = function_sig_from_method(method, &target_type_params);
+            let same = |other: &FunctionSig| same_erased_signature(&sig, other);
+            if target_name == "Str"
+                && self
+                    .module
+                    .extensions
+                    .get(counterpart)
+                    .and_then(|methods| methods.get(&method.name))
+                    .is_some_and(|sigs| sigs.iter().any(same))
+            {
+                continue;
+            }
+            let collides = self
+                .world
+                .declared_extension_method_sigs(self.module, counterpart, &method.name)
+                .iter()
+                .any(same);
+            if collides {
+                self.add_error(
+                    "literal_str_overload",
+                    format!(
+                        "extension method '{}' on '{}' has the same parameters as an extension method on '{}'; 'LiteralStr' is a 'Str' at runtime, so these are the same method",
+                        method.name, target_name, counterpart
+                    ),
+                    method.span,
+                );
+            }
+        }
     }
 
     fn check_extension_member_name_collisions(
@@ -7354,7 +7420,7 @@ impl<'a> Checker<'a> {
     fn interface_sig_from_type_ref(&mut self, interface: &TypeRef) -> Option<TypeSig> {
         if let Ty::Named(name, args) = self.ty_from_type_ref(interface)
             && args.is_empty()
-            && is_builtin_primitive_type_name(&name)
+            && is_closed_implementation_target(&name)
         {
             self.diagnostics
                 .push(primitive_implementation_diagnostic(&name, interface.span()));
@@ -12189,6 +12255,14 @@ impl<'a> Checker<'a> {
     }
 
     fn check_typeof_type_ref(&mut self, ty_ref: &TypeRef, represented: &Ty) {
+        if type_ref_names_literal_str(ty_ref) {
+            self.add_error(
+                "literal_str_runtime_type",
+                "'LiteralStr' has no runtime type metadata; it exists only at compile time, and its values are plain 'Str' at runtime",
+                ty_ref.span(),
+            );
+            return;
+        }
         if let Ty::Named(name, _) = represented
             && self
                 .lookup_any_type(name)
@@ -13760,7 +13834,7 @@ impl<'a> Checker<'a> {
             );
             return;
         };
-        if is_builtin_primitive_type_name(&name) {
+        if is_closed_implementation_target(&name) {
             self.diagnostics
                 .push(primitive_implementation_diagnostic(&name, span));
             return;
@@ -16193,6 +16267,15 @@ fn type_ref_names_literal_str(reference: &TypeRef) -> bool {
         }
         TypeRef::Union { members, .. } => members.iter().any(type_ref_names_literal_str),
     }
+}
+
+/// True when two signatures are one method once `LiteralStr` is erased.
+fn same_erased_signature(left: &FunctionSig, right: &FunctionSig) -> bool {
+    left.getter == right.getter
+        && left.params.len() == right.params.len()
+        && left.params.iter().zip(&right.params).all(|(l, r)| {
+            l.variadic == r.variadic && erase_literal_str(&l.ty) == erase_literal_str(&r.ty)
+        })
 }
 
 /// Overload ranking: a literal string passed to a `Str` parameter is as direct
@@ -24812,5 +24895,53 @@ class Printer {
         let result = check_program(&program);
         assert_eq!(result.diagnostics.len(), 1, "{:#?}", result.diagnostics);
         assert_eq!(result.diagnostics[0].code, "literal_str_overload");
+    }
+
+    #[test]
+    fn literal_str_has_no_runtime_identity() {
+        for (source, code) in [
+            (
+                "class Fake with LiteralStr {}",
+                "invalid_primitive_implementation",
+            ),
+            (
+                "fn main() {\n    println(typeOf[LiteralStr].name)\n}",
+                "literal_str_runtime_type",
+            ),
+            (
+                "fn main() {\n    println(typeOf[Vector[LiteralStr]].name)\n}",
+                "literal_str_runtime_type",
+            ),
+            (
+                "ext Str {\n    fn tag() Str = \"s\"\n}\next LiteralStr {\n    fn tag() Str = \"l\"\n}",
+                "literal_str_overload",
+            ),
+        ] {
+            let result = check_program(&parse_inline(source));
+            assert_eq!(
+                result.diagnostics.len(),
+                1,
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+            assert_eq!(result.diagnostics[0].code, code, "{source}");
+        }
+    }
+
+    #[test]
+    fn literal_str_extensions_apply_only_to_literal_text() {
+        let accepted = check_program(&parse_inline(
+            "ext LiteralStr {\n    fn mark() Str = \"l\"\n}\nfn main() {\n    println(\"a\".mark())\n}",
+        ));
+        assert!(
+            accepted.diagnostics.is_empty(),
+            "{:#?}",
+            accepted.diagnostics
+        );
+        let rejected = check_program(&parse_inline(
+            "ext LiteralStr {\n    fn mark() Str = \"l\"\n}\nfn main(runtime Str) {\n    println(runtime.mark())\n}",
+        ));
+        assert_eq!(rejected.diagnostics.len(), 1, "{:#?}", rejected.diagnostics);
+        assert_eq!(rejected.diagnostics[0].code, "unknown_member");
     }
 }

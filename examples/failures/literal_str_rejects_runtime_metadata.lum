@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# .*literal_str_runtime_type.*'LiteralStr' has no runtime type metadata.*
+
+fn main() {
+    println(typeOf[LiteralStr].name)
+}

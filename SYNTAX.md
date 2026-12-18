@@ -712,8 +712,12 @@ A field whose type is inferred from its default value is a `Str`; declare the
 field as `LiteralStr` to require literal-only text.
 
 The type exists only for the checker. At runtime, and in generated Java, a
-`LiteralStr` is an ordinary `Str`, so two overloads cannot differ only by
-`Str` versus `LiteralStr`.
+`LiteralStr` is an ordinary `Str`. That has three consequences: two overloads
+cannot differ only by `Str` versus `LiteralStr`; no declaration can list
+`with LiteralStr`; and `typeOf[LiteralStr]` is an error, like `is LiteralStr`.
+An `ext LiteralStr` block adds methods that only literal-only text can call,
+and such a method may not share its name and parameter list with an `ext Str`
+method, since the two would be one method at runtime.
 
 #### Example: queries with bound parameters
 
