@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Compiler, CLI and examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      # The Java backend tests shell out to javac, java, jar and javap.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Check formatting
+        run: cargo fmt --all --check --manifest-path rust/Cargo.toml
+      - name: Run the whole test suite
+        run: cargo test --manifest-path rust/Cargo.toml --workspace
+
+  java:
+    name: Java modules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.7.1"
+      # The Gradle builds compile the repo-local Lume compiler with cargo.
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Build lume/core
+        run: gradle -p lume/core build --console=plain
+      - name: Build lume/db
+        run: gradle -p lume/db build --console=plain
+      - name: Build lume/http
+        run: gradle -p lume/http build --console=plain
+      - name: Build lume/json
+        run: gradle -p lume/json build --console=plain
