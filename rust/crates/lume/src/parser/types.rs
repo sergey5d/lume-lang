@@ -298,6 +298,7 @@ impl<'a> Parser<'a> {
         let mut params = Vec::new();
         if !self.at(TokenKind::RParen) {
             loop {
+                self.skip_named_function_type_parameter();
                 params.push(self.parse_type_ref()?);
                 self.skip_newlines();
                 if !self.match_token(TokenKind::Comma) {
@@ -321,6 +322,13 @@ impl<'a> Parser<'a> {
                 "function types do not use an arrow; write 'fn(...) T'",
                 self.previous_span(),
             ));
+        }
+        if !self.can_start_type_ref() {
+            self.error_at_current(
+                "invalid_function_type",
+                "function types spell out the return type after the parameter list, as in 'fn(Int) Str'; write 'fn(...) Unit' for a function that returns nothing",
+            );
+            return None;
         }
         let ret = self.parse_type_ref()?;
         let span = start.cover(ret.span());
@@ -385,6 +393,41 @@ impl<'a> Parser<'a> {
             .with_help("a parenthesized type groups one type; parameter lists belong to callables"),
         );
         fields.into_iter().next().map(|field| field.ty)
+    }
+
+    /// `fn(q Quote) Unit` names a parameter inside a function type. Reports it
+    /// and skips the name so the type still parses and later checks still run.
+    fn skip_named_function_type_parameter(&mut self) {
+        if !self.at(TokenKind::Identifier) {
+            return;
+        }
+        let Some(next) = self.tokens.get(self.index + 1) else {
+            return;
+        };
+        let names_parameter = matches!(
+            next.kind,
+            TokenKind::Identifier | TokenKind::LBrace | TokenKind::LParen
+        ) || (next.kind == TokenKind::Keyword(Keyword::Fn)
+            && self
+                .tokens
+                .get(self.index + 2)
+                .is_some_and(|token| token.kind == TokenKind::LParen));
+        if !names_parameter {
+            return;
+        }
+        let name = self.current().lexeme.clone();
+        let ty = if next.kind == TokenKind::Identifier {
+            next.lexeme.clone()
+        } else {
+            "T".to_string()
+        };
+        self.error_at_current(
+            "invalid_function_type",
+            format!(
+                "function types list parameter types only; write 'fn({ty}) ...', not 'fn({name} {ty}) ...'. To name the parameter, declare a local function 'fn name({name} {ty}) ...' or write a lambda '{name} => ...'"
+            ),
+        );
+        self.advance();
     }
 
     pub(super) fn parse_primary_type_ref(&mut self) -> Option<TypeRef> {

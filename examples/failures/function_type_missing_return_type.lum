@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*function types spell out the return type after the parameter list.*
+
+shape Quote {
+    amount Int
+}
+
+fn main {
+    printQ fn(Quote) = q => println(q.amount)
+    printQ(Quote(1))
+}

@@ -8127,3 +8127,75 @@ interface Labeled {
         ]
     );
 }
+
+#[test]
+fn reports_named_parameters_in_function_typed_bindings() {
+    let result = parse(
+        r#"
+fn main {
+    printQ fn(q Quote) Unit = println(q.amount)
+}
+"#,
+    );
+    assert!(
+        result.diagnostics.iter().any(|diag| {
+            diag.code == "invalid_function_type"
+                && diag
+                    .message
+                    .contains("write 'fn(Quote) ...', not 'fn(q Quote) ...'")
+        }),
+        "{:#?}",
+        result.diagnostics
+    );
+    assert!(
+        !result
+            .diagnostics
+            .iter()
+            .any(|diag| diag.code == "missing_statement_separator"),
+        "{:#?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn reports_missing_return_type_in_function_typed_bindings() {
+    let result = parse(
+        r#"
+fn main {
+    printQ fn(Quote) = q => println(q.amount)
+}
+"#,
+    );
+    assert!(
+        result.diagnostics.iter().any(|diag| {
+            diag.code == "invalid_function_type"
+                && diag.message.contains("spell out the return type")
+        }),
+        "{:#?}",
+        result.diagnostics
+    );
+    assert!(
+        !result
+            .diagnostics
+            .iter()
+            .any(|diag| diag.code == "missing_statement_separator"),
+        "{:#?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn reports_named_parameters_in_function_type_parameters() {
+    let result = parse(
+        r#"
+fn apply(f fn(q Int) Int) Int = f(1)
+"#,
+    );
+    assert!(
+        result.diagnostics.iter().any(|diag| {
+            diag.code == "invalid_function_type" && diag.message.contains("not 'fn(q Int) ...'")
+        }),
+        "{:#?}",
+        result.diagnostics
+    );
+}

@@ -127,6 +127,10 @@ is also valid. Arrow forms such as `fn(Int) => Int`, `(Int) => Int`, and
 The return type may itself be a function type, as in
 `fn() fn(Int) Str`. Lambda expressions remain keyword-free, for example
 `value => value + 1`.
+The parameter list holds types only, never names, and the return type is
+required: `printer fn(q Quote) Unit = ...` and `printer fn(Quote) = ...` are
+both `invalid_function_type` errors. Write `printer fn(Quote) Unit = q =>
+println(q)`, or declare a local function `fn printer(q Quote) Unit = ...`.
 
 Function parameters are contravariant and return types are covariant. Assigning
 an actual function to an expected function type requires every argument accepted
