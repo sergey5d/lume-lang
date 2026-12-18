@@ -68,7 +68,7 @@ import { LumeClient } from './sdk.js';
 const lume = new LumeClient();
 const project = {
   entry: 'main.lum',
-  files: { 'main.lum': 'fn main() { println("hello") }' },
+  files: { 'main.lum': 'fn main { println("hello") }' },
 };
 
 const checked = await lume.check(project);
