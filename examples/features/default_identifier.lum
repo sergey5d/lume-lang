@@ -5,7 +5,7 @@ class Choice {
     default Int = 3
 }
 
-fn default(work fn() Int) Int = work()
+fn default(work fn Int) Int = work()
 
 fn invokeDefault Int = default { => 7 }
 

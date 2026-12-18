@@ -112,7 +112,7 @@ impl<'a> Parser<'a> {
                 if self.at(TokenKind::FatArrow) {
                     self.error_at_current(
                         "by_name_parameter",
-                        "by-name parameters are not supported; use 'name fn() T' and pass an explicit lambda such as '{ => expression }'",
+                        "by-name parameters are not supported; use 'name fn T' and pass an explicit lambda such as '{ => expression }'",
                     );
                     return None;
                 }
@@ -158,7 +158,13 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_optional_return_type(&mut self) -> Option<TypeRef> {
+        let same_line = !self.at(TokenKind::Newline);
         self.skip_newlines();
+        // `fn name` on the next line is the following declaration, not a
+        // zero-parameter function return type.
+        if self.at_keyword(Keyword::Fn) && !same_line {
+            return None;
+        }
         if self.can_start_type_ref() {
             let checkpoint = self.checkpoint();
             let ty = self.parse_type_ref();
@@ -285,12 +291,23 @@ impl<'a> Parser<'a> {
     fn parse_function_type_ref(&mut self) -> Option<TypeRef> {
         self.match_keyword(Keyword::Fn);
         let start = self.previous_span();
+        // `fn Str` is the zero-parameter form; `fn() Str` is accepted and
+        // formatted to it.
         if !self.at(TokenKind::LParen) {
-            self.error_at_current(
-                "invalid_function_type",
-                "expected '(' after 'fn', as in 'fn(Int) Str'",
-            );
-            return None;
+            if !self.can_start_type_ref() {
+                self.error_at_current(
+                    "invalid_function_type",
+                    "expected a parameter list or return type after 'fn', as in 'fn(Int) Str' or 'fn Str'",
+                );
+                return None;
+            }
+            let ret = self.parse_type_ref()?;
+            let span = start.cover(ret.span());
+            return Some(TypeRef::Function {
+                params: Vec::new(),
+                ret: Box::new(ret),
+                span,
+            });
         }
         self.advance();
         self.skip_newlines();
@@ -598,7 +615,9 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn can_start_type_ref(&self) -> bool {
-        // `fn name` starts a declaration; only `fn (` starts a function type.
+        // `fn(` starts a function type with parameters and `fn T` a
+        // zero-parameter one. Callers that may sit at the start of a line
+        // (see `parse_optional_return_type`) rule out `fn name` declarations.
         matches!(
             self.current_kind(),
             TokenKind::Identifier
@@ -606,7 +625,22 @@ impl<'a> Parser<'a> {
                 | TokenKind::LParen
                 | TokenKind::LBrace
                 | TokenKind::LBracket
-        ) || (self.at_keyword(Keyword::Fn) && self.at_next(TokenKind::LParen))
+        ) || self.at_function_type_start()
+    }
+
+    /// `fn(`, `fn Str`, `fn [Int]`, `fn { ... }`, or `fn fn(...) T`.
+    pub(super) fn at_function_type_start(&self) -> bool {
+        self.at_keyword(Keyword::Fn)
+            && self.tokens.get(self.index + 1).is_some_and(|next| {
+                matches!(
+                    next.kind,
+                    TokenKind::LParen
+                        | TokenKind::Identifier
+                        | TokenKind::LBracket
+                        | TokenKind::LBrace
+                        | TokenKind::Keyword(Keyword::Fn)
+                )
+            })
     }
 
     pub(super) fn parse_path_string(&mut self) -> Option<String> {

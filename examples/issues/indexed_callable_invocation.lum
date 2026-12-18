@@ -10,9 +10,9 @@ module indexed_callable_invocation
 class User {}
 
 class HandlerService {
-    stored [fn() Int]
+    stored [fn Int]
 
-    get handlers [fn() Int] = stored
+    get handlers [fn Int] = stored
 
     fn echo[T](value T) T = value
 }
@@ -21,7 +21,7 @@ fn metadata[T] Type[T] =
     typeOf[T]
 
 fn main {
-    handlers [fn() Int] = [() => 26]
+    handlers [fn Int] = [() => 26]
     index = 0
     service = HandlerService(handlers)
 

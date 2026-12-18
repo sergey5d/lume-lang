@@ -14,7 +14,7 @@ fn main {
     maybeUser User? = Some(User { name: "Ada" })
     println(maybeUser!.name)
 
-    greeting (fn() Str)? = Some(() => "hello")
+    greeting (fn Str)? = Some(() => "hello")
     println(greeting!())
 
     result Result[Int, Str] = Ok(7)

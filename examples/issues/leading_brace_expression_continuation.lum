@@ -27,7 +27,7 @@ fn choose(flag Bool) Int = match flag {
 }
 
 fn lambdaRead Int {
-    reader fn() Int = () => { x: 6 }.x
+    reader fn Int = () => { x: 6 }.x
     reader()
 }
 

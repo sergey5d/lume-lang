@@ -32,7 +32,7 @@ class Pipeline {
 
     get label Str = first.label + "+" + second.label
     fn original fn(Str) Str = first.process
-    fn later fn() Str = { => second.process("later") }
+    fn later fn Str = { => second.process("later") }
     fn generic Int = first.identity[Int](42)
 
     fn shadowed(first Pipeline) Str = first.process("parameter")

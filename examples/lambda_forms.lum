@@ -33,7 +33,7 @@
 
 class LambdaRunner {
 
-    fn zero(f fn() Int) Int = f()
+    fn zero(f fn Int) Int = f()
 
     fn one(f fn(Int) Int, value Int) Int = f(value)
 

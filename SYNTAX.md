@@ -117,15 +117,19 @@ Function types:
 
 - `fn(Int) Str`
 - `fn(Int, Bool) Unit`
-- `fn() Unit`
+- `fn Unit`
 
 Function types use `fn` with a parenthesized parameter-type list, followed by
-the return type without an arrow. Whitespace between `fn` and `(` is
-insignificant; `fn(Int) Int` is the canonical spelling, while `fn (Int) Int`
-is also valid. Arrow forms such as `fn(Int) => Int`, `(Int) => Int`, and
-`Int => Int` are invalid.
+the return type without an arrow. A function type with no parameters drops the
+list and names only the return type: `fn Str` is a zero-parameter function
+returning `Str`, `fn [Int]` one returning a list, and `fn Unit` one returning
+nothing. This mirrors zero-parameter declarations such as `fn status Str`.
+`fn() Str` is accepted and `lume fmt` rewrites it to `fn Str`. Whitespace
+between `fn` and `(` is insignificant; `fn(Int) Int` is the canonical
+spelling, while `fn (Int) Int` is also valid. Arrow forms such as
+`fn(Int) => Int`, `(Int) => Int`, and `Int => Int` are invalid.
 The return type may itself be a function type, as in
-`fn() fn(Int) Str`. Lambda expressions remain keyword-free, for example
+`fn fn(Int) Str`. Lambda expressions remain keyword-free, for example
 `value => value + 1`.
 The parameter list holds types only, never names, and the return type is
 required: `printer fn(q Quote) Unit = ...` and `printer fn(Quote) = ...` are
@@ -1552,7 +1556,7 @@ including when a signature omits its `Unit` return type:
 interface Worker {
     fn start
     fn status Str
-    fn createCallback fn() Str
+    fn createCallback fn Str
 }
 ```
 
@@ -1600,7 +1604,7 @@ when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
 
 Prefer omitting `Unit` in named declarations, although writing it explicitly
-is valid. Function types spell out the return type, as in `fn() Unit` for a
+is valid. Function types spell out the return type, as in `fn Unit` for a
 callback that returns no useful value. See the
 [runnable example](examples/interface_unit_returns.lum) for both forms.
 
@@ -1619,8 +1623,8 @@ get coordinates [Int, Int] = (x, y)  # getter returning a pair
 fn values [Int] = items              # method returning a vector
 get values [Int] = items             # getter returning a vector
 
-fn callback fn() Int = action        # method returning a function
-get callback fn() Int = action       # getter returning a function
+fn callback fn Int = action        # method returning a function
+get callback fn Int = action       # getter returning a function
 ```
 
 `get` is contextual:
@@ -1771,7 +1775,7 @@ the value returned by the getter, so function-valued getters compose normally:
 
 ```txt
 class Factory {
-    get creator fn() Int = () => 42
+    get creator fn Int = () => 42
 }
 
 answer = Factory().creator() # read `creator`, then call the returned function
@@ -2057,7 +2061,7 @@ Deferred work uses ordinary zero-argument function parameters. The caller
 explicitly supplies a function; the implementation explicitly invokes it:
 
 ```txt
-fn twice(value fn() Int) Int =
+fn twice(value fn Int) Int =
     value() + value()
 
 twice { => calculate() }
@@ -2070,9 +2074,9 @@ Reading a function parameter obtains the function itself; forwarding it does
 not invoke it:
 
 ```txt
-fn inner(value fn() Int) Int = value()
+fn inner(value fn Int) Int = value()
 
-fn outer(value fn() Int) Int =
+fn outer(value fn Int) Int =
     inner(value)
 ```
 
@@ -2080,7 +2084,7 @@ Callbacks are not memoized: invoking one twice executes its body twice. To
 evaluate it once, bind its result explicitly:
 
 ```txt
-fn cached(value fn() Int) Int {
+fn cached(value fn Int) Int {
     item = value()
     item + item
 }
@@ -2369,7 +2373,7 @@ An empty parameter section before `=>` in a braced lambda means exactly zero
 parameters. This form works in any expression position, not just trailing calls:
 
 ```txt
-fallback fn() Str = { => loadDefault() }
+fallback fn Str = { => loadDefault() }
 consume({ => 5 })
 option.orElse { => recover() }
 ```

@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*argument has type '.*' but parameter expects 'fn\(\).*
+# .*argument has type '.*' but parameter expects 'fn.*
 
 fn main {
     value Int? = None

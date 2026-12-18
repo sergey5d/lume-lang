@@ -188,7 +188,11 @@ fn describe_type(ty: &ir::Type) -> String {
                 .map(describe_type)
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("fn({params}) {}", describe_type(ret))
+            if params.is_empty() {
+                format!("fn {}", describe_type(ret))
+            } else {
+                format!("fn({params}) {}", describe_type(ret))
+            }
         }
         ir::Type::TypeParam(name) => name.clone(),
     }

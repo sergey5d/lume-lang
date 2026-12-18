@@ -22,7 +22,7 @@ type Boxed[T] =
     | object Empty {}
 
 ext Boxed[T] {
-    fn valueOr(fallback fn() T) T = match this {
+    fn valueOr(fallback fn T) T = match this {
         case Box { value } => value
         case Empty => fallback()
     }

@@ -73,7 +73,7 @@ fn main Int {
     instanceFn fn(UserEntity) UserDto = mapper.mapUser
     renderText fn(Str) Str = formatter.render
     renderNumber fn(Int) Str = formatter.render
-    handlers [fn() Int] = [() => 26]
+    handlers [fn Int] = [() => 26]
 
     println("assigned", topLevelFn(UserEntity { id: 3, name: "Katherine" }).name)
     println("assigned instance", instanceFn(UserEntity { id: 4, name: "Alan" }).name)

@@ -287,7 +287,10 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
                 collect_type_rewrites(&field.ty, tokens, rewrites);
             }
         }
-        TypeRef::Function { params, ret, .. } => {
+        TypeRef::Function { params, ret, span } => {
+            if params.is_empty() {
+                collect_empty_function_type_parameter_list(tokens, *span, rewrites);
+            }
             for param in params {
                 collect_type_rewrites(param, tokens, rewrites);
             }
@@ -300,6 +303,37 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
         }
         TypeRef::Wildcard { .. } => {}
     }
+}
+
+/// Removes the empty `()` of a zero-parameter function type: `fn() Str` is
+/// accepted, `fn Str` is canonical.
+fn collect_empty_function_type_parameter_list(
+    tokens: &[Token],
+    span: Span,
+    rewrites: &mut SourceRewrites<'_>,
+) {
+    let first = tokens.partition_point(|token| token.span.start < span.start);
+    let (Some(keyword), Some(open), Some(close), Some(next)) = (
+        tokens.get(first),
+        tokens.get(first + 1),
+        tokens.get(first + 2),
+        tokens.get(first + 3),
+    ) else {
+        return;
+    };
+    if keyword.kind != TokenKind::Keyword(Keyword::Fn)
+        || open.kind != TokenKind::LParen
+        || close.kind != TokenKind::RParen
+    {
+        return;
+    }
+    // `fn()Str` must not become `fnStr`.
+    let replacement = if next.span.start == close.span.end {
+        " "
+    } else {
+        ""
+    };
+    rewrites.replace(open.span.start, close.span.end, replacement);
 }
 
 fn collect_optional_shorthand(
@@ -1903,6 +1937,14 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_empty_parameter_lists_on_function_types() {
+        assert_formatted(
+            "fn invoke(work fn() Int) Int = work()\ninterface Factory {\nfn create() fn() Str\n}\nfn main {\nwork fn() Int = { => 1 }\ncallbacks [fn() Int] = [work]\ntight fn()Str = { => \"x\" }\nnested fn() fn() Int = { => work }\n}\n",
+            "fn invoke(work fn Int) Int = work()\ninterface Factory {\n    fn create fn Str\n}\nfn main {\n    work fn Int = { => 1 }\n    callbacks [fn Int] = [work]\n    tight fn Str = { => \"x\" }\n    nested fn fn Int = { => work }\n}\n",
+        );
+    }
+
+    #[test]
     fn canonicalizes_option_type_annotations() {
         assert_formatted(
             "type MaybeId = Option[Int]\nshape Envelope {\nvalue Option[Str]\nget optionalValue Option[Str] = value\nfn echo(input Option[Int]) Option[Int] = input\n}\nfn keep[T](value T) T = value\nfn main {\nvalues [Option[Int]] = [None]\nlocal Option[Int] = keep[Option[Int]](values[0])\nreader fn(Option[Int]) Option[Str] =\n(item Option[Int]) => None\nprintln(typeOf[Option[Int]])\n}\n",
@@ -2019,7 +2061,7 @@ fn main {
         for (source, expected) in [
             ("Option[fn(Int) Str]", "(fn(Int) Str)?"),
             ("Option[fn(Option[Int]) Option[Str]]", "(fn(Int?) Str?)?"),
-            ("Option[(fn() Int)]", "(fn() Int)?"),
+            ("Option[(fn() Int)]", "(fn Int)?"),
             ("Option[Int | Str]", "(Int | Str)?"),
             ("Option[(Int | Str)]", "(Int | Str)?"),
             ("Option[[Option[Int], Option[Str]]]", "[Int?, Str?]?"),
@@ -2094,7 +2136,7 @@ fn main {
     fn formats_fn_declarations_and_function_types() {
         assert_formatted(
             "interface Worker {\nfn start\nfn status Str\nfn callback fn () Str\n}\nfn normalize (value Str) Str=value.trim()\nfn main {\ncallback fn (Str) Str=normalize\n}\n",
-            "interface Worker {\n    fn start\n    fn status Str\n    fn callback fn() Str\n}\nfn normalize(value Str) Str = value.trim()\nfn main {\n    callback fn(Str) Str = normalize\n}\n",
+            "interface Worker {\n    fn start\n    fn status Str\n    fn callback fn Str\n}\nfn normalize(value Str) Str = value.trim()\nfn main {\n    callback fn(Str) Str = normalize\n}\n",
         );
     }
 
@@ -2224,7 +2266,7 @@ fn main {
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn invoke(work fn() Int) Int = work()\nfn main {\n    work fn() Int = { =>\n        first = 1\n        first + 2\n    }\n    invoke { =>\n        work()\n    }\n    invoke({ => 4 })\n}\n"
+            "fn invoke(work fn Int) Int = work()\nfn main {\n    work fn Int = { =>\n        first = 1\n        first + 2\n    }\n    invoke { =>\n        work()\n    }\n    invoke({ => 4 })\n}\n"
         );
         assert_eq!(format(&result.text).text, result.text);
     }
@@ -2519,7 +2561,7 @@ fn main {
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback fn() Unit = () => {}\nfn make { x Int } = { x: 1 }\n"
+            "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback fn Unit = () => {}\nfn make { x Int } = { x: 1 }\n"
         );
     }
 

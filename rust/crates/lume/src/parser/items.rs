@@ -189,7 +189,7 @@ impl<'a> Parser<'a> {
                 }
                 self.error_at_current(
                     "unexpected_top_level_statement",
-                    "top-level statements are not allowed; move executable code into a function such as 'fn main() { ... }'",
+                    "top-level statements are not allowed; move executable code into a function such as 'fn main { ... }'",
                 );
                 None
             }
@@ -1182,7 +1182,7 @@ impl<'a> Parser<'a> {
         if self.at(TokenKind::FatArrow) {
             self.error_at_current(
                 "by_name_parameter",
-                "by-name parameters are not supported; use 'name fn() T' and pass an explicit lambda such as '{ => expression }'",
+                "by-name parameters are not supported; use 'name fn T' and pass an explicit lambda such as '{ => expression }'",
             );
             return None;
         }

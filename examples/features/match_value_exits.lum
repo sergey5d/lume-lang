@@ -109,7 +109,7 @@ fn pick(maybe Int?) Int {
         }
         case None => return -1
     }
-    read fn() Int = () => value
+    read fn Int = () => value
     read()
 }
 
