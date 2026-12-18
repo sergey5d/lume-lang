@@ -3,7 +3,7 @@ export const examples = {
     label: 'Hello, browser',
     entry: 'main.lum',
     files: {
-      'main.lum': `fn main() {
+      'main.lum': `fn main {
     println("Hello, browser.")
     println("Lume is running locally in WebAssembly.")
 
@@ -22,7 +22,7 @@ export const examples = {
     else if value == 0 then "zero"
     else "positive"
 
-fn main() {
+fn main {
     for value <- [-1, 0, 1] do println(value, describe(value))
 
     var count = 0
@@ -42,11 +42,11 @@ fn main() {
     name Str
     price Decimal
 
-    fn describe() Str =
+    fn describe Str =
         this.name + " costs " + this.price.toStr()
 }
 
-fn main() {
+fn main {
     # Shapes have generated named and positional field constructors.
     north = Quote { name: "North", price: 12.50d }
     south = Quote("South", 8.25d)
@@ -73,7 +73,7 @@ fn main() {
     files: {
       'main.lum': `use pricing as prices
 
-fn main() {
+fn main {
     println("Price:", prices.discounted(25.00d))
 }
 `,
@@ -91,7 +91,7 @@ public fn discounted(price Decimal) Decimal =
       'main.lum': `use lume/json/{Json}
 use lume/regex/{Regex}
 
-fn main() {
+fn main {
     values [Int] = Json.decode[[Int]]("[2, 4, 6]")!
     println("Items:", values.size)
     println("Total:", values.fold(0, (sum, value) => sum + value))
@@ -123,7 +123,7 @@ fn increase(value Either[Str, Int]) Either[Str, Int] {
     Right(number + 1)
 }
 
-fn main() {
+fn main {
     println("Option:", increment(^4) ?? 0)
     println("Missing option:", increment(None) ?? 0)
     println("Result:", parseTotal("[2, 4, 6]")!)
@@ -138,7 +138,7 @@ fn main() {
     label: 'Try the execution limit',
     entry: 'main.lum',
     files: {
-      'main.lum': `fn main() {
+      'main.lum': `fn main {
     defer println("Cleanup still runs on a managed limit error.")
     println("Starting a deliberately infinite loop...")
     while true {}
