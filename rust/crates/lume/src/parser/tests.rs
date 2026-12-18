@@ -8064,20 +8064,66 @@ class Invalid {
 }
 
 #[test]
-fn rejects_fn_getter_syntax() {
+fn parses_zero_parameter_declarations_without_parens() {
     let result = parse(
         r#"
-class Invalid {
-    fn label Str = "legacy"
+fn status Str = "ok"
+fn names [Str] = []
+fn empty[T] [T] = []
+fn run { println(status()) }
+
+class Holder {
+    fn label Str = "holder"
+    fn reset { println(1) }
+    fn make[T] [T] = []
+    get size Int = 0
+}
+
+interface Labeled {
+    fn label Str
+    get size Int
 }
 "#,
     );
-    assert!(
-        result
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == "getter_keyword_required"),
-        "{:#?}",
-        result.diagnostics
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(status) = &program.items[0] else {
+        panic!("expected function");
+    };
+    assert!(status.params.is_empty());
+    assert!(matches!(&status.return_type, Some(TypeRef::Named { name, .. }) if name == "Str"));
+    let Item::Function(names) = &program.items[1] else {
+        panic!("expected function");
+    };
+    assert!(names.type_params.is_empty());
+    assert!(matches!(&names.return_type, Some(TypeRef::Named { name, .. }) if name == "Vector"));
+    let Item::Function(empty) = &program.items[2] else {
+        panic!("expected function");
+    };
+    assert_eq!(empty.type_params.len(), 1);
+    assert!(matches!(&empty.return_type, Some(TypeRef::Named { name, .. }) if name == "Vector"));
+    let Item::Function(run) = &program.items[3] else {
+        panic!("expected function");
+    };
+    assert!(run.params.is_empty() && run.return_type.is_none());
+    let Item::Type(holder) = &program.items[4] else {
+        panic!("expected class");
+    };
+    let methods = holder
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            TypeMember::Method(method) => Some((method.name.as_str(), method.getter)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        methods,
+        vec![
+            ("label", false),
+            ("reset", false),
+            ("make", false),
+            ("size", true)
+        ]
     );
 }

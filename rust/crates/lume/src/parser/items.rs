@@ -584,9 +584,21 @@ impl<'a> Parser<'a> {
             );
             span
         };
-        let (name, _) = self.parse_callable_name("expected function name")?;
-        let generic_clause = self.parse_generic_clause()?;
-        let params = self.parse_param_list()?;
+        let (name, name_span) = self.parse_callable_name("expected function name")?;
+        // A bracket touching the name is the generic clause; after a space it
+        // is a bracketed return type such as `[Int]`.
+        let generic_clause =
+            if self.at(TokenKind::LBracket) && spans_touch(name_span, self.current_span()) {
+                self.parse_generic_clause()?
+            } else {
+                ParsedGenericClause::default()
+            };
+        // The empty parameter list is optional on declarations: `fn name T`.
+        let params = if self.at(TokenKind::LParen) {
+            self.parse_param_list()?
+        } else {
+            Vec::new()
+        };
         let return_type = if self.callable_body_starts_here(false, false) {
             None
         } else {
@@ -1245,17 +1257,6 @@ impl<'a> Parser<'a> {
         let has_parameter_list = self.at(TokenKind::LParen);
         let getter_parameter_list =
             getter && has_parameter_list && spans_touch(head_end, self.current_span());
-        let legacy_getter_syntax = !getter && !self.at(TokenKind::LParen);
-        if legacy_getter_syntax {
-            self.diagnostics.push(
-                Diagnostic::error(
-                    "getter_keyword_required",
-                    format!("getter '{}' must use 'get', not 'fn'", name),
-                    start.cover(name_span),
-                )
-                .with_help(format!("write `get {} Type = ...`", name)),
-            );
-        }
         if getter_parameter_list {
             self.diagnostics.push(
                 Diagnostic::error(
@@ -1269,20 +1270,21 @@ impl<'a> Parser<'a> {
                 )),
             );
         }
+        // A method's empty parameter list is optional on declarations:
+        // `fn name T` declares a zero-parameter method, called as `name()`.
         let params = if getter_parameter_list {
             self.parse_param_list()?;
             Vec::new()
-        } else if getter || legacy_getter_syntax {
+        } else if getter || !has_parameter_list {
             Vec::new()
         } else {
             self.parse_param_list()?
         };
-        let return_type =
-            if self.callable_body_starts_here(signature_only, getter || legacy_getter_syntax) {
-                None
-            } else {
-                self.parse_optional_return_type()
-            };
+        let return_type = if self.callable_body_starts_here(signature_only, getter) {
+            None
+        } else {
+            self.parse_optional_return_type()
+        };
         if getter && return_type.is_none() {
             if name.chars().next().is_some_and(char::is_uppercase) {
                 self.diagnostics.push(Diagnostic::error(
