@@ -31,3 +31,8 @@ public interface Str with Comparable[Str] {
     fn replaceFirstRegex(pattern Str, replacement Str) Str
     fn replaceAllRegex(pattern Str, replacement Str) Str
 }
+
+# Text assembled only from source string literals. A compile-time refinement
+# of Str: it widens to Str implicitly and is a plain Str at runtime.
+public interface LiteralStr with Str {
+}

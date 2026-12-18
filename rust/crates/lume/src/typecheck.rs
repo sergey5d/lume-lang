@@ -18,6 +18,7 @@ use crate::{
         ImportedKind, ImportedSymbol, LoadedModule, ModuleGraph, ModuleLoadOptions,
         collect_module_order, load_module_graph_with_options,
     },
+    stdlib::LITERAL_STR,
     typecheck_diagnostics,
 };
 
@@ -266,6 +267,10 @@ impl Ty {
         Self::named("Str")
     }
 
+    fn literal_str() -> Self {
+        Self::named(LITERAL_STR)
+    }
+
     fn unit() -> Self {
         Self::named("Unit")
     }
@@ -280,6 +285,10 @@ impl Ty {
                 member if member.is_any() => return Ty::any(),
                 member => normalized.push(member),
             }
+        }
+        // Every `LiteralStr` is a `Str`, so mixing the two leaves plain `Str`.
+        if normalized.iter().any(|member| member == &Ty::str()) {
+            normalized.retain(|member| !member.is_literal_str());
         }
         normalized.sort_by_key(|member| format!("{member:?}"));
         normalized.dedup();
@@ -344,8 +353,13 @@ impl Ty {
         matches!(self, Ty::Named(name, args) if name == "Any" && args.is_empty())
     }
 
+    /// `Str` or its literal-only refinement `LiteralStr`.
     fn is_str(&self) -> bool {
-        matches!(self, Ty::Named(name, args) if name == "Str" && args.is_empty())
+        matches!(self, Ty::Named(name, args) if (name == "Str" || name == LITERAL_STR) && args.is_empty())
+    }
+
+    fn is_literal_str(&self) -> bool {
+        matches!(self, Ty::Named(name, args) if name == LITERAL_STR && args.is_empty())
     }
 
     fn is_int_like(&self) -> bool {
@@ -1693,6 +1707,10 @@ impl World {
                 out.extend(methods.clone());
             }
         }
+        if type_name == LITERAL_STR {
+            // Every `LiteralStr` is a `Str`, so extensions of `Str` apply.
+            out.extend(self.extension_method_sigs(module, "Str", method));
+        }
         out
     }
 }
@@ -2219,7 +2237,9 @@ impl<'a> Checker<'a> {
             for (index, binding) in binding_stmt.bindings.iter().enumerate() {
                 let explicit = binding.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
                 let inferred = slot_types.get(index).cloned().unwrap_or(Ty::Unknown);
-                let ty = explicit.clone().unwrap_or_else(|| inferred.clone());
+                let ty = explicit
+                    .clone()
+                    .unwrap_or_else(|| inferred_binding_type(&inferred, binding.mutable));
                 if explicit.is_none() && is_unit_ty(&inferred) {
                     self.add_error(
                         "unit_binding",
@@ -2314,6 +2334,52 @@ impl<'a> Checker<'a> {
         self.callable_depth = previous_callable_depth;
     }
 
+    /// `LiteralStr` is erased to `Str` after checking, so two overloads cannot
+    /// differ only by which of the two a parameter uses.
+    fn check_literal_str_overloads(&mut self, decl: &TypeDecl, type_sig: &TypeSig) {
+        for (name, overloads) in &type_sig.methods {
+            let collide = overloads.iter().enumerate().any(|(index, left)| {
+                overloads[index + 1..].iter().any(|right| {
+                    left.params.len() == right.params.len()
+                        && left
+                            .params
+                            .iter()
+                            .zip(&right.params)
+                            .any(|(l, r)| l.ty != r.ty)
+                        && left.params.iter().zip(&right.params).all(|(l, r)| {
+                            l.variadic == r.variadic
+                                && erase_literal_str(&l.ty) == erase_literal_str(&r.ty)
+                        })
+                })
+            });
+            if !collide {
+                continue;
+            }
+            let span = decl
+                .members
+                .iter()
+                .filter_map(|member| match member {
+                    TypeMember::Method(method) if &method.name == name => Some(method),
+                    _ => None,
+                })
+                .find(|method| {
+                    method
+                        .params
+                        .iter()
+                        .any(|param| param.ty.as_ref().is_some_and(type_ref_names_literal_str))
+                })
+                .map(|method| method.span)
+                .unwrap_or(decl.span);
+            self.add_error(
+                "literal_str_overload",
+                format!(
+                    "overloads of '{name}' differ only by 'Str' versus 'LiteralStr'; 'LiteralStr' is a 'Str' at runtime, so these are the same method"
+                ),
+                span,
+            );
+        }
+    }
+
     fn check_type_decl(&mut self, decl: &TypeDecl) {
         let mut rewritten;
         let decl = if decl.mixins.iter().any(|adoption| adoption.alias.is_some()) {
@@ -2327,6 +2393,7 @@ impl<'a> Checker<'a> {
         let Some(type_sig) = self.lookup_type_local(&decl.name) else {
             return;
         };
+        self.check_literal_str_overloads(decl, &type_sig);
         self.check_declared_member_name_collisions(decl);
         for member in &decl.members {
             let (name, span) = match member {
@@ -3165,7 +3232,11 @@ impl<'a> Checker<'a> {
                         let expected = call_arg_expected_ty_for_arg(param.variadic, &param.ty, arg);
                         if !matches!(actual, Ty::Unknown) {
                             if self.arg_matches_expected(arg, actual, &expected) {
-                                score += if actual == &expected { 3 } else { 2 };
+                                score += if is_direct_overload_match(actual, &expected) {
+                                    3
+                                } else {
+                                    2
+                                };
                             } else if type_contains_type_param(&expected) {
                                 score += 1;
                             } else {
@@ -4101,6 +4172,9 @@ impl<'a> Checker<'a> {
                         ),
                     );
                     annotated_ty
+                } else if matches!(expected_ty, Ty::Unknown) {
+                    // An inferred shape field holds general text.
+                    widen_literal_str(&actual)
                 } else {
                     actual
                 };
@@ -4458,7 +4532,9 @@ impl<'a> Checker<'a> {
                 for (index, binding) in binding_stmt.bindings.iter().enumerate() {
                     let explicit = binding.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
                     let inferred = slot_types.get(index).cloned().unwrap_or(Ty::Unknown);
-                    let ty = explicit.clone().unwrap_or_else(|| inferred.clone());
+                    let ty = explicit
+                        .clone()
+                        .unwrap_or_else(|| inferred_binding_type(&inferred, binding.mutable));
                     if explicit.is_none() && is_unit_ty(&inferred) {
                         self.add_error(
                             "unit_binding",
@@ -5242,7 +5318,9 @@ impl<'a> Checker<'a> {
         for (index, local) in binding.bindings.iter().enumerate() {
             let inferred = slot_types.get(index).cloned().unwrap_or(Ty::Unknown);
             let explicit = local.ty.as_ref().map(|ty| self.ty_from_type_ref(ty));
-            let ty = explicit.clone().unwrap_or_else(|| inferred.clone());
+            let ty = explicit
+                .clone()
+                .unwrap_or_else(|| inferred_binding_type(&inferred, local.mutable));
             self.define_local(&local.name, ty, local.mutable);
         }
         generator_family
@@ -5844,7 +5922,21 @@ impl<'a> Checker<'a> {
         matches!(expected, Ty::Named(name, _) if self.lookup_any_type(name).is_some_and(|sig| sig.kind == TypeKind::Class))
     }
 
+    /// Checks `expr` where a value of type `expected` is wanted.
+    ///
+    /// Where the context wants a known type that does not involve
+    /// `LiteralStr`, a literal-only string is reported as the plain `Str` it
+    /// is used as, so diagnostics talk about `Str` unless `LiteralStr` matters.
     fn check_expr_against(&mut self, expr: &Expr, expected: &Ty) -> Ty {
+        let actual = self.check_expr_in_context(expr, expected);
+        if expected_type_keeps_literal_str(expected) {
+            actual
+        } else {
+            widen_literal_str(&actual)
+        }
+    }
+
+    fn check_expr_in_context(&mut self, expr: &Expr, expected: &Ty) -> Ty {
         match expr {
             Expr::Identifier { name, span } => {
                 if let Some(alias) = crate::mixins::aliases::deferred_value_alias(name) {
@@ -5914,7 +6006,7 @@ impl<'a> Checker<'a> {
                 }
                 Ty::named("Decimal")
             }
-            Expr::String { .. } => Ty::str(),
+            Expr::String { .. } => Ty::literal_str(),
             Expr::Bool { .. } => Ty::bool(),
             Expr::Unit { .. } => Ty::unit(),
             Expr::ListLiteral { items, span } => {
@@ -6012,7 +6104,7 @@ impl<'a> Checker<'a> {
                 {
                     return Ty::list(materialize_type(&expected_item));
                 }
-                Ty::list(item_ty)
+                Ty::list(widen_literal_str(&item_ty))
             }
             Expr::Spread { span, .. } => {
                 self.add_error(
@@ -6360,7 +6452,14 @@ impl<'a> Checker<'a> {
                     self.pop_scope();
                     ty
                 };
-                self.check_binary_expr(&left_ty, *op, &right_ty, *span)
+                let ty = self.check_binary_expr(&left_ty, *op, &right_ty, *span);
+                if ty.is_literal_str() && expr.is_string_interpolation() {
+                    // Interpolated text is general `Str`, even when every
+                    // embedded value is itself a `LiteralStr`.
+                    Ty::str()
+                } else {
+                    ty
+                }
             }
             Expr::Is { left, target, .. } => {
                 self.check_expr(left);
@@ -7614,7 +7713,7 @@ impl<'a> Checker<'a> {
         );
         // Any accepts the result but provides no concrete type for inference.
         if !matches!(expected, Ty::Unknown) && !expected.is_any() {
-            self.infer_type_subst(&selection.sig.ret, expected, &mut subst);
+            self.infer_type_subst_exact(&selection.sig.ret, expected, &mut subst);
         }
         let callee_name = callable_name_for_diagnostic(callee);
         let (ret, subst, argument_shape_valid) = self.check_signature_call_with_subst(
@@ -7658,14 +7757,40 @@ impl<'a> Checker<'a> {
         ret
     }
 
+    /// Infers type arguments from a value flowing into `expected`.
+    ///
+    /// A `LiteralStr` value widens to `Str` here, so `Vector.of("a")` is a
+    /// `Vector[Str]` that later accepts runtime text. A type argument stays
+    /// `LiteralStr` only when it was already fixed as `LiteralStr`, by an
+    /// explicit type argument or by the expected type.
     fn infer_type_subst(&self, expected: &Ty, actual: &Ty, subst: &mut HashMap<String, Ty>) {
+        self.infer_type_subst_with(expected, actual, subst, true);
+    }
+
+    /// Infers type arguments from a declared type, such as the expected result
+    /// or a match scrutinee, and keeps `LiteralStr` exactly as declared.
+    fn infer_type_subst_exact(&self, expected: &Ty, actual: &Ty, subst: &mut HashMap<String, Ty>) {
+        self.infer_type_subst_with(expected, actual, subst, false);
+    }
+
+    fn infer_type_subst_with(
+        &self,
+        expected: &Ty,
+        actual: &Ty,
+        subst: &mut HashMap<String, Ty>,
+        widen_literals: bool,
+    ) {
         match expected {
             Ty::Wildcard => {}
             Ty::Capture(_) => {}
             Ty::TypeParam(name) => {
-                let actual = materialize_type_with_scope(actual, &|name| self.is_type_param(name));
+                let mut actual =
+                    materialize_type_with_scope(actual, &|name| self.is_type_param(name));
                 if matches!(actual, Ty::Unknown) {
                     return;
+                }
+                if widen_literals && subst.get(name) != Some(&actual) {
+                    actual = widen_literal_str(&actual);
                 }
                 subst
                     .entry(name.clone())
@@ -7680,7 +7805,12 @@ impl<'a> Checker<'a> {
                         for (expected_arg, actual_arg) in
                             expected_args.iter().zip(actual_args.iter())
                         {
-                            self.infer_type_subst(expected_arg, actual_arg, subst);
+                            self.infer_type_subst_with(
+                                expected_arg,
+                                actual_arg,
+                                subst,
+                                widen_literals,
+                            );
                         }
                     }
                 }
@@ -7690,7 +7820,12 @@ impl<'a> Checker<'a> {
                     for (expected_member, actual_member) in
                         expected_members.iter().zip(actual_members.iter())
                     {
-                        self.infer_type_subst(expected_member, actual_member, subst);
+                        self.infer_type_subst_with(
+                            expected_member,
+                            actual_member,
+                            subst,
+                            widen_literals,
+                        );
                     }
                 }
             }
@@ -7701,7 +7836,12 @@ impl<'a> Checker<'a> {
                             .iter()
                             .find(|(actual_name, _)| actual_name == expected_name)
                         {
-                            self.infer_type_subst(expected_ty, actual_ty, subst);
+                            self.infer_type_subst_with(
+                                expected_ty,
+                                actual_ty,
+                                subst,
+                                widen_literals,
+                            );
                         }
                     }
                 }
@@ -7712,10 +7852,15 @@ impl<'a> Checker<'a> {
                         for (expected_param, actual_param) in
                             expected_params.iter().zip(actual_params.iter())
                         {
-                            self.infer_type_subst(expected_param, actual_param, subst);
+                            self.infer_type_subst_with(
+                                expected_param,
+                                actual_param,
+                                subst,
+                                widen_literals,
+                            );
                         }
                     }
-                    self.infer_type_subst(expected_ret, actual_ret, subst);
+                    self.infer_type_subst_with(expected_ret, actual_ret, subst, widen_literals);
                 }
             }
             Ty::Never => {}
@@ -7733,11 +7878,11 @@ impl<'a> Checker<'a> {
             for condition in conditions {
                 match substitute_generic_condition(condition, subst) {
                     GenericConditionSig::Bound { subject, bound } => {
-                        self.infer_type_subst(&bound, &subject, subst);
+                        self.infer_type_subst_exact(&bound, &subject, subst);
                     }
                     GenericConditionSig::Equal { left, right } => {
-                        self.infer_type_subst(&left, &right, subst);
-                        self.infer_type_subst(&right, &left, subst);
+                        self.infer_type_subst_exact(&left, &right, subst);
+                        self.infer_type_subst_exact(&right, &left, subst);
                     }
                 }
             }
@@ -8963,7 +9108,7 @@ impl<'a> Checker<'a> {
     ) -> (Vec<FieldSig>, Ty) {
         let mut subst = HashMap::new();
         if !matches!(expected, Ty::Unknown) {
-            self.infer_type_subst(&case.result, expected, &mut subst);
+            self.infer_type_subst_exact(&case.result, expected, &mut subst);
         }
         let params = case
             .params
@@ -9648,7 +9793,9 @@ impl<'a> Checker<'a> {
         }
         match op {
             BinaryOp::Add => {
-                if left.is_str() || right.is_str() {
+                if left.is_literal_str() && right.is_literal_str() {
+                    Ty::literal_str()
+                } else if left.is_str() || right.is_str() {
                     Ty::str()
                 } else if left.is_float_like() || right.is_float_like() {
                     if !left.is_numeric() && !matches!(left, Ty::Unknown) {
@@ -9766,6 +9913,9 @@ impl<'a> Checker<'a> {
     }
 
     fn check_equality_operands(&mut self, left: &Ty, right: &Ty, span: crate::source::Span) {
+        // `LiteralStr` and `Str` share one equality domain.
+        let left = &erase_literal_str(left);
+        let right = &erase_literal_str(right);
         if matches!(left, Ty::Unknown) || matches!(right, Ty::Unknown) {
             return;
         }
@@ -9915,7 +10065,16 @@ impl<'a> Checker<'a> {
         };
         if matches!(
             name.as_str(),
-            "Any" | "Bool" | "Decimal" | "Float" | "Int" | "ReferenceId" | "Char" | "Str" | "Unit"
+            "Any"
+                | "Bool"
+                | "Decimal"
+                | "Float"
+                | "Int"
+                | "ReferenceId"
+                | "Char"
+                | "Str"
+                | LITERAL_STR
+                | "Unit"
         ) {
             return false;
         }
@@ -10017,6 +10176,16 @@ impl<'a> Checker<'a> {
     }
 
     fn validate_runtime_type_ref(&mut self, reference: &TypeRef, ty: &Ty, construct: &str) {
+        if ty.is_literal_str() {
+            self.add_error(
+                "literal_str_runtime_type",
+                format!(
+                    "'LiteralStr' is not available to {construct}; it exists only at compile time, and a 'Str' value cannot be converted to 'LiteralStr'"
+                ),
+                reference.span(),
+            );
+            return;
+        }
         if let Ty::Named(name, _) = ty
             && self
                 .lookup_any_type(name)
@@ -10293,7 +10462,7 @@ impl<'a> Checker<'a> {
                         );
                     }
                     let mut subst = HashMap::new();
-                    self.infer_type_subst(&case.result, scrutinee, &mut subst);
+                    self.infer_type_subst_exact(&case.result, scrutinee, &mut subst);
                     for (pattern, param) in args.iter().zip(extractable.iter()) {
                         self.bind_pattern(
                             pattern,
@@ -10524,7 +10693,7 @@ impl<'a> Checker<'a> {
 
     fn enum_case_view_type(&self, path: &[String], case: &EnumCaseSig, scrutinee: &Ty) -> Ty {
         let mut subst = HashMap::new();
-        self.infer_type_subst(&case.result, scrutinee, &mut subst);
+        self.infer_type_subst_exact(&case.result, scrutinee, &mut subst);
         let result = materialize_type(&substitute_type(&case.result, &subst));
         let Ty::Named(owner, args) = result else {
             return scrutinee.clone();
@@ -10615,7 +10784,7 @@ impl<'a> Checker<'a> {
         }
         if let Some(case) = self.lookup_case_by_pattern(path, scrutinee) {
             let mut subst = HashMap::new();
-            self.infer_type_subst(&case.result, scrutinee, &mut subst);
+            self.infer_type_subst_exact(&case.result, scrutinee, &mut subst);
             let fields = case
                 .params
                 .iter()
@@ -10906,6 +11075,8 @@ impl<'a> Checker<'a> {
             return;
         }
         let Some(expected) = expected_item else {
+            // The collected vector's element type is inferred, so it is `Str`.
+            let item = widen_literal_str(&item);
             frame.item = Some(item.clone());
             frame.types.push(item);
             return;
@@ -12002,7 +12173,7 @@ impl<'a> Checker<'a> {
 
         format!(
             "type '{}' has no field or method '{}'",
-            receiver_ty.describe(),
+            widen_literal_str(receiver_ty).describe(),
             name
         )
     }
@@ -12090,7 +12261,11 @@ impl<'a> Checker<'a> {
                         }
                         if !matches!(actual, Ty::Unknown) {
                             if self.arg_matches_expected(arg, actual, &expected) {
-                                score += if actual == &expected { 3 } else { 2 };
+                                score += if is_direct_overload_match(actual, &expected) {
+                                    3
+                                } else {
+                                    2
+                                };
                             } else if type_contains_type_param(&expected) {
                                 score += 1;
                             } else {
@@ -12213,7 +12388,7 @@ impl<'a> Checker<'a> {
             Expr::Integer { .. } => Ty::int(),
             Expr::Float { .. } => Ty::float(),
             Expr::Decimal { .. } => Ty::named("Decimal"),
-            Expr::String { .. } => Ty::str(),
+            Expr::String { .. } => Ty::literal_str(),
             Expr::Bool { .. } => Ty::bool(),
             Expr::Unit { .. } => Ty::unit(),
             Expr::Spread { value, .. } => self.probe_expr_type_with_locals(value, locals),
@@ -12241,7 +12416,10 @@ impl<'a> Checker<'a> {
                     }
                     return Ty::Named(
                         "Map".to_string(),
-                        vec![join_many_types(&keys), join_many_types(&values)],
+                        vec![
+                            widen_literal_str(&join_many_types(&keys)),
+                            widen_literal_str(&join_many_types(&values)),
+                        ],
                     );
                 }
                 if items.iter().any(|item| {
@@ -12266,7 +12444,7 @@ impl<'a> Checker<'a> {
                         _ => self.probe_expr_type_with_locals(item, locals),
                     })
                     .collect::<Vec<_>>();
-                Ty::list(join_many_types(&item_types))
+                Ty::list(widen_literal_str(&join_many_types(&item_types)))
             }
             Expr::RecordLiteral { fields, .. } => {
                 let explicit_names = fields
@@ -12281,7 +12459,9 @@ impl<'a> Checker<'a> {
                             .as_ref()
                             .map(|ty| self.ty_from_type_ref(ty))
                             .unwrap_or_else(|| {
-                                self.probe_expr_type_with_locals(&field.value, locals)
+                                widen_literal_str(
+                                    &self.probe_expr_type_with_locals(&field.value, locals),
+                                )
                             });
                         upsert_shape_field(&mut out, name.clone(), ty);
                     } else if let Some(spread_fields) = self.structural_fields_for_type(
@@ -12367,7 +12547,12 @@ impl<'a> Checker<'a> {
             } => {
                 let left = self.probe_expr_type_with_locals(left, locals);
                 let right = self.probe_expr_type_with_locals(right, locals);
-                self.probe_binary_expr_type(&left, *op, &right)
+                let ty = self.probe_binary_expr_type(&left, *op, &right);
+                if ty.is_literal_str() && expr.is_string_interpolation() {
+                    Ty::str()
+                } else {
+                    ty
+                }
             }
             Expr::Is { .. } => Ty::bool(),
             Expr::TypeOf { ty, .. } => Ty::exact_runtime_type(self.ty_from_type_ref(ty)),
@@ -12530,7 +12715,12 @@ impl<'a> Checker<'a> {
                 .ty
                 .as_ref()
                 .map(|ty| self.ty_from_type_ref(ty))
-                .unwrap_or_else(|| inferred.get(index).cloned().unwrap_or(Ty::Unknown));
+                .unwrap_or_else(|| {
+                    inferred_binding_type(
+                        &inferred.get(index).cloned().unwrap_or(Ty::Unknown),
+                        binding.mutable,
+                    )
+                });
             if binding.name != "_" {
                 locals.insert(binding.name.clone(), ty);
             }
@@ -12650,7 +12840,7 @@ impl<'a> Checker<'a> {
             Pattern::Constructor { path, args, .. } => {
                 let fields = if let Some(case) = self.lookup_case_by_pattern(path, scrutinee) {
                     let mut subst = HashMap::new();
-                    self.infer_type_subst(&case.result, scrutinee, &mut subst);
+                    self.infer_type_subst_exact(&case.result, scrutinee, &mut subst);
                     self.enum_case_extractable_params(&case)
                         .into_iter()
                         .map(|field| materialize_type(&substitute_type(&field.ty, &subst)))
@@ -12672,6 +12862,7 @@ impl<'a> Checker<'a> {
             return Ty::Unknown;
         }
         match op {
+            BinaryOp::Add if left.is_literal_str() && right.is_literal_str() => Ty::literal_str(),
             BinaryOp::Add if left.is_str() || right.is_str() => Ty::str(),
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod
                 if left.is_decimal() && right.is_decimal() =>
@@ -14130,7 +14321,14 @@ impl<'a> Checker<'a> {
                 if args.is_empty()
                     && matches!(
                         name.as_str(),
-                        "Bool" | "Float" | "Decimal" | "Int" | "Char" | "Str" | "Unit"
+                        "Bool"
+                            | "Float"
+                            | "Decimal"
+                            | "Int"
+                            | "Char"
+                            | "Str"
+                            | LITERAL_STR
+                            | "Unit"
                     ) =>
             {
                 true
@@ -14196,7 +14394,14 @@ impl<'a> Checker<'a> {
                 if args.is_empty()
                     && matches!(
                         name.as_str(),
-                        "Bool" | "Float" | "Decimal" | "Int" | "Char" | "Str" | "Unit"
+                        "Bool"
+                            | "Float"
+                            | "Decimal"
+                            | "Int"
+                            | "Char"
+                            | "Str"
+                            | LITERAL_STR
+                            | "Unit"
                     ) =>
             {
                 true
@@ -15138,6 +15343,7 @@ fn infer_literal_type(expr: &Expr) -> Option<Ty> {
         Expr::Integer { .. } => Some(Ty::int()),
         Expr::Float { .. } => Some(Ty::float()),
         Expr::Decimal { .. } => Some(Ty::named("Decimal")),
+        // A field whose type comes from its default holds general text.
         Expr::String { .. } => Some(Ty::str()),
         Expr::Bool { .. } => Some(Ty::bool()),
         Expr::Unit { .. } => Some(Ty::unit()),
@@ -15959,6 +16165,90 @@ fn is_reflection_metadata_type(name: &str) -> bool {
             | "ObjectType"
             | "AnnotationType"
     )
+}
+
+/// Widens a top-level `LiteralStr` (also inside a union) to `Str`.
+///
+/// Used where a type is inferred for a place that can later receive other
+/// values: inferred type arguments, collection elements, `var` bindings.
+fn widen_literal_str(ty: &Ty) -> Ty {
+    match ty {
+        ty if ty.is_literal_str() => Ty::str(),
+        Ty::Union(members) => Ty::Union(members.iter().map(widen_literal_str).collect()),
+        other => other.clone(),
+    }
+}
+
+fn type_ref_names_literal_str(reference: &TypeRef) -> bool {
+    match reference {
+        TypeRef::Wildcard { .. } => false,
+        TypeRef::Named { name, args, .. } => {
+            name == LITERAL_STR || args.iter().any(type_ref_names_literal_str)
+        }
+        TypeRef::Record { fields, .. } => fields
+            .iter()
+            .any(|field| type_ref_names_literal_str(&field.ty)),
+        TypeRef::Function { params, ret, .. } => {
+            params.iter().any(type_ref_names_literal_str) || type_ref_names_literal_str(ret)
+        }
+        TypeRef::Union { members, .. } => members.iter().any(type_ref_names_literal_str),
+    }
+}
+
+/// Overload ranking: a literal string passed to a `Str` parameter is as direct
+/// a match as it was before `LiteralStr` existed.
+fn is_direct_overload_match(actual: &Ty, expected: &Ty) -> bool {
+    actual == expected || (actual.is_literal_str() && expected.is_str())
+}
+
+/// False when `expected` is a fully known type with no `LiteralStr` in it, so
+/// a value checked against it only ever acts as a `Str`.
+fn expected_type_keeps_literal_str(expected: &Ty) -> bool {
+    fn open_or_literal(ty: &Ty) -> bool {
+        match ty {
+            Ty::Unknown | Ty::TypeParam(_) | Ty::Wildcard | Ty::Capture(_) => true,
+            Ty::Never => false,
+            Ty::Named(name, args) => {
+                (name == LITERAL_STR && args.is_empty()) || args.iter().any(open_or_literal)
+            }
+            Ty::Union(members) => members.iter().any(open_or_literal),
+            Ty::Record(fields) => fields.iter().any(|(_, ty)| open_or_literal(ty)),
+            Ty::Function(params, ret) => params.iter().any(open_or_literal) || open_or_literal(ret),
+        }
+    }
+    open_or_literal(expected)
+}
+
+/// The type an unannotated binding gets from its value. A `var` can be
+/// reassigned to runtime text later, so it never stays `LiteralStr`.
+fn inferred_binding_type(inferred: &Ty, mutable: bool) -> Ty {
+    if mutable {
+        widen_literal_str(inferred)
+    } else {
+        inferred.clone()
+    }
+}
+
+/// Replaces every `LiteralStr` inside `ty` with `Str`.
+fn erase_literal_str(ty: &Ty) -> Ty {
+    match ty {
+        ty if ty.is_literal_str() => Ty::str(),
+        Ty::Named(name, args) => {
+            Ty::Named(name.clone(), args.iter().map(erase_literal_str).collect())
+        }
+        Ty::Union(members) => Ty::Union(members.iter().map(erase_literal_str).collect()),
+        Ty::Record(fields) => Ty::Record(
+            fields
+                .iter()
+                .map(|(name, ty)| (name.clone(), erase_literal_str(ty)))
+                .collect(),
+        ),
+        Ty::Function(params, ret) => Ty::Function(
+            params.iter().map(erase_literal_str).collect(),
+            Box::new(erase_literal_str(ret)),
+        ),
+        other => other.clone(),
+    }
 }
 
 fn join_types(left: &Ty, right: &Ty) -> Ty {
@@ -24374,5 +24664,153 @@ class Counter {
                 result.diagnostics
             );
         }
+    }
+
+    const LITERAL_STR_PRELUDE: &str = "fn query(sql LiteralStr) Str = sql\n";
+
+    fn literal_str_diagnostics(body: &str) -> Vec<Diagnostic> {
+        let program = parse_inline(&format!(
+            "{LITERAL_STR_PRELUDE}\nfn main(runtime Str, flag Bool) {{\n{body}\n}}\n"
+        ));
+        check_program(&program).diagnostics
+    }
+
+    #[test]
+    fn accepts_literal_only_strings_as_literal_str() {
+        for body in [
+            // Plain, raw and multiline literals, with escapes.
+            "    println(query(\"select 1\"))",
+            "    println(query(raw\"select '\\d'\"))",
+            "    println(query(\"\"\"select\n1\"\"\"))",
+            "    println(query(\"tab\\t and \\$ sign\"))",
+            // Literal-only concatenation, directly and through bindings.
+            "    println(query(\"select \" + \"1\"))",
+            "    table = \"users\"\n    sql = \"select * from \" + table\n    println(query(sql + \" limit 1\"))",
+            // Branches whose every value is literal-only.
+            "    println(query(if flag { \"select 1\" } else { \"select 2\" }))",
+            "    sql = match flag {\n        case true => \"select 1\"\n        case false => \"select \" + \"2\"\n    }\n    println(query(sql))",
+            // Declared `LiteralStr` places keep the type.
+            "    sql LiteralStr = \"select 1\"\n    println(query(sql))",
+            "    var sql LiteralStr = \"select 1\"\n    sql += \" limit 1\"\n    println(query(sql))",
+            "    parts Vector[LiteralStr] = [\"select 1\", \"select 2\"]\n    println(query(parts[0]))",
+        ] {
+            let diagnostics = literal_str_diagnostics(body);
+            assert!(diagnostics.is_empty(), "{body}\n{diagnostics:#?}");
+        }
+    }
+
+    #[test]
+    fn literal_str_widens_to_str() {
+        for body in [
+            "    text Str = \"literal\"\n    println(text)",
+            "    literal = \"literal\"\n    text Str = literal\n    println(text + runtime)",
+            // Members, extensions, comparison and equality come from `Str`.
+            "    literal = \"literal\"\n    println(literal.size, literal.toUpper(), literal == runtime, literal < runtime)",
+            // Inferred collections, mutable bindings and type arguments hold `Str`.
+            "    values = [\"a\", \"b\"]\n    values.add(runtime)\n    println(values)",
+            "    var text = \"a\"\n    text := runtime\n    println(text)",
+            "    lookup = [\"key\": \"value\"]\n    println(lookup[runtime])",
+            "    wrapped = Some(\"a\")\n    other Option[Str] = wrapped\n    println(other)",
+        ] {
+            let diagnostics = literal_str_diagnostics(body);
+            assert!(diagnostics.is_empty(), "{body}\n{diagnostics:#?}");
+        }
+    }
+
+    #[test]
+    fn literal_str_parameter_rejects_runtime_text() {
+        let mismatch = "argument has type 'Str' but parameter expects 'LiteralStr'";
+        for (body, code, message) in [
+            // Plain `Str`.
+            (
+                "    println(query(runtime))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            // Interpolated text, even when the embedded value is literal-only.
+            (
+                "    println(query(\"select $runtime\"))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            (
+                "    table = \"users\"\n    println(query(\"select * from $table\"))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            // Mixed concatenation.
+            (
+                "    println(query(\"select \" + runtime))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            (
+                "    println(query(\"limit \" + 1))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            // Mixed branch results.
+            (
+                "    println(query(if flag { \"select 1\" } else { runtime }))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            (
+                "    sql = match flag {\n        case true => \"select 1\"\n        case false => runtime\n    }\n    println(query(sql))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            // No conversion back from `Str`.
+            (
+                "    sql LiteralStr = runtime\n    println(query(sql))",
+                "invalid_binding_type",
+                "cannot assign value of type 'Str' to binding 'sql' of type 'LiteralStr'",
+            ),
+            (
+                "    if let sql LiteralStr = runtime {\n        println(query(sql))\n    }",
+                "literal_str_runtime_type",
+                "a 'Str' value cannot be converted to 'LiteralStr'",
+            ),
+            (
+                "    println(runtime is LiteralStr)",
+                "literal_str_runtime_type",
+                "a 'Str' value cannot be converted to 'LiteralStr'",
+            ),
+            // Values that passed through an inferred `Str` place.
+            (
+                "    values = [\"select 1\"]\n    println(query(values[0]))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+            (
+                "    var sql = \"select 1\"\n    sql := \"select 2\"\n    println(query(sql))",
+                "invalid_argument_type",
+                mismatch,
+            ),
+        ] {
+            let diagnostics = literal_str_diagnostics(body);
+            assert_eq!(diagnostics.len(), 1, "{body}\n{diagnostics:#?}");
+            assert_eq!(diagnostics[0].code, code, "{body}");
+            assert!(
+                diagnostics[0].message.contains(message),
+                "{body}\n{}",
+                diagnostics[0].message
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_overloads_that_differ_only_by_literal_str() {
+        let program = parse_inline(
+            r#"
+class Printer {
+    fn show(value Str) Str = value
+    fn show(value LiteralStr) Str = value
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert_eq!(result.diagnostics.len(), 1, "{:#?}", result.diagnostics);
+        assert_eq!(result.diagnostics[0].code, "literal_str_overload");
     }
 }

@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# .*argument has type 'Str' but parameter expects 'LiteralStr'.*
+
+fn query(sql LiteralStr) Str = sql
+
+fn main() {
+    table = "users"
+    println(query("select * from $table"))
+}

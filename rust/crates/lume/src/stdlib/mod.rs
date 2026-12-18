@@ -57,6 +57,11 @@ pub(crate) fn is_primitive(name: &str) -> bool {
 
 pub use operators::NativeRepresentation;
 
+/// Name of the literal-only string type: text assembled only from source
+/// string literals. It is a compile-time refinement of `Str`; the checker
+/// tracks it and every backend sees plain `Str`.
+pub(crate) const LITERAL_STR: &str = "LiteralStr";
+
 #[derive(Debug, Clone)]
 pub struct TypeDescriptor {
     pub name: String,

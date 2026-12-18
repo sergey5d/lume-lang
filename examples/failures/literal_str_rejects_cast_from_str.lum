@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*literal_str_runtime_type.*a 'Str' value cannot be converted to 'LiteralStr'.*
+
+fn query(sql LiteralStr) Str = sql
+
+fn main() {
+    text = "select 1".trim()
+    if let sql LiteralStr = text {
+        println(query(sql))
+    }
+}
