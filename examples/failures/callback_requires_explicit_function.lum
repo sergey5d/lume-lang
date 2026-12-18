@@ -1,7 +1,7 @@
 # FAIL_REGEX:
-# .*argument has type 'Int' but parameter expects 'fn\(\) Int'.*
+# .*argument has type 'Int' but parameter expects 'fn Int'.*
 
-fn invoke(work fn() Int) Int = work()
+fn invoke(work fn Int) Int = work()
 
 fn main {
     invoke(5)

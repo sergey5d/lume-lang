@@ -37,7 +37,7 @@ class Host {
     fn shadowedIndex(Int Int) Int = [42][Int]
 
     fn shadowedHandler(Int Int) Int {
-        handlers [fn() Int] = [{ => 42 }]
+        handlers [fn Int] = [{ => 42 }]
         handlers[Int]()
     }
 }

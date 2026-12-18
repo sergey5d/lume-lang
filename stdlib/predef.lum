@@ -7,7 +7,7 @@ public fn assert(condition Bool, message Str = "assert condition was false") = a
 
 public fn identity[T](value T) T = value
 
-public fn ensure[E](condition Bool, error fn() E) Result[Unit, E] =
+public fn ensure[E](condition Bool, error fn E) Result[Unit, E] =
     if condition {
         Ok({})
     } else {

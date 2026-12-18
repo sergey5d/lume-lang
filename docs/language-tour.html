@@ -149,9 +149,9 @@ labels = names.map(name => {
 })</code></pre>
 
         <p>Deferred work uses ordinary zero-argument function parameters. <code>{ =&gt; expression }</code> is a short zero-argument lambda; its body runs only when the function is invoked.</p>
-        <pre><code>fn repeat(work fn() Int) Int = work() + work()
+        <pre><code>fn repeat(work fn Int) Int = work() + work()
 
-fallback fn() Str = { => "unavailable" }
+fallback fn Str = { => "unavailable" }
 result = repeat { => calculate() }
 recovered = maybe.orElse { => loadBackup() }</code></pre>
 

@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*continue used outside of a loop.*
 
-fn run(work fn() Unit) {
+fn run(work fn Unit) {
     work()
 }
 

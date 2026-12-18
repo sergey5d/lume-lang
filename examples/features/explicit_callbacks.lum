@@ -3,7 +3,7 @@
 # lazy evaluated
 # lazy fallback
 
-fn choose(usePrimary Bool, fallback fn() Str) Str =
+fn choose(usePrimary Bool, fallback fn Str) Str =
     if usePrimary {
         "yes"
     } else {

@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*argument has type 'fn\(\) Int' but parameter expects 'fn\(Int\) Int'.*
+# .*argument has type 'fn Int' but parameter expects 'fn\(Int\) Int'.*
 
 fn main {
     values = [1, 2]
