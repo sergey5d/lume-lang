@@ -15,17 +15,17 @@ class Counter {
         this.count = initial
     }
 
-    fn value Int = count
+    fn value -> Int = count
 
     fn bump {
         count := count + 1
     }
 
-    fn plus(delta Int) Int = count + delta
+    fn plus(delta Int) -> Int = count + delta
 
-    fn shadow(count Int) Int = this.count + count
+    fn shadow(count Int) -> Int = this.count + count
 
-    fn lambdaValue Int {
+    fn lambdaValue -> Int {
         reader = () => count + 1
         reader()
     }
@@ -37,7 +37,7 @@ type Color =
     | object Unknown {}
 
 ext Color {
-    fn label Str = match this {
+    fn label -> Str = match this {
         case Red { code } => code
         case Unknown => "unknown"
     }

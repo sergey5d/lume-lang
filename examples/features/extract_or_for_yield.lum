@@ -4,7 +4,7 @@
 # yield continue 8
 # yield break 2
 
-fn sum(values [Int]) Int {
+fn sum(values [Int]) -> Int {
     var total Int = 0
     for value <- values {
         total += value
@@ -12,10 +12,10 @@ fn sum(values [Int]) Int {
     total
 }
 
-fn defaultValues(values [Int?]) [Int] =
+fn defaultValues(values [Int?]) -> [Int] =
     for maybe <- values yield maybe ?? 10
 
-fn returnOnMissing(values [Int?]) Str {
+fn returnOnMissing(values [Int?]) -> Str {
     doubled = for maybe <- values {
         value = maybe ?? return "missing"
         yield value * 2
@@ -23,13 +23,13 @@ fn returnOnMissing(values [Int?]) Str {
     "complete " + doubled.size
 }
 
-fn continueOnMissing(values [Int?]) [Int] =
+fn continueOnMissing(values [Int?]) -> [Int] =
     for maybe <- values {
         value = maybe ?? continue
         yield value * 2
     }
 
-fn breakOnMissing(values [Int?]) [Int] =
+fn breakOnMissing(values [Int?]) -> [Int] =
     for maybe <- values {
         value = maybe ?? break
         yield value * 2

@@ -14,7 +14,7 @@ class OrderManager {
     private var currentTick Int = 0
     private queue [Order] = []
 
-    fn parseOrder(str Str) Order? {
+    fn parseOrder(str Str) -> Order? {
 
         arr = str.splitRegex("\s*,\s*")
 
@@ -97,7 +97,7 @@ class OrderManager {
         }
     }
 
-    fn testOrders [Str] {
+    fn testOrders -> [Str] {
 
         orders = [
             "1234, BUY, BTC, 10, NEW",

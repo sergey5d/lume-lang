@@ -772,6 +772,7 @@ impl<'a> Parser<'a> {
             TokenKind::Eq => "=",
             TokenKind::FatArrow => "=>",
             TokenKind::LeftArrow => "<-",
+            TokenKind::Arrow => "->",
             TokenKind::Question => "?",
             TokenKind::QuestionQuestion => "??",
             TokenKind::PercentEq => "%=",

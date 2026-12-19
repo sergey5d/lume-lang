@@ -5,10 +5,10 @@ module examples/regex_captures
 
 use lume/regex/{Regex, RegexMatch}
 
-fn checked(pattern Str) Result[Regex, Str] =
+fn checked(pattern Str) -> Result[Regex, Str] =
     Regex.compile(pattern).mapError(error => error.message)
 
-fn capturedName(hit RegexMatch) Str? = hit.group("name")
+fn capturedName(hit RegexMatch) -> Str? = hit.group("name")
 
 fn main {
     pattern = checked(raw"(?<name>[A-Za-z]+)(?:-(?<number>[0-9]+))?")!

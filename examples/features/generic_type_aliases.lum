@@ -10,7 +10,7 @@ public shape AppError {
 
 public type AppResult[T] = Result[T, AppError]
 type Lookup[K with Hashed[K], V] = Map[K, V]
-type Transform[A, B] = fn(A) B
+type Transform[A, B] = fn(A) -> B
 type BatchResult[T] = AppResult[[T]]
 type Identity[T] = T
 type T = Str
@@ -31,23 +31,23 @@ shape Box[T] {
 
 object LocalApi {
     type Reply[T] = AppResult[T]
-    fn echo[T](value Reply[T]) Reply[T] = value
+    fn echo[T](value Reply[T]) -> Reply[T] = value
 }
 
 mixin Applying {
-    fn apply(transform Transform[Int, Int]) Int = transform(1)
+    fn apply(transform Transform[Int, Int]) -> Int = transform(1)
 }
 
 class Executor {
     mix Applying
-    fn apply(transform fn(Int) Int) Int = transform(2)
+    fn apply(transform fn(Int) -> Int) -> Int = transform(2)
 }
 
-public fn loadCustomer(id Int) AppResult[Int] = Ok(id)
-public fn saveCustomer(id Int) AppResult[Unit] = Ok({})
-fn keep[T](value AppResult[T]) AppResult[T] = value
-fn sameValue[X](value Identity[X]) Identity[X] = value
-fn echoRemote(value ImportedResult[Customer]) ImportedResult[Customer] = value
+public fn loadCustomer(id Int) -> AppResult[Int] = Ok(id)
+public fn saveCustomer(id Int) -> AppResult[Unit] = Ok({})
+fn keep[T](value AppResult[T]) -> AppResult[T] = value
+fn sameValue[X](value Identity[X]) -> Identity[X] = value
+fn echoRemote(value ImportedResult[Customer]) -> ImportedResult[Customer] = value
 
 fn main {
     loaded AppResult[Int] = loadCustomer(7)

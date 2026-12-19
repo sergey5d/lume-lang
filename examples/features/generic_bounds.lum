@@ -13,13 +13,13 @@ class Action with Callable {
 
 fn invoke[T with Callable](value T) = value.call()
 
-fn same[L, R when L = R](left L, right R) L = right
+fn same[L, R when L = R](left L, right R) -> L = right
 
 class BoundContext[L, R] {
 
     fn invokeOwner[when L with Callable](value L) = value.call()
 
-    fn merge[when L = R](value R) L = value
+    fn merge[when L = R](value R) -> L = value
 }
 
 fn main {

@@ -11,9 +11,9 @@ class Vec {
         this.items = Array(left, right)
     }
 
-    fn [](index Int) Int = this.items[index]
-    fn +(other Vec) Vec = Vec(this[0] + other[0], this[1] + other[1])
-    fn -() Vec = Vec(-this[0], -this[1])
+    fn [](index Int) -> Int = this.items[index]
+    fn +(other Vec) -> Vec = Vec(this[0] + other[0], this[1] + other[1])
+    fn -() -> Vec = Vec(-this[0], -this[1])
 }
 
 

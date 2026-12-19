@@ -13,14 +13,14 @@
 # typed Ada 42
 # Dana is 21
 
-fn describe(user { name Str, age Int }) Str =
+fn describe(user { name Str, age Int }) -> Str =
     user.name + " is " + user.age
 
-fn makeCounter(base Int) { count Int, next Int } {
+fn makeCounter(base Int) -> { count Int, next Int } {
     return { count: base, next: base + 1 }
 }
 
-fn makeUser(name Str, age Int) { name Str, age Int } =
+fn makeUser(name Str, age Int) -> { name Str, age Int } =
     { name: name, age: age }
 
 fn main {

@@ -39,13 +39,13 @@ class SlidingWindowLimiter {
         }
     }
 
-    fn usedInWindow(now Int) Int {
+    fn usedInWindow(now Int) -> Int {
         this.prune(now)
         total Int = this.accepted.fold(0, (x, y) => x + y.cost)
         total
     }
 
-    fn allow(now Int, cost Int) Bool {
+    fn allow(now Int, cost Int) -> Bool {
         # First drop requests that are no longer inside the sliding window.
         this.prune(now)
 
@@ -59,7 +59,7 @@ class SlidingWindowLimiter {
         }
     }
 
-    fn currentUsage(now Int) Int = this.usedInWindow(now)
+    fn currentUsage(now Int) -> Int = this.usedInWindow(now)
 }
 
 

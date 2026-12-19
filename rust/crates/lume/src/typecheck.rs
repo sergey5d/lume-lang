@@ -326,10 +326,10 @@ impl Ty {
                     ret.describe()
                 };
                 if params.is_empty() {
-                    format!("fn {ret}")
+                    format!("fn -> {ret}")
                 } else {
                     format!(
-                        "fn({}) {ret}",
+                        "fn({}) -> {ret}",
                         params
                             .iter()
                             .map(Ty::describe)
@@ -16639,8 +16639,8 @@ fn main() Unit {
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == "invalid_binding_type"
-                    && diagnostic.message.contains("fn(Str) Int")
-                    && diagnostic.message.contains("fn(Any) Int")
+                    && diagnostic.message.contains("fn(Str) -> Int")
+                    && diagnostic.message.contains("fn(Any) -> Int")
             }),
             "{:#?}",
             result.diagnostics
@@ -16664,8 +16664,8 @@ fn main() Unit {
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == "invalid_binding_type"
-                    && diagnostic.message.contains("Vector[fn(Str) Int]")
-                    && diagnostic.message.contains("Vector[fn(Any) Int]")
+                    && diagnostic.message.contains("Vector[fn(Str) -> Int]")
+                    && diagnostic.message.contains("Vector[fn(Any) -> Int]")
             }),
             "{:#?}",
             result.diagnostics

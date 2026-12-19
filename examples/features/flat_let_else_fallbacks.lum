@@ -7,12 +7,12 @@ class User { name Str }
 
 class Counter { var value Int = 0 }
 
-fn read(candidate User?) Str {
+fn read(candidate User?) -> Str {
     let Some { value: User { name } } = candidate else return "Unknown"
     name
 }
 
-fn readGrouped(candidate User?, other Int?) Str {
+fn readGrouped(candidate User?, other Int?) -> Str {
     let {
         number <- other
         Some { value: User { name } } = candidate
@@ -20,7 +20,7 @@ fn readGrouped(candidate User?, other Int?) Str {
     name + number.toStr()
 }
 
-fn countUntilMissing(candidates [User?]) Int {
+fn countUntilMissing(candidates [User?]) -> Int {
     var count = 0
     for candidate <- candidates {
         let Some { value: User { name } } = candidate else break
@@ -29,7 +29,7 @@ fn countUntilMissing(candidates [User?]) Int {
     count
 }
 
-fn countPresent(candidates [User?]) Int {
+fn countPresent(candidates [User?]) -> Int {
     var count = 0
     for candidate <- candidates {
         let Some { value: User { name } } = candidate else continue
@@ -38,12 +38,12 @@ fn countPresent(candidates [User?]) Int {
     count
 }
 
-fn requireName(candidate User?) Str {
+fn requireName(candidate User?) -> Str {
     let Some { value: User { name } } = candidate else panic("missing user")
     name
 }
 
-fn replace(calls Counter) Str {
+fn replace(calls Counter) -> Str {
     calls.value += 1
     "replacement"
 }

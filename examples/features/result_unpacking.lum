@@ -11,17 +11,17 @@
 # while let ok 2
 # while let err done
 
-fn describeResult(result Result[Int, Str]) Str = match result {
+fn describeResult(result Result[Int, Str]) -> Str = match result {
     case Ok { value } => "match ok ${value}"
     case Err { error } => "match err ${error}"
 }
 
-fn unpackValue(result Result[Int, Str]) Str {
+fn unpackValue(result Result[Int, Str]) -> Str {
     let Ok { value } = result else return "let fallback"
     "let ok ${value}"
 }
 
-fn unpackError(result Result[Int, Str]) Str {
+fn unpackError(result Result[Int, Str]) -> Str {
     let Err { error } = result else return "let no error"
     "let err ${error}"
 }

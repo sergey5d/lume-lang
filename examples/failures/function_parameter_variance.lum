@@ -1,10 +1,10 @@
 # FAIL_REGEX:
-# .*cannot assign value of type 'fn\(Str\) Int' to binding 'anyValue' of type 'fn\(Any\) Int'.*
+# .*cannot assign value of type 'fn\(Str\) -> Int' to binding 'anyValue' of type 'fn\(Any\) -> Int'.*
 
-fn textLength(value Str) Int = value.size
+fn textLength(value Str) -> Int = value.size
 
 fn main {
-    onlyText fn(Str) Int = textLength
-    anyValue fn(Any) Int = onlyText
+    onlyText fn(Str) -> Int = textLength
+    anyValue fn(Any) -> Int = onlyText
     println(anyValue(123))
 }

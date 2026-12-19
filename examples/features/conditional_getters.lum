@@ -4,13 +4,13 @@
 # 3
 
 interface Named {
-    fn label Str
+    fn label -> Str
 }
 
 class Tag with Named {
     text Str
 
-    fn label Str = text
+    fn label -> Str = text
 }
 
 class Pair[L, R] {

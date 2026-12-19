@@ -599,7 +599,9 @@ impl<'a> Parser<'a> {
         } else {
             Vec::new()
         };
-        let return_type = if self.callable_body_starts_here(false, false) {
+        let return_type = if self.match_token(TokenKind::Arrow) {
+            Some(self.parse_arrow_return_type()?)
+        } else if self.callable_body_starts_here(false, false) {
             None
         } else {
             self.parse_optional_return_type()
@@ -1182,7 +1184,7 @@ impl<'a> Parser<'a> {
         if self.at(TokenKind::FatArrow) {
             self.error_at_current(
                 "by_name_parameter",
-                "by-name parameters are not supported; use 'name fn T' and pass an explicit lambda such as '{ => expression }'",
+                "by-name parameters are not supported; use 'name fn -> T' and pass an explicit lambda such as '{ => expression }'",
             );
             return None;
         }
@@ -1280,7 +1282,20 @@ impl<'a> Parser<'a> {
         } else {
             self.parse_param_list()?
         };
-        let return_type = if self.callable_body_starts_here(signature_only, getter) {
+        let return_type = if self.at(TokenKind::Arrow) {
+            if getter {
+                self.diagnostics.push(Diagnostic::error(
+                    "getter_arrow",
+                    format!(
+                        "getter '{}' declares its type like a field; write `get {} Type`, not `get {} -> Type`",
+                        name, name, name
+                    ),
+                    self.current_span(),
+                ));
+            }
+            self.advance();
+            Some(self.parse_arrow_return_type()?)
+        } else if self.callable_body_starts_here(signature_only, getter) {
             None
         } else {
             self.parse_optional_return_type()

@@ -16,12 +16,12 @@ class Bird {
 
 type Pet = Cat | Dog
 
-fn describe(value Pet) Str = match value {
+fn describe(value Pet) -> Str = match value {
     case Cat { name } => "cat " + name
     case Dog { name } => "dog " + name
 }
 
-fn widen(value Pet) Bird | Dog | Cat = value
+fn widen(value Pet) -> Bird | Dog | Cat = value
 
 fn main {
     pet Pet = Cat("Milo")

@@ -16,12 +16,12 @@ class PairBox {
 }
 
 interface WorkerLike {
-    fn doWork Int
+    fn doWork -> Int
 }
 
 class Worker with WorkerLike {
 
-    fn doWork Int = 7
+    fn doWork -> Int = 7
 }
 
 
@@ -43,7 +43,7 @@ fn printBodyShape(value Int) {
     }
 }
 
-fn main Int {
+fn main -> Int {
     pair PairBox = PairBox(5, 9)
 
     match pair {

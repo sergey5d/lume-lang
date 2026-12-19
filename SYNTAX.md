@@ -72,7 +72,7 @@ Vector and map shorthand can be nested, for example:
 
 ```txt
 count Int? = Some(5)
-fn find(id Int) User? = ...
+fn find(id Int) -> User? = ...
 values [Str?] = [Some("one"), None]
 ```
 
@@ -81,7 +81,7 @@ extract-or-fallback expression operator. Write `Option[Int?]` when a nested
 optional type is intentional.
 
 `lume fmt` prefers `T?` over `Option[T]`, adding parentheses for function or
-union payloads, such as `(fn(Int) Str)?` and `(Int | Str)?`. Explicit wrappers
+union payloads, such as `(fn(Int) -> Str)?` and `(Int | Str)?`. Explicit wrappers
 remain where needed for nested options, such as `Option[Int?]`.
 
 ### Pair and Function Types
@@ -115,26 +115,28 @@ value = (1, 2, 3)              # invalid: a pair has two elements
 
 Function types:
 
-- `fn(Int) Str`
-- `fn(Int, Bool) Unit`
-- `fn Unit`
+- `fn(Int) -> Str`
+- `fn(Int, Bool) -> Unit`
+- `fn -> Unit`
 
-Function types use `fn` with a parenthesized parameter-type list, followed by
-the return type without an arrow. A function type with no parameters drops the
-list and names only the return type: `fn Str` is a zero-parameter function
-returning `Str`, `fn [Int]` one returning a list, and `fn Unit` one returning
-nothing. This mirrors zero-parameter declarations such as `fn status Str`.
-`fn() Str` is accepted and `lume fmt` rewrites it to `fn Str`. Whitespace
-between `fn` and `(` is insignificant; `fn(Int) Int` is the canonical
-spelling, while `fn (Int) Int` is also valid. Arrow forms such as
-`fn(Int) => Int`, `(Int) => Int`, and `Int => Int` are invalid.
-The return type may itself be a function type, as in
-`fn fn(Int) Str`. Lambda expressions remain keyword-free, for example
-`value => value + 1`.
+Function types use `fn` with a parenthesized parameter-type list, then `->`
+and the return type. A function type with no parameters drops the list and
+keeps the arrow: `fn -> Str` is a zero-parameter function returning `Str`,
+`fn -> [Int]` one returning a list, and `fn -> Unit` one returning nothing. A
+function type is its declaration with the name removed: `fn status -> Str` has
+type `fn -> Str`, and `fn add(left Int, right Int) -> Int` has type
+`fn(Int, Int) -> Int`. The pre-arrow spellings `fn(Int) Str`, `fn Str` and
+`fn() Str` are accepted and `lume fmt` rewrites them to the arrow form.
+Whitespace between `fn` and `(` is insignificant; `fn(Int) -> Int` is the
+canonical spelling, while `fn (Int) -> Int` is also valid. `->` belongs to
+types and `=>` to values: `fn(Int) => Int`, `(Int) => Int`, and `Int => Int`
+are invalid as types, and lambda expressions remain keyword-free, for example
+`value => value + 1`. The return type may itself be a function type, as in
+`fn -> fn(Int) -> Str`.
 The parameter list holds types only, never names, and the return type is
-required: `printer fn(q Quote) Unit = ...` and `printer fn(Quote) = ...` are
-both `invalid_function_type` errors. Write `printer fn(Quote) Unit = q =>
-println(q)`, or declare a local function `fn printer(q Quote) Unit = ...`.
+required: `printer fn(q Quote) -> Unit = ...` and `printer fn(Quote) = ...` are
+both `invalid_function_type` errors. Write `printer fn(Quote) -> Unit = q =>
+println(q)`, or declare a local function `fn printer(q Quote) = ...`.
 
 Function parameters are contravariant and return types are covariant. Assigning
 an actual function to an expected function type requires every argument accepted
@@ -142,13 +144,13 @@ by the expected type to be accepted by the actual function, while the actual
 return value must be assignable to the expected return type:
 
 ```txt
-fn ignore(value Any) Str = "ignored"
+fn ignore(value Any) -> Str = "ignored"
 
-acceptsAny fn(Any) Str = ignore
-acceptsStr fn(Str) Any = acceptsAny # valid
+acceptsAny fn(Any) -> Str = ignore
+acceptsStr fn(Str) -> Any = acceptsAny # valid
 
-onlyText fn(Str) Int = textLength
-unsafe fn(Any) Int = onlyText       # invalid
+onlyText fn(Str) -> Int = textLength
+unsafe fn(Any) -> Int = onlyText       # invalid
 ```
 
 ### Qualified Type Paths
@@ -161,8 +163,8 @@ the final path component and may be renamed with `as`:
 use app/models
 use customers/storage as customerStore
 
-fn display(user models.User) Str = user.name
-fn choose(users Vector[models.User]) models.User | models.Guest = users[0]
+fn display(user models.User) -> Str = user.name
+fn choose(users Vector[models.User]) -> models.User | models.Guest = users[0]
 
 if value is models.User {
     println(value.name)
@@ -179,7 +181,7 @@ short local name is preferable:
 ```txt
 use app/models/{User as ModelUser}
 
-fn display(user ModelUser) Str = user.name
+fn display(user ModelUser) -> Str = user.name
 ```
 
 ### Type Aliases
@@ -190,11 +192,11 @@ unions:
 
 ```txt
 type UserId = Int
-type Handler = fn(Request) Response
+type Handler = fn(Request) -> Response
 type Users = [User]
 type Companion = Pet
 type AppResult[T] = Result[T, AppError]
-type Transform[A, B] = fn(A) B
+type Transform[A, B] = fn(A) -> B
 ```
 
 An alias introduces no new nominal type. The alias and its recursively expanded
@@ -224,7 +226,7 @@ Use `|` to declare a value that may have any one of several types:
 ```txt
 value Cat | Dog = Cat("Milo")
 
-fn describe(value Cat | Dog) Str = match value {
+fn describe(value Cat | Dog) -> Str = match value {
     case Cat { name } => "cat " + name
     case Dog { name } => "dog " + name
 }
@@ -248,7 +250,7 @@ type Outcome =
     | object Cancelled {}
 
 ext Outcome {
-    fn result Str = match this {
+    fn result -> Str = match this {
         case Success { value } => value
         case Failure { message } => "Failed: " + message
         case Cancelled => "Cancelled"
@@ -869,16 +871,16 @@ object Routes {
 }
 
 @Route { path: ROUTE_PATH }
-fn status Str = "ok"
+fn status -> Str = "ok"
 
 @Route { path: "/health" }
-fn health Str = "ok"
+fn health -> Str = "ok"
 
 @Route { path: Routes.HEALTH }
-fn healthFromObject Str = "ok"
+fn healthFromObject -> Str = "ok"
 
 @Route { path: "/health", method: "POST" }
-fn health2 Str = "ok"
+fn health2 -> Str = "ok"
 
 @Metadata {
     text: "literal",
@@ -890,7 +892,7 @@ fn health2 Str = "ok"
     tags: ["a", "b"],
     nested: { name: Routes.HEALTH, value: 1 }
 }
-fn richMetadata Str = "ok"
+fn richMetadata -> Str = "ok"
 ```
 
 Annotation arguments are compile-time metadata values. They may only be literals, stable constants, aggregate literals made from allowed values, or constant expressions composed from allowed values:
@@ -958,7 +960,7 @@ Examples:
 
 ```txt
 interface Named {
-    fn label Str
+    fn label -> Str
 }
 
 class Box[T] {
@@ -1004,7 +1006,7 @@ class Parser {
     }
 
     interface Input {
-        fn read Str?
+        fn read -> Str?
     }
 
     object Defaults {
@@ -1300,7 +1302,7 @@ result = {
     left + right
 }
 
-fn origin Point = { x: 0, y: 0 }
+fn origin -> Point = { x: 0, y: 0 }
 mapper = value => { x: value, y: 0 }
 
 point Point = match ready {
@@ -1313,9 +1315,9 @@ points = for value <- values yield {
     y: 0
 }
 
-fn readX Int = { x: 1 }.x      # construction, then member access
-fn answer Int = { 40 } + 2     # block, then infix
-fn calculation Int = { 40 }    # a bare block body stays a block
+fn readX -> Int = { x: 1 }.x      # construction, then member access
+fn answer -> Int = { 40 } + 2     # block, then infix
+fn calculation -> Int = { 40 }    # a bare block body stays a block
 
 fn noop {}                     # Unit body
 fn noop2 = {}                  # Unit value
@@ -1333,10 +1335,10 @@ parentheses. Without an expected type, non-empty field braces infer an
 anonymous shape from their fields.
 
 ```txt
-fn makePoint(x Int, y Int) Point = { x: x, y: y }
+fn makePoint(x Int, y Int) -> Point = { x: x, y: y }
 rollups[key] := { count: 0, total: 0 }
 describe({ name: "Cara", age: 14 })        # parameter supplies the schema
-fn narrow Rollup? = source().map(r => { ...r })
+fn narrow -> Rollup? = source().map(r => { ...r })
 pair [Point, Point] = ({ x: 1, y: 2 }, { x: 3, y: 4 })
 points [Point] = for value <- [1, 2] yield { x: value, y: 0 }
 
@@ -1362,9 +1364,9 @@ other site, including return expressions, call arguments, nested inputs,
 indexed assignment, and `yield`, class construction names the class:
 
 ```txt
-fn createCache Cache = Cache {}          # name the class in a return
-fn invalidCache Cache = {}               # error: Unit is not a Cache
-fn createCache Cache {}                  # error: empty Unit body does not return Cache
+fn createCache -> Cache = Cache {}          # name the class in a return
+fn invalidCache -> Cache = {}               # error: Unit is not a Cache
+fn createCache -> Cache {}                  # error: empty Unit body does not return Cache
 
 save(User { name: "Ada", age: 42 })
 save({ name: "Ada", age: 42 })             # invalid when save expects a class
@@ -1555,26 +1557,33 @@ including when a signature omits its `Unit` return type:
 ```txt
 interface Worker {
     fn start
-    fn status Str
-    fn createCallback fn Str
+    fn status -> Str
+    fn createCallback -> fn -> Str
 }
 ```
 
 ```txt
-fn greet(name Str) Str = "hello, " + name
+fn greet(name Str) -> Str = "hello, " + name
 ```
 
+The return type follows `->` after the parameter list, or directly after the
+name when there are no parameters: `fn status -> Str`. Omitting the arrow and
+the type declares a `Unit` callable. The pre-arrow spelling without `->`, as in
+`fn greet(name Str) Str`, is accepted and `lume fmt` rewrites it to the arrow
+form. Getters are field-like and keep the juxtaposed type: `get size Int`, not
+`get size -> Int`.
+
 Function-valued bindings carry the explicit `fn` type marker, as in
-`mapper fn(Int) Int`.
+`mapper fn(Int) -> Int`.
 
 Block-bodied function:
 
 ```txt
-fn add(left Int, right Int) Int {
+fn add(left Int, right Int) -> Int {
     return left + right
 }
 
-fn addWithEquals(left Int, right Int) Int = {
+fn addWithEquals(left Int, right Int) -> Int = {
     return left + right
 }
 ```
@@ -1595,7 +1604,7 @@ private fn addEmbeddingLine(lines [Str], label Str, value Str?) {
 
 fn announce = println("ready")
 
-fn isMissing(value Int?) Bool = value is None
+fn isMissing(value Int?) -> Bool = value is None
 ```
 
 The compiler does not infer a named function or method's return type from its
@@ -1604,7 +1613,7 @@ when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
 
 Prefer omitting `Unit` in named declarations, although writing it explicitly
-is valid. Function types spell out the return type, as in `fn Unit` for a
+is valid. Function types spell out the return type, as in `fn -> Unit` for a
 callback that returns no useful value. See the
 [runnable example](examples/interface_unit_returns.lum) for both forms.
 
@@ -1617,14 +1626,14 @@ when it has some; a zero-parameter method is written `fn name Type`, and the
 empty `fn name() Type` form is accepted and formatted to it:
 
 ```txt
-fn coordinates [Int, Int] = (x, y)   # method returning a pair
+fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
 get coordinates [Int, Int] = (x, y)  # getter returning a pair
 
-fn values [Int] = items              # method returning a vector
+fn values -> [Int] = items              # method returning a vector
 get values [Int] = items             # getter returning a vector
 
-fn callback fn Int = action        # method returning a function
-get callback fn Int = action       # getter returning a function
+fn callback -> fn -> Int = action        # method returning a function
+get callback fn -> Int = action       # getter returning a function
 ```
 
 `get` is contextual:
@@ -1646,7 +1655,7 @@ and anonymous shape types:
 get counts [Str: Int] = counters
 get rows [[Int]] = nestedRows
 get optionalValues [Int?] = values
-get callbacks [fn(Int) Int] = handlers
+get callbacks [fn(Int) -> Int] = handlers
 
 interface Positioned {
     get position { x Int, y Int }
@@ -1681,7 +1690,7 @@ field-versus-method precedence:
 class Amount {
     label Str
 
-    fn label Str = this.label  # invalid: field/method collision
+    fn label -> Str = this.label  # invalid: field/method collision
 }
 ```
 
@@ -1701,13 +1710,13 @@ must remain. Missing context or multiple compatible overloads are ambiguous:
 
 ```txt
 class Formatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
+    fn render(value Int) -> Str = value.toStr()
+    fn render(value Str) -> Str = value
 }
 
 formatter = Formatter()
 
-renderText fn(Str) Str = formatter.render  # selects render(Str)
+renderText fn(Str) -> Str = formatter.render  # selects render(Str)
 untyped = formatter.render                 # error: ambiguous callable reference
 ```
 
@@ -1716,8 +1725,8 @@ insignificant. The formatter removes it and uses the touching form as canonical
 style:
 
 ```txt
-fn calculate(input Int) Int = input
-fn convert[T](input T) T = input
+fn calculate(input Int) -> Int = input
+fn convert[T](input T) -> T = input
 
 fn calculate (input Int) Int = input  # valid; formats as calculate(...)
 fn convert[T] (input T) T = input     # valid; formats as convert[T](...)
@@ -1775,7 +1784,7 @@ the value returned by the getter, so function-valued getters compose normally:
 
 ```txt
 class Factory {
-    get creator fn Int = () => 42
+    get creator fn -> Int = () => 42
 }
 
 answer = Factory().creator() # read `creator`, then call the returned function
@@ -1784,13 +1793,13 @@ answer = Factory().creator() # read `creator`, then call the returned function
 Generic clauses:
 
 ```txt
-fn identity[T](value T) T = value
+fn identity[T](value T) -> T = value
 
 fn invoke[T with Callable](value T) =
     value.call()
 
 class Merger[L, R] {
-    fn merge[when L = R] L =
+    fn merge[when L = R] -> L =
         ...
 }
 
@@ -1800,7 +1809,7 @@ class Context[GlobalT, GlobalR] {
         LocalR
         when GlobalT with Callable,
              LocalR = GlobalR
-    ](value LocalT) GlobalT =
+    ](value LocalT) -> GlobalT =
         ...
 }
 ```
@@ -1841,14 +1850,14 @@ value Str = left.merge()
 Runtime type metadata is available for ordinary generic parameters:
 
 ```txt
-fn metadata[T] Type[T] = typeOf[T]
+fn metadata[T] -> Type[T] = typeOf[T]
 
-fn decode[T](text Str) Result[T, Str] = Json.decode[T](text)
+fn decode[T](text Str) -> Result[T, Str] = Json.decode[T](text)
 
-fn loadRows[T](text Str) Result[[T], Str] = decode[[T]](text)
+fn loadRows[T](text Str) -> Result[[T], Str] = decode[[T]](text)
 
 class Repository[T] {
-    fn load(text Str) Result[T, Str] = decode[T](text)
+    fn load(text Str) -> Result[T, Str] = decode[T](text)
 }
 
 userType = metadata[User]()
@@ -2002,7 +2011,7 @@ If every parameter has a default, the minimum is zero:
 | `(default, default)` | 0, 1, 2 |
 
 ```txt
-fn connect(protocol Str = "https", host Str, port Int = 443) Connection = ...
+fn connect(protocol Str = "https", host Str, port Int = 443) -> Connection = ...
 
 connect("https", "example.com")
 connect("https", "example.com", 8443)
@@ -2061,7 +2070,7 @@ Deferred work uses ordinary zero-argument function parameters. The caller
 explicitly supplies a function; the implementation explicitly invokes it:
 
 ```txt
-fn twice(value fn Int) Int =
+fn twice(value fn -> Int) -> Int =
     value() + value()
 
 twice { => calculate() }
@@ -2074,9 +2083,9 @@ Reading a function parameter obtains the function itself; forwarding it does
 not invoke it:
 
 ```txt
-fn inner(value fn Int) Int = value()
+fn inner(value fn -> Int) -> Int = value()
 
-fn outer(value fn Int) Int =
+fn outer(value fn -> Int) -> Int =
     inner(value)
 ```
 
@@ -2084,7 +2093,7 @@ Callbacks are not memoized: invoking one twice executes its body twice. To
 evaluate it once, bind its result explicitly:
 
 ```txt
-fn cached(value fn Int) Int {
+fn cached(value fn -> Int) -> Int {
     item = value()
     item + item
 }
@@ -2115,11 +2124,11 @@ own implementation:
 ```txt
 class Counter {
     value Int
-    fn inc Int = this.value + 1
+    fn inc -> Int = this.value + 1
 }
 
 ext Counter {
-    fn doubled Int = this.value * 2
+    fn doubled -> Int = this.value * 2
 }
 
 counter = Counter { value: 3 }
@@ -2157,7 +2166,7 @@ interface Sized {
 mixin CollectionParts with Sized {
     get nonEmpty Bool = this.size > 0
 
-    fn describe Str =
+    fn describe -> Str =
         if this.nonEmpty { "has elements" } else { "empty" }
 }
 
@@ -2246,7 +2255,7 @@ class Pipeline {
     mix FirstParts as first
     mix SecondParts as second
 
-    fn process(value Str) Str {
+    fn process(value Str) -> Str {
         intermediate = first.process(value)
         second.process(intermediate)
     }
@@ -2373,7 +2382,7 @@ An empty parameter section before `=>` in a braced lambda means exactly zero
 parameters. This form works in any expression position, not just trailing calls:
 
 ```txt
-fallback fn Str = { => loadDefault() }
+fallback fn -> Str = { => loadDefault() }
 consume({ => 5 })
 option.orElse { => recover() }
 ```
@@ -2422,7 +2431,7 @@ Callable references can be passed where a function value is expected. They are
 eta-expanded to the same forwarding lambda you would otherwise write:
 
 ```txt
-fn mapUser(user User) UserDto =
+fn mapUser(user User) -> UserDto =
     UserDto { id: user.id, name: user.name }
 
 dtos = users.map(mapUser)
@@ -2545,7 +2554,7 @@ Class:
 ```txt
 class Box[T] with Named {
     value T
-    fn label Str = "box"
+    fn label -> Str = "box"
 }
 ```
 
@@ -2583,17 +2592,17 @@ Shape:
 shape Point {
     x Int
     y Int
-    fn sum Int = this.x + this.y
+    fn sum -> Int = this.x + this.y
 }
 
 interface Named {
-    fn label Str
+    fn label -> Str
 }
 
 shape NamedPoint with Named {
     x Int
     y Int
-    fn label Str = this.x + "," + this.y
+    fn label -> Str = this.x + "," + this.y
 }
 
 origin = Point(0, 0)
@@ -2624,10 +2633,10 @@ Anonymous shape schemas are written as bare braces in parameter, return, field,
 and local-binding type positions; the `shape` prefix is not valid there:
 
 ```txt
-fn describe(user { name Str, age Int }) Str =
+fn describe(user { name Str, age Int }) -> Str =
     user.name + " is " + user.age
 
-fn project(user { name Str, age Int }) { name Str } =
+fn project(user { name Str, age Int }) -> { name Str } =
     { name: user.name }
 
 user { name Str, age Int } = {
@@ -2646,8 +2655,8 @@ Named object:
 object MathBox {
     value Int = 5
 
-    fn valuePlusOne Int = this.value + 1
-    fn double(value Int) Int = value * 2
+    fn valuePlusOne -> Int = this.value + 1
+    fn double(value Int) -> Int = value * 2
 }
 
 box = MathBox
@@ -2665,7 +2674,7 @@ value = object {
     count Int = 4
     label Str = "items"
 
-    fn describe Str = this.label + ": " + this.count.toStr()
+    fn describe -> Str = this.label + ": " + this.count.toStr()
 }
 ```
 
@@ -2684,7 +2693,7 @@ To create an anonymous nominal interface implementation, use `object with`:
 greeter Greeter = object with Greeter {
     greeting Str = "hello"
 
-    fn greet Str = greeting
+    fn greet -> Str = greeting
 }
 ```
 
@@ -2743,7 +2752,7 @@ class Service with Readable, Writable {
 }
 
 value = object with Readable, Writable {
-    fn read Str = "value"
+    fn read -> Str = "value"
     fn write(value Str) = {}
 }
 ```
@@ -3029,7 +3038,7 @@ fn process(
     amount Int,
 ) {}
 
-fn(Int,) Int
+fn(Int,) -> Int
 Box[Int,]
 (1, 2,)
 let (left, right,) = pair
@@ -3043,8 +3052,8 @@ type:
 names [Str] = []                 # empty vector
 counts [Str: Int] = []          # empty map
 
-fn emptyNames [Str] = []
-fn emptyCounts [Str: Int] = []
+fn emptyNames -> [Str] = []
+fn emptyCounts -> [Str: Int] = []
 
 consumeNames([])                  # valid when the parameter is [Str]
 consumeCounts([])                 # valid when the parameter is [Str: Int]
@@ -3281,7 +3290,7 @@ are recognized. When the opposite branch exits, the positive narrowing remains
 available afterward:
 
 ```txt
-fn size(value Any) Int {
+fn size(value Any) -> Int {
     if value is not Str {
         return 0
     }
@@ -4014,7 +4023,7 @@ because iteration would drop the failure; chain them with `try`, `??`, `map`,
 or `match`:
 
 ```txt
-fn bump(source Int?) [Int] = for value <- source yield value + 1
+fn bump(source Int?) -> [Int] = for value <- source yield value + 1
 
 bump(Some(2))   # [3]
 bump(None)      # []
@@ -4686,11 +4695,11 @@ hash might not match its custom equality:
 
 ```txt
 interface Eq[T] {
-    fn equals(other T) Bool
+    fn equals(other T) -> Bool
 }
 
 interface Hashed[T] with Eq[T] {
-    fn hash Int
+    fn hash -> Int
 }
 
 class Map[K with Hashed[K], V] {
@@ -4714,8 +4723,8 @@ objects retain the same hash after mutation.
 class StableId with Hashed[StableId] {
     value Int
 
-    fn equals(other StableId) Bool = this.value == other.value
-    fn hash Int = this.value
+    fn equals(other StableId) -> Bool = this.value == other.value
+    fn hash -> Int = this.value
 }
 
 shape CacheKey {
@@ -4775,7 +4784,7 @@ Other operators / constructs:
 - `??` for extract-or-fallback through `Option`, `Result`, and `Either`
 - `^` as shorthand for wrapping a value in `Some`
 - `!` for unsafe extraction through `Option`, `Result`, and `Either`
-- `fn(...) T` for function types
+- `fn(...) -> T` for function types
 - `=>` for lambdas
 - `=>` for match cases
 - `with` for interface implementation and generic bounds
@@ -4835,7 +4844,7 @@ declared-union behavior belongs in an extension block on the union:
 ```txt
 fn +(other Vec) Vec = Vec(this[0] + other[0], this[1] + other[1])
 fn -() Vec = Vec(-this[0], -this[1])
-fn [](index Int) Int = this.items[index]
+fn -> [](index Int) Int = this.items[index]
 ```
 
 Current operator overloading constraints:
@@ -4908,7 +4917,7 @@ a = 1
 - and this also stays valid:
 
 ```txt
-fn value Int =
+fn value -> Int =
     1 + 2
 
 if flag {
@@ -4933,9 +4942,9 @@ external API and `internal` for declarations shared by files with the same
 `module` name:
 
 ```txt
-fn normalize(value Str) Str = value.trim()       # source-file private
-internal fn normalizeRecord(value Str) Str = ... # visible in this module
-public fn parse(value Str) Result[Data, Str] = ...
+fn normalize(value Str) -> Str = value.trim()       # source-file private
+internal fn normalizeRecord(value Str) -> Str = ... # visible in this module
+public fn parse(value Str) -> Result[Data, Str] = ...
 ```
 
 This default applies to top-level functions, immutable bindings, annotations,
@@ -4953,7 +4962,7 @@ public class Client {
     private endpoint Str = "local"
 
     fn send(message Str) = ...            # public
-    private fn normalize(value Str) Str = ...
+    private fn normalize(value Str) -> Str = ...
 }
 ```
 

@@ -7,7 +7,7 @@
 class Score with Comparable[Score] {
     value Int
 
-    fn compareTo(other Score) Int = value.compareTo(other.value)
+    fn compareTo(other Score) -> Int = value.compareTo(other.value)
 }
 
 fn main {

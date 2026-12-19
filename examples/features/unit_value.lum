@@ -8,14 +8,14 @@
 
 fn noop = {}
 
-fn finish Result[Unit, Str] = Ok({})
+fn finish -> Result[Unit, Str] = Ok({})
 
 fn report(value Int?) = match value {
     case Some { value as number } => println(number)
     case None => {}
 }
 
-fn classify(value Any) Str = match value {
+fn classify(value Any) -> Str = match value {
     case {
     } => "unit"
     case _ => "other"

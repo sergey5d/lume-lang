@@ -20,7 +20,7 @@ class Profile {
     age Int
     city Str = "NYC"
 
-    fn scoreValue Int = this.score
+    fn scoreValue -> Int = this.score
 }
 
 
@@ -29,7 +29,7 @@ class PrivateTail {
     level Int
     private bonus Int = 7
 
-    fn bonusValue Int = this.bonus
+    fn bonusValue -> Int = this.bonus
 }
 
 
@@ -46,9 +46,9 @@ class A {
 
     new(maturity Int) = this(maturity - 15, "5")
 
-    fn trueAge Int = this.age
+    fn trueAge -> Int = this.age
 
-    fn trueName Str = this.name
+    fn trueName -> Str = this.name
 }
 
 
@@ -66,9 +66,9 @@ class B {
         this.questionable = 1
     }
 
-    fn trueAge Int = this.age
+    fn trueAge -> Int = this.age
 
-    fn trueName Str = this.name
+    fn trueName -> Str = this.name
 }
 
 

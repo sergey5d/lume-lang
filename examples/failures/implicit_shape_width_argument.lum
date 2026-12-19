@@ -12,7 +12,7 @@ shape Point3D {
     z Int
 }
 
-fn consume(point Point) Int = point.x
+fn consume(point Point) -> Int = point.x
 
 fn main {
     consume(Point3D(1, 2, 3))

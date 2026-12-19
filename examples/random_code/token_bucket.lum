@@ -38,7 +38,7 @@ class TokenBucket {
         this.lastTick := now
     }
 
-    fn allow(now Int, cost Int) Bool {
+    fn allow(now Int, cost Int) -> Bool {
         # Every request sees the bucket after time-based refill has happened.
         this.refill(now)
 
@@ -52,7 +52,7 @@ class TokenBucket {
         true
     }
 
-    fn currentTokens Int = this.tokens
+    fn currentTokens -> Int = this.tokens
 }
 
 

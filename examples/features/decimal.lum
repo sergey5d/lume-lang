@@ -21,9 +21,9 @@ class Balance {
     var amount Decimal
 }
 
-fn identity[T](value T) T = value
+fn identity[T](value T) -> T = value
 
-fn withDefault(value Decimal = 1.25d) Decimal = value
+fn withDefault(value Decimal = 1.25d) -> Decimal = value
 
 fn main {
     price = 19.99d

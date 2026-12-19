@@ -21,10 +21,10 @@ fn noop {}
 
 fn noop2 = {}
 
-fn createCache Cache = Cache {}
-fn createSettings Settings = new()
+fn createCache -> Cache = Cache {}
+fn createSettings -> Settings = new()
 
-fn accept(cache Cache) Int = cache.value
+fn accept(cache Cache) -> Int = cache.value
 
 fn main {
     cache Cache = new()

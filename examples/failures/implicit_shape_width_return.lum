@@ -12,4 +12,4 @@ shape Point3D {
     z Int
 }
 
-fn project(original Point3D) Point = original
+fn project(original Point3D) -> Point = original

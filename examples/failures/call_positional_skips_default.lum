@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*required parameter 'host' remains unset because positional arguments do not skip defaulted parameter 'protocol'.*
 
-fn connect(protocol Str = "https", host Str, port Int = 443) Str = host
+fn connect(protocol Str = "https", host Str, port Int = 443) -> Str = host
 
 fn main {
     _ Str = connect("example.com")

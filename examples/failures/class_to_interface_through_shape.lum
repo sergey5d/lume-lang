@@ -2,14 +2,14 @@
 # cannot assign value of type 'Pixel'.*type 'Named'
 
 interface Named {
-    fn label Str
+    fn label -> Str
 }
 
 shape PointView with Named {
     x Int
     y Int
 
-    fn label Str = this.x + "," + this.y
+    fn label -> Str = this.x + "," + this.y
 }
 
 

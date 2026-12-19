@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*trailing block cannot follow an already completed call; pass the callback inside the same argument list.*
 
-fn it(title Str, block fn Unit) =
+fn it(title Str, block fn -> Unit) =
     block()
 
 fn main {

@@ -2,8 +2,8 @@
 # .*callable reference 'render' is overloaded.*
 
 class Formatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
+    fn render(value Int) -> Str = value.toStr()
+    fn render(value Str) -> Str = value
 }
 
 fn main {

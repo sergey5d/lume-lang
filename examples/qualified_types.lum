@@ -7,11 +7,11 @@ module qualified_types
 
 use model/models
 
-fn display(user models.User) Str = user.label()
+fn display(user models.User) -> Str = user.label()
 
-fn displayAlias(user models.ModelUser) Str = user.label()
+fn displayAlias(user models.ModelUser) -> Str = user.label()
 
-fn first(users Vector[models.User]) models.User = users[0]
+fn first(users Vector[models.User]) -> models.User = users[0]
 
 fn main {
     user models.User = models.User {}

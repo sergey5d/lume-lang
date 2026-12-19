@@ -20,32 +20,32 @@ class UserDto {
     name Str
 }
 
-fn mapUser(user UserEntity) UserDto =
+fn mapUser(user UserEntity) -> UserDto =
     UserDto { id: user.id, name: user.name }
 
 class UserMapper {
 
-    fn mapUser(user UserEntity) UserDto =
+    fn mapUser(user UserEntity) -> UserDto =
         UserDto { id: user.id, name: user.name }
 }
 
 class Formatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
+    fn render(value Int) -> Str = value.toStr()
+    fn render(value Str) -> Str = value
 }
 
 
 object User {
-    fn toDto(user UserEntity) UserDto =
+    fn toDto(user UserEntity) -> UserDto =
         UserDto { id: user.id, name: user.name }
 }
 
 class UserService {
 
-    fn toDto(user UserEntity) UserDto =
+    fn toDto(user UserEntity) -> UserDto =
         UserDto { id: user.id, name: user.name }
 
-    fn fromThis(users [UserEntity]) [UserDto] =
+    fn fromThis(users [UserEntity]) -> [UserDto] =
         users.map(this.toDto)
 }
 
@@ -55,7 +55,7 @@ fn printAt(label Str, dtos [UserDto], index Int) {
     println(label, dto.name)
 }
 
-fn main Int {
+fn main -> Int {
     users = [
         UserEntity { id: 1, name: "Ada" },
         UserEntity { id: 2, name: "Grace" }
@@ -69,11 +69,11 @@ fn main Int {
     printAt("this", service.fromThis(users), 0)
     printAt("object", users.map(User.toDto), 1)
 
-    topLevelFn fn(UserEntity) UserDto = mapUser
-    instanceFn fn(UserEntity) UserDto = mapper.mapUser
-    renderText fn(Str) Str = formatter.render
-    renderNumber fn(Int) Str = formatter.render
-    handlers [fn Int] = [() => 26]
+    topLevelFn fn(UserEntity) -> UserDto = mapUser
+    instanceFn fn(UserEntity) -> UserDto = mapper.mapUser
+    renderText fn(Str) -> Str = formatter.render
+    renderNumber fn(Int) -> Str = formatter.render
+    handlers [fn -> Int] = [() => 26]
 
     println("assigned", topLevelFn(UserEntity { id: 3, name: "Katherine" }).name)
     println("assigned instance", instanceFn(UserEntity { id: 4, name: "Alan" }).name)

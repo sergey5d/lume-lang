@@ -6,26 +6,26 @@
 # either ok 7
 # either mapped left: nope
 
-fn findUser(found Bool) Str? =
+fn findUser(found Bool) -> Str? =
     if found { Some("Ada") } else { None }
 
-fn queryRow(ok Bool) Result[Str, Str] =
+fn queryRow(ok Bool) -> Result[Str, Str] =
     if ok { Ok("row-1") } else { Err("down") }
 
-fn queryEither(ok Bool) Either[Str, Int] =
+fn queryEither(ok Bool) -> Either[Str, Int] =
     if ok { Right(7) } else { Left("nope") }
 
-fn loadUser(found Bool) Result[Str, Str] {
+fn loadUser(found Bool) -> Result[Str, Str] {
     user = try findUser(found).toResult { => "missing user" }
     Ok(user)
 }
 
-fn loadRow(ok Bool) Result[Str, Str] {
+fn loadRow(ok Bool) -> Result[Str, Str] {
     row = try queryRow(ok).mapError { err => "db: " + err }
     Ok(row)
 }
 
-fn loadEither(ok Bool) Either[Str, Int] {
+fn loadEither(ok Bool) -> Either[Str, Int] {
     value = try queryEither(ok).mapLeft { left =>
         "left: " + left
     }

@@ -3,17 +3,17 @@
 
 module examples/short_bodies
 
-fn classify(value Int) Str =
+fn classify(value Int) -> Str =
     if value < 0 then "negative"
     else if value == 0 then "zero"
     else "positive"
 
-fn firstPositive(values [Int]) Int {
+fn firstPositive(values [Int]) -> Int {
     for value <- values do if value > 0 then return value
     -1
 }
 
-fn unwrap(value Int?) Int {
+fn unwrap(value Int?) -> Int {
     if let item <- value then return item
     0
 }

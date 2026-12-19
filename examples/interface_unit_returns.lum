@@ -25,7 +25,7 @@ class Printer with ExplicitPrinter, ImplicitPrinter {
 fn main {
     printer Printer = Printer {}
     # A function type spells out the return type.
-    printExplicit fn Unit = { => printer.printExplicit() }
+    printExplicit fn -> Unit = { => printer.printExplicit() }
     printExplicit()
     printer.printImplicit()
 }

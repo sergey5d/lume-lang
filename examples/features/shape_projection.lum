@@ -36,7 +36,7 @@ shape Items {
     items [Int]
 }
 
-fn project(point Point) Point = point
+fn project(point Point) -> Point = point
 
 fn main {
     first3d = Point3D(1, 2, 3)

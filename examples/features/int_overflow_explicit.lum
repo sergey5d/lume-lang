@@ -7,7 +7,7 @@ class Counter {
     var value Int
     var reads Int = 0
 
-    fn receiver Counter {
+    fn receiver -> Counter {
         reads += 1
         this
     }

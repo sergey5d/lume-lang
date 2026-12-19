@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*'_' is not a value.*
 
-fn consume(f fn(Int, Int) Int) Int = f(1, 2)
+fn consume(f fn(Int, Int) -> Int) -> Int = f(1, 2)
 
 fn main {
     value = consume((_, item) => _ + item)

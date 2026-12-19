@@ -1,9 +1,9 @@
 # FAIL_REGEX:
 # .*binding 'value' shadows a function parameter; use a different name.*
 
-fn bad(value Int) Int {
+fn bad(value Int) -> Int {
     value = 2
     value
 }
 
-fn main Int = bad(1)
+fn main -> Int = bad(1)

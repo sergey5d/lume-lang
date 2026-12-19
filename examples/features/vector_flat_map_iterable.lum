@@ -3,7 +3,7 @@
 # value 10
 # value 30
 
-fn keepOdd(value Int) Int? =
+fn keepOdd(value Int) -> Int? =
     if value % 2 == 1 { Some(value * 10) } else { None }
 
 fn main {

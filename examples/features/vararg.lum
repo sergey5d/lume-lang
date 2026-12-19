@@ -2,7 +2,7 @@
 # vararg 6
 # spread 6
 
-fn sum(values [Int] vararg) Int {
+fn sum(values [Int] vararg) -> Int {
     var total Int = 0
 
     for value <- values {

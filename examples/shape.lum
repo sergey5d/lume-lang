@@ -16,9 +16,9 @@ shape Point {
     x Int
     y Int
 
-    fn sum Int = this.x + this.y
+    fn sum -> Int = this.x + this.y
 
-    fn move(dx Int, dy Int) Point = Point {
+    fn move(dx Int, dy Int) -> Point = Point {
         x: this.x + dx
         y: this.y + dy
     }
@@ -34,7 +34,7 @@ shape Profile {
 }
 
 
-fn horizontal(point HorizontalPoint) Int = point.x
+fn horizontal(point HorizontalPoint) -> Int = point.x
 
 fn main {
     origin = Point(3, 4)

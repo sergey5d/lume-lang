@@ -4,7 +4,7 @@
 
 module examples/issues/nested_short_if_formatting
 
-fn choose(first Bool, second Bool) Int {
+fn choose(first Bool, second Bool) -> Int {
     value =
         if first then
             if second then

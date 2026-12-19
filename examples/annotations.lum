@@ -63,10 +63,10 @@ class Service {
 
     @Route { path: Routes.health }
     @Tag { name: "health" }
-    fn health Str = this.name
+    fn health -> Str = this.name
 
     @Route { path: LocalRoutes.status, method: "POST" }
-    fn status Str = "status"
+    fn status -> Str = "status"
 }
 
 

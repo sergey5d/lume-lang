@@ -15,9 +15,9 @@ class ArrayListIterator[T] with Iterator[T] {
         this.limit = limit
     }
 
-    fn hasNext Bool = this.index < this.limit
+    fn hasNext -> Bool = this.index < this.limit
 
-    fn next T {
+    fn next -> T {
         value T = this.items[this.index]
         this.index := this.index + 1
         value
@@ -38,20 +38,20 @@ class ArrayList[T] with Iterable[T] {
         this.count := this.count + 1
     }
 
-    fn get(index Int) T? =
+    fn get(index Int) -> T? =
         if index < 0 || index >= this.count {
             None
         } else {
         Some(this.items[index])
     }
 
-    fn size Int = this.count
+    fn size -> Int = this.count
 
-    fn iterator Iterator[T] = ArrayListIterator[T] { items: this.items, limit: this.count }
+    fn iterator -> Iterator[T] = ArrayListIterator[T] { items: this.items, limit: this.count }
 }
 
 
-fn main Int {
+fn main -> Int {
     values ArrayList[Int] = ArrayList[Int](5)
     values.append(10)
     values.append(20)

@@ -3,14 +3,14 @@
 # lazy evaluated
 # lazy fallback
 
-fn choose(usePrimary Bool, fallback fn Str) Str =
+fn choose(usePrimary Bool, fallback fn -> Str) -> Str =
     if usePrimary {
         "yes"
     } else {
     fallback()
 }
 
-fn expensiveFallback Str {
+fn expensiveFallback -> Str {
     println("lazy evaluated")
     "fallback"
 }

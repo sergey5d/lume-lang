@@ -9,9 +9,9 @@ fn acceptUnknownArray(values [_]) {
 
 fn same[T](left T, right T) {}
 
-fn intStrMap [Int: Str] = []
+fn intStrMap -> [Int: Str] = []
 
-fn strIntMap [Str: Int] = []
+fn strIntMap -> [Str: Int] = []
 
 fn main {
     values [_] = [1, 2, 3]

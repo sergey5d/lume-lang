@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*argument has type 'Pair\[Str, Int\]' but parameter expects '\{name Str, age Int\}'.*
 
-fn describe(user { name Str, age Int }) Str =
+fn describe(user { name Str, age Int }) -> Str =
     user.name + " " + user.age
 
 fn main {

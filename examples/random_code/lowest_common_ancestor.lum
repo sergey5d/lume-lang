@@ -10,7 +10,7 @@ class TreeNode {
     right TreeNode?
 }
 
-fn chooseNode(left TreeNode?, right TreeNode?) TreeNode? =
+fn chooseNode(left TreeNode?, right TreeNode?) -> TreeNode? =
     if !left.isEmpty { left } else { right }
 
 fn find(
@@ -19,7 +19,7 @@ fn find(
     valQ Int,
     foundPNode TreeNode?,
     foundQNode TreeNode?
-) { foundP TreeNode?, foundQ TreeNode?, ancestor TreeNode? } {
+) -> { foundP TreeNode?, foundQ TreeNode?, ancestor TreeNode? } {
 
     let Some { value as current } = node else {
         return { foundP: foundPNode, foundQ: foundQNode, ancestor: None }
@@ -65,7 +65,7 @@ fn find(
     }
 }
 
-fn lowestCommonAncestor(root TreeNode, valP Int, valQ Int) TreeNode? =
+fn lowestCommonAncestor(root TreeNode, valP Int, valQ Int) -> TreeNode? =
     find(Some(root), valP, valQ, None, None).ancestor
 
 fn main {

@@ -7,24 +7,24 @@
 # single 9
 # many 3 rest 2
 
-fn pairSum(values Array[Int]) Str {
+fn pairSum(values Array[Int]) -> Str {
     let [left, right] = values else return "pair fallback"
     "pair " + (left + right)
 }
 
-fn headTail(values Array[Int]) Str {
+fn headTail(values Array[Int]) -> Str {
     let [head, ...tail] = values else return "empty head"
     tail.add(99)
     "head " + head + " rest " + tail.size + " source " + values[1]
 }
 
-fn copyAll(values Array[Int]) Str {
+fn copyAll(values Array[Int]) -> Str {
     let [...all] = values
     all.add(99)
     "all " + all.size + " source " + values.size
 }
 
-fn describe(values Array[Int]) Str = match values {
+fn describe(values Array[Int]) -> Str = match values {
     case [] => "empty"
     case [only] => "single " + only
     case [first, second, ...rest] => "many " + (first + second) + " rest " + rest.size

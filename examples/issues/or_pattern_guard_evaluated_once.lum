@@ -6,7 +6,7 @@ module or_pattern_guard_evaluated_once
 class Guard {
     var calls Int = 0
 
-    fn allowed Bool {
+    fn allowed -> Bool {
         this.calls += 1
         false
     }
