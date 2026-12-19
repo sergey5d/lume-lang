@@ -8160,30 +8160,55 @@ fn main {
 }
 
 #[test]
-fn reports_missing_return_type_in_function_typed_bindings() {
+fn parses_unit_function_types_without_return_type() {
     let result = parse(
         r#"
+fn invoke(work fn) = work()
+fn say(log fn(Str), message Str) = log(message)
+fn callback -> fn = { => println("x") }
+fn logger -> fn(Int, Str) = (n Int, s Str) => println(s)
+class Button {
+    onClick fn
+    onKey fn(Str)
+    maybe fn?
+}
+interface Hooks {
+    fn onDone -> fn
+    fn legacy fn()
+}
 fn main {
     printQ fn(Quote) = q => println(q.amount)
+    var work fn = { => 1 }
+    handlers [fn] = [work]
+    option Option[fn(Int)] = None
+    explicit fn(Str) -> Unit = s => println(s)
 }
 "#,
     );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "invalid_function_type"
-                && diag.message.contains("spell out the return type")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
-    assert!(
-        !result
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "missing_statement_separator"),
-        "{:#?}",
-        result.diagnostics
-    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let function = match &program.items[0] {
+        Item::Function(function) => function,
+        other => panic!("expected function, got {other:#?}"),
+    };
+    match function.params[0].ty.as_ref().expect("type") {
+        TypeRef::Function { params, ret, .. } => {
+            assert!(params.is_empty());
+            assert!(matches!(ret.as_ref(), TypeRef::Named { name, .. } if name == "Unit"));
+        }
+        other => panic!("expected fn type, got {other:#?}"),
+    }
+    let function = match &program.items[1] {
+        Item::Function(function) => function,
+        other => panic!("expected function, got {other:#?}"),
+    };
+    match function.params[0].ty.as_ref().expect("type") {
+        TypeRef::Function { params, ret, .. } => {
+            assert_eq!(params.len(), 1);
+            assert!(matches!(ret.as_ref(), TypeRef::Named { name, .. } if name == "Unit"));
+        }
+        other => panic!("expected fn type, got {other:#?}"),
+    }
 }
 
 #[test]
@@ -8225,35 +8250,6 @@ fn main {
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
-}
-
-#[test]
-fn reports_bare_fn_in_function_typed_bindings() {
-    let result = parse(
-        r#"
-fn main {
-    printQ fn = { => 1 }
-}
-"#,
-    );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "invalid_function_type"
-                && diag
-                    .message
-                    .contains("expected a parameter list or return type after 'fn'")
-        }),
-        "{:#?}",
-        result.diagnostics
-    );
-    assert!(
-        !result
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "missing_statement_separator"),
-        "{:#?}",
-        result.diagnostics
-    );
 }
 
 #[test]
@@ -8319,4 +8315,19 @@ class Box {
         "{:#?}",
         result.diagnostics
     );
+}
+
+#[test]
+fn interface_signature_before_fn_on_next_line_has_no_return_type() {
+    let result = parse(
+        r#"
+interface Factory {
+    fn start
+    fn status Str
+    fn callback fn Str
+    fn other
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }

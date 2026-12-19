@@ -1,0 +1,55 @@
+# EXPECT:
+# field callback
+# binding callback
+# parameter callback
+# interface callback
+# log: hello
+# log: via binding
+# log: via parameter
+# both ran
+
+# A function type is its declaration with the name removed. A callable that
+# returns nothing has no arrow and no return type, so its type is a bare `fn`
+# (no parameters) or `fn(Str)` (with parameters). `fn -> Unit` and
+# `fn(Str) -> Unit` are accepted and `lume fmt` rewrites them to these forms.
+
+interface Notifier {
+    fn onDone -> fn
+    fn logger -> fn(Str)
+}
+
+class Console with Notifier {
+    callback fn = { => println("field callback") }
+
+    fn onDone -> fn = { => println("interface callback") }
+    fn logger -> fn(Str) = message => println("log: " + message)
+}
+
+fn runTwice(work fn) {
+    work()
+    work()
+}
+
+fn runOnce(work fn) = work()
+
+fn say(log fn(Str), message Str) = log(message)
+
+fn main {
+    console = Console()
+    console.callback()
+
+    binding fn = { => println("binding callback") }
+    binding()
+
+    runOnce { => println("parameter callback") }
+    console.onDone()()
+
+    console.logger()("hello")
+    logger fn(Str) = console.logger()
+    logger("via binding")
+    say(console.logger(), "via parameter")
+
+    ticks [Str] = []
+    runTwice { => ticks.add("tick") }
+    if ticks.size == 2 then println("both ran")
+}

@@ -12,7 +12,7 @@ interface ArrayApi[T] with Iterable[T] {
     fn clone -> Array[T]
 
     fn map[X](f fn(T) -> X) -> Array[X]
-    fn forEach(f fn(T) -> Unit)
+    fn forEach(f fn(T))
 
     fn count(f fn(T) -> Bool) -> Int
 

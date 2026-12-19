@@ -365,10 +365,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_binding(&mut self, mutable: bool) -> Option<Binding> {
         let (name, start) = self.expect_binding_name("expected binding name")?;
-        // A bare `fn` is parsed as a type so it gets the function-type error.
-        let ty = if self.binding_type_starts_on_same_line(start)
-            && (self.can_start_type_ref() || self.at_keyword(Keyword::Fn))
-        {
+        let ty = if self.binding_type_starts_on_same_line(start) && self.can_start_type_ref() {
             Some(self.parse_type_ref()?)
         } else {
             None

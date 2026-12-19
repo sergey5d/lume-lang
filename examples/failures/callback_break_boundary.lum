@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*break used outside of a loop.*
 
-fn invoke(work fn -> Unit) = work()
+fn invoke(work fn) = work()
 
 fn main {
     for value <- [1] {

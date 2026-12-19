@@ -82,20 +82,20 @@ fn main {
     assert(recoveredMissing! == 7)
     assert(counter.calls == 7)
 
-    action fn -> Unit = { => {} }
+    action fn = { => {} }
     action()
     effects = Counter()
-    tick fn -> Unit = { => effects.tick() }
+    tick fn = { => effects.tick() }
     tick()
-    returning fn -> Unit = { => return effects.tick() }
+    returning fn = { => return effects.tick() }
     returning()
-    bareReturn fn -> Unit = { => return }
+    bareReturn fn = { => return }
     bareReturn()
-    conditional fn -> Unit = { =>
+    conditional fn = { =>
         if true { effects.tick() }
     }
     conditional()
-    looping fn -> Unit = { =>
+    looping fn = { =>
         for value <- [1] { effects.tick() }
     }
     looping()

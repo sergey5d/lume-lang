@@ -325,17 +325,23 @@ impl Ty {
                 } else {
                     ret.describe()
                 };
-                if params.is_empty() {
-                    format!("fn -> {ret}")
+                let params = if params.is_empty() {
+                    String::new()
                 } else {
                     format!(
-                        "fn({}) -> {ret}",
+                        "({})",
                         params
                             .iter()
                             .map(Ty::describe)
                             .collect::<Vec<_>>()
                             .join(", ")
                     )
+                };
+                // A `Unit` result is left implicit, as in the source.
+                if ret == "Unit" {
+                    format!("fn{params}")
+                } else {
+                    format!("fn{params} -> {ret}")
                 }
             }
             Ty::TypeParam(name) => name.clone(),
