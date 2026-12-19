@@ -8,42 +8,44 @@
 # log: via parameter
 # both ran
 
-# A function type always names its return type, including Unit:
-# `fn Unit` for no parameters, `fn(Str) Unit` with parameters.
+# A function type is its declaration with the name removed. A callable that
+# returns nothing has no arrow and no return type, so its type is a bare `fn`
+# (no parameters) or `fn(Str)` (with parameters). `fn -> Unit` and
+# `fn(Str) -> Unit` are accepted and `lume fmt` rewrites them to these forms.
 
 interface Notifier {
-    fn onDone -> fn -> Unit
-    fn logger -> fn(Str) -> Unit
+    fn onDone -> fn
+    fn logger -> fn(Str)
 }
 
 class Console with Notifier {
-    callback fn -> Unit = { => println("field callback") }
+    callback fn = { => println("field callback") }
 
-    fn onDone -> fn -> Unit = { => println("interface callback") }
-    fn logger -> fn(Str) -> Unit = message => println("log: " + message)
+    fn onDone -> fn = { => println("interface callback") }
+    fn logger -> fn(Str) = message => println("log: " + message)
 }
 
-fn runTwice(work fn -> Unit) {
+fn runTwice(work fn) {
     work()
     work()
 }
 
-fn runOnce(work fn -> Unit) = work()
+fn runOnce(work fn) = work()
 
-fn say(log fn(Str) -> Unit, message Str) = log(message)
+fn say(log fn(Str), message Str) = log(message)
 
 fn main {
     console = Console()
     console.callback()
 
-    binding fn -> Unit = { => println("binding callback") }
+    binding fn = { => println("binding callback") }
     binding()
 
     runOnce { => println("parameter callback") }
     console.onDone()()
 
     console.logger()("hello")
-    logger fn(Str) -> Unit = console.logger()
+    logger fn(Str) = console.logger()
     logger("via binding")
     say(console.logger(), "via parameter")
 

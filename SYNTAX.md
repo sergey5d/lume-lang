@@ -116,27 +116,31 @@ value = (1, 2, 3)              # invalid: a pair has two elements
 Function types:
 
 - `fn(Int) -> Str`
-- `fn(Int, Bool) -> Unit`
-- `fn -> Unit`
+- `fn(Int, Bool)`
+- `fn`
 
 Function types use `fn` with a parenthesized parameter-type list, then `->`
 and the return type. A function type with no parameters drops the list and
-keeps the arrow: `fn -> Str` is a zero-parameter function returning `Str`,
-`fn -> [Int]` one returning a list, and `fn -> Unit` one returning nothing. A
-function type is its declaration with the name removed: `fn status -> Str` has
-type `fn -> Str`, and `fn add(left Int, right Int) -> Int` has type
-`fn(Int, Int) -> Int`. The pre-arrow spellings `fn(Int) Str`, `fn Str` and
-`fn() Str` are accepted and `lume fmt` rewrites them to the arrow form.
+keeps the arrow: `fn -> Str` is a zero-parameter function returning `Str` and
+`fn -> [Int]` one returning a list. A function that returns nothing drops the
+arrow and the type as well: `fn(Int, Bool)` takes two arguments and returns
+`Unit`, and a bare `fn` takes none. A function type is its declaration with
+the name removed: `fn status -> Str` has type `fn -> Str`,
+`fn add(left Int, right Int) -> Int` has type `fn(Int, Int) -> Int`, and
+`fn log(message Str) {` has type `fn(Str)`. The explicit `fn -> Unit` and
+`fn(Str) -> Unit` are accepted, as are the pre-arrow spellings `fn(Int) Str`,
+`fn Str` and `fn() Str`; `lume fmt` rewrites all of them to the forms above.
 Whitespace between `fn` and `(` is insignificant; `fn(Int) -> Int` is the
 canonical spelling, while `fn (Int) -> Int` is also valid. `->` belongs to
 types and `=>` to values: `fn(Int) => Int`, `(Int) => Int`, and `Int => Int`
 are invalid as types, and lambda expressions remain keyword-free, for example
 `value => value + 1`. The return type may itself be a function type, as in
 `fn -> fn(Int) -> Str`.
-The parameter list holds types only, never names, and the return type is
-required: `printer fn(q Quote) -> Unit = ...` and `printer fn(Quote) = ...` are
-both `invalid_function_type` errors. Write `printer fn(Quote) -> Unit = q =>
-println(q)`, or declare a local function `fn printer(q Quote) = ...`.
+The parameter list holds types only, never names: `printer fn(q Quote) = ...`
+is an `invalid_function_type` error. Write `printer fn(Quote) = q =>
+println(q)`, or declare a local function `fn printer(q Quote) = ...`. An
+arrow must be followed by a type: `work fn -> = ...` is a
+`missing_return_type` error.
 
 Function parameters are contravariant and return types are covariant. Assigning
 an actual function to an expected function type requires every argument accepted
@@ -1613,8 +1617,8 @@ when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
 
 Prefer omitting `Unit` in named declarations, although writing it explicitly
-is valid. Function types spell out the return type, as in `fn -> Unit` for a
-callback that returns no useful value. See the
+is valid. Function types follow the same rule: a callback that returns no
+useful value has type `fn` or `fn(Str)`, and `fn -> Unit` is accepted. See the
 [runnable example](examples/interface_unit_returns.lum) for both forms.
 
 ### Getters

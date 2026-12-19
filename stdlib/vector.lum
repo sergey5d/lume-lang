@@ -35,7 +35,7 @@ interface VectorApi[T] with Iterable[T] {
     fn removeFirst -> T?
     fn removeLast -> T?
     get size Int
-    fn forEach(f fn(T) -> Unit)
+    fn forEach(f fn(T))
     fn makeStr(separator Str) -> Str
     fn makeStr(separator Str, render fn(T) -> Str) -> Str
 }

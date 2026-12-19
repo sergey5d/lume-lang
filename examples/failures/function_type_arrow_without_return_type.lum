@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# .*expected a return type after '->', as in 'fn name\(\.\.\.\) -> Str'.*
+
+# An arrow in a function type must be followed by the return type. A callable
+# that returns nothing is written without the arrow: `fn` or `fn(Str)`.
+
+fn main {
+    work fn -> = { => println("x") }
+    work()
+}

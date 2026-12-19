@@ -11,7 +11,7 @@ interface ImplicitPrinter {
 }
 
 class Printer with ExplicitPrinter, ImplicitPrinter {
-    # An explicit Unit annotation is valid and matches the interface.
+    # Writing `fn printExplicit -> Unit {` is valid too; `lume fmt` drops the Unit.
     fn printExplicit {
         println("explicit")
     }
@@ -24,8 +24,8 @@ class Printer with ExplicitPrinter, ImplicitPrinter {
 
 fn main {
     printer Printer = Printer {}
-    # A function type spells out the return type.
-    printExplicit fn -> Unit = { => printer.printExplicit() }
+    # A bare `fn` is the type of a callable that returns nothing.
+    printExplicit fn = { => printer.printExplicit() }
     printExplicit()
     printer.printImplicit()
 }

@@ -1,9 +1,0 @@
-# FAIL_REGEX:
-# .*expected a parameter list or return type after 'fn', as in 'fn\(Int\) -> Str' or 'fn -> Str'.*
-
-# A zero-parameter function type still names its return type: write `fn Unit`.
-
-fn main {
-    callback fn = { => println("x") }
-    callback()
-}

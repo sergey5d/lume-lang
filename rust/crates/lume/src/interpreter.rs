@@ -1313,17 +1313,9 @@ impl RuntimeTypeValue {
                 .map(render_ir_type)
                 .collect::<Vec<_>>()
                 .join(" | "),
-            RuntimeTypeValue::Function { params, ret } if params.is_empty() => {
-                format!("fn -> {}", render_ir_type(ret))
-            }
-            RuntimeTypeValue::Function { params, ret } => format!(
-                "fn({}) -> {}",
-                params
-                    .iter()
-                    .map(render_ir_type)
-                    .collect::<Vec<_>>()
-                    .join(","),
-                render_ir_type(ret)
+            RuntimeTypeValue::Function { params, ret } => render_function_type(
+                params.iter().map(render_ir_type).collect(),
+                render_ir_type(ret),
             ),
             RuntimeTypeValue::AnonymousShape(fields) => format!(
                 "{{{}}}",
@@ -9733,6 +9725,21 @@ fn decimal_rounding_name(value: &Value) -> Option<String> {
         .flatten()
 }
 
+/// Renders a function type the way source spells it: `fn(Int) -> Str`,
+/// `fn -> Str`, and `fn(Int)` or `fn` when the result is `Unit`.
+fn render_function_type(params: Vec<String>, ret: String) -> String {
+    let params = if params.is_empty() {
+        String::new()
+    } else {
+        format!("({})", params.join(","))
+    };
+    if ret == "Unit" {
+        format!("fn{params}")
+    } else {
+        format!("fn{params} -> {ret}")
+    }
+}
+
 fn render_ir_type(ty: &ir::Type) -> String {
     match ty {
         ir::Type::Unknown => "<unknown>".to_string(),
@@ -9764,17 +9771,9 @@ fn render_ir_type(ty: &ir::Type) -> String {
                 .collect::<Vec<_>>()
                 .join(",")
         ),
-        ir::Type::Function { params, ret } if params.is_empty() => {
-            format!("fn -> {}", render_ir_type(ret))
-        }
-        ir::Type::Function { params, ret } => format!(
-            "fn({}) -> {}",
-            params
-                .iter()
-                .map(render_ir_type)
-                .collect::<Vec<_>>()
-                .join(","),
-            render_ir_type(ret)
+        ir::Type::Function { params, ret } => render_function_type(
+            params.iter().map(render_ir_type).collect(),
+            render_ir_type(ret),
         ),
         ir::Type::TypeParam(name) => name.clone(),
     }

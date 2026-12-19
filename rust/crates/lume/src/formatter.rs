@@ -303,9 +303,10 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
     }
 }
 
-/// Writes a function type with `->` before its return type and without an
-/// empty parameter list: `fn(Int) Str`, `fn Str`, `fn() Str` and `fn() -> Str`
-/// are accepted; `fn(Int) -> Str` and `fn -> Str` are canonical.
+/// Writes a function type with `->` before its return type, without an
+/// empty parameter list and without a `Unit` result: `fn(Int) Str`, `fn Str`,
+/// `fn() Str`, `fn() -> Str`, `fn(Int) -> Unit` and `fn -> Unit` are
+/// accepted; `fn(Int) -> Str`, `fn -> Str`, `fn(Int)` and `fn` are canonical.
 fn collect_function_type_arrow(
     tokens: &[Token],
     span: Span,
@@ -320,9 +321,39 @@ fn collect_function_type_arrow(
     if keyword.kind != TokenKind::Keyword(Keyword::Fn) {
         return;
     }
+    let ret_start = tokens.partition_point(|token| token.span.start < ret.span().start);
+    let written_unit = matches!(ret, TypeRef::Named { name, args, .. } if name == "Unit" && args.is_empty())
+        && tokens
+            .get(ret_start)
+            .is_some_and(|token| token.kind == TokenKind::Identifier);
+    let implicit_unit = ret.span() == span
+        || tokens
+            .get(ret_start)
+            .is_some_and(|token| token.kind == TokenKind::Keyword(Keyword::Fn));
+    if implicit_unit {
+        // A bare `fn()` is written `fn`.
+        if no_params {
+            collect_empty_function_type_parameter_list(tokens, span, rewrites);
+        }
+        return;
+    }
     let Some(previous) = token_immediately_before(tokens, ret.span().start) else {
         return;
     };
+    if written_unit {
+        // `fn -> Unit`, `fn() -> Unit` and `fn Unit` become `fn`;
+        // `fn(Int) -> Unit` becomes `fn(Int)`.
+        let start = if no_params {
+            keyword.span.end
+        } else if previous.kind == TokenKind::Arrow {
+            token_immediately_before(tokens, previous.span.start)
+                .map_or(previous.span.start, |close| close.span.end)
+        } else {
+            previous.span.end
+        };
+        rewrites.replace(start, ret.span().end, "");
+        return;
+    }
     if previous.kind == TokenKind::Arrow {
         if no_params {
             collect_empty_function_type_parameter_list(tokens, span, rewrites);
@@ -2637,6 +2668,14 @@ fn main {
     }
 
     #[test]
+    fn removes_unit_results_from_function_types() {
+        let source = "fn invoke(work fn -> Unit) = work()\nfn say(log fn(Str) -> Unit, n Int) = log(\"\")\nfn legacy(a fn Unit, b fn() Unit, c fn(Int) Unit, d fn() -> Unit, e fn()) {}\nfn make -> fn(Int) -> Unit = (n Int) => {}\nclass Button {\n    onClick fn -> Unit\n    onKey (fn(Str) -> Unit)?\n}\nfn main {\n    work fn -> Unit = { => println(\"x\") }\n    handlers [fn(Int, Str) -> Unit] = []\n    work()\n}\n";
+        let expected = "fn invoke(work fn) = work()\nfn say(log fn(Str), n Int) = log(\"\")\nfn legacy(a fn, b fn, c fn(Int), d fn, e fn) {}\nfn make -> fn(Int) = (n Int) => {}\nclass Button {\n    onClick fn\n    onKey (fn(Str))?\n}\nfn main {\n    work fn = { => println(\"x\") }\n    handlers [fn(Int, Str)] = []\n    work()\n}\n";
+        assert_formatted(source, expected);
+        assert_formatted(expected, expected);
+    }
+
+    #[test]
     fn canonicalizes_unit_returns_and_callable_block_bodies() {
         let result = format(
             "interface Action {\nfn run -> Unit\nget invalid Unit\n}\nclass Worker {\nfn run -> Unit = {\nprintln(\"run\")\n}\nfn answer -> Int = {\n42\n}\nget count Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback -> fn() -> Unit = () => {}\nfn make -> { x Int } = { x: 1 }\n",
@@ -2644,7 +2683,7 @@ fn main {
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer -> Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback -> fn -> Unit = () => {}\nfn make -> { x Int } = { x: 1 }\n"
+            "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer -> Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback -> fn = () => {}\nfn make -> { x Int } = { x: 1 }\n"
         );
     }
 

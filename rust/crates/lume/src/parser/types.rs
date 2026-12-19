@@ -307,20 +307,16 @@ impl<'a> Parser<'a> {
     fn parse_function_type_ref(&mut self) -> Option<TypeRef> {
         self.match_keyword(Keyword::Fn);
         let start = self.previous_span();
-        // `fn -> Str` is the zero-parameter form; `fn() -> Str`, `fn() Str`
-        // and `fn Str` are accepted and formatted to it.
+        // `fn -> Str` is the zero-parameter form and a bare `fn` returns
+        // `Unit`; `fn() -> Str`, `fn() Str`, `fn()` and `fn Str` are accepted
+        // and formatted to them.
         if !self.at(TokenKind::LParen) {
             let ret = if self.match_token(TokenKind::Arrow) {
                 self.parse_arrow_return_type()?
-            } else {
-                if !self.can_start_type_ref() {
-                    self.error_at_current(
-                        "invalid_function_type",
-                        "expected a parameter list or return type after 'fn', as in 'fn(Int) -> Str' or 'fn -> Str'",
-                    );
-                    return None;
-                }
+            } else if self.at_legacy_function_type_return(start) {
                 self.parse_type_ref()?
+            } else {
+                Self::unit_type_ref(start)
             };
             let span = start.cover(ret.span());
             return Some(TypeRef::Function {
@@ -351,7 +347,7 @@ impl<'a> Parser<'a> {
             TokenKind::RParen,
             "expected ')' after function parameter types",
         )?;
-        self.skip_newlines();
+        let close = self.previous_span();
 
         if self.match_token(TokenKind::Arrow) {
             let ret = self.parse_arrow_return_type()?;
@@ -362,27 +358,49 @@ impl<'a> Parser<'a> {
                 span,
             });
         }
-        if self.match_token(TokenKind::FatArrow) {
-            self.diagnostics.push(Diagnostic::error(
-                "invalid_function_type",
-                "function types use '->' before the return type; write 'fn(...) -> T'",
-                self.previous_span(),
-            ));
-        }
-        if !self.can_start_type_ref() {
+        if self.at(TokenKind::FatArrow) {
             self.error_at_current(
                 "invalid_function_type",
-                "function types spell out the return type after the parameter list, as in 'fn(Int) -> Str'; write 'fn(...) -> Unit' for a function that returns nothing",
+                "function types use '->' before the return type; write 'fn(...) -> T'",
             );
             return None;
         }
-        let ret = self.parse_type_ref()?;
+        let ret = if self.at_legacy_function_type_return(close) {
+            self.parse_type_ref()?
+        } else {
+            Self::unit_type_ref(start.cover(close))
+        };
         let span = start.cover(ret.span());
         Some(TypeRef::Function {
             params,
             ret: Box::new(ret),
             span,
         })
+    }
+
+    /// The pre-arrow spelling `fn(Int) Str` / `fn Str` names the return type
+    /// right after the parameter list. It is only recognized when a type
+    /// (a name, `shape`, `fn` or `[`) follows on the same line, so that a bare
+    /// `fn` or `fn(Int)` followed by `=`, `)`, `{`, a line break or anything
+    /// else means a `Unit` callable.
+    fn at_legacy_function_type_return(&self, previous: Span) -> bool {
+        matches!(
+            self.current_kind(),
+            TokenKind::Identifier
+                | TokenKind::Keyword(Keyword::Shape)
+                | TokenKind::Keyword(Keyword::Fn)
+                | TokenKind::LBracket
+        ) && self.current_span().start_pos.line == previous.end_pos.line
+    }
+
+    /// The `Unit` a bare `fn` or `fn(...)` type returns. Its span is the
+    /// type's own, so the formatter can tell it from a written `Unit`.
+    fn unit_type_ref(span: Span) -> TypeRef {
+        TypeRef::Named {
+            name: "Unit".to_string(),
+            args: Vec::new(),
+            span,
+        }
     }
 
     fn parse_parenthesized_or_function_type_ref(&mut self) -> Option<TypeRef> {
@@ -645,7 +663,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn can_start_type_ref(&self) -> bool {
         // In type position `fn` always starts a function type (`fn(Int) -> Str`,
-        // `fn -> Str`); a bare `fn` is reported by `parse_function_type_ref`.
+        // `fn -> Str`, or a bare `fn` / `fn(Int)` returning `Unit`).
         // Callers that may sit at the start of a line (see
         // `parse_optional_return_type`) rule out `fn name` declarations.
         matches!(
