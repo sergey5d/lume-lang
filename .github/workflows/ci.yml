@@ -37,7 +37,7 @@ jobs:
         run: cargo test --manifest-path rust/Cargo.toml --workspace -- --skip run_path_matches
       - name: Lume tests
         if: ${{ !cancelled() }}
-        run: ./run_samples.sh
+        run: ./run_lume_tests.sh
 
   java:
     name: Java modules

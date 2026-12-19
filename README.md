@@ -96,7 +96,7 @@ Run tests:
 
 ```bash
 cargo test --manifest-path rust/Cargo.toml -p lume
-./run_samples.sh
+./run_lume_tests.sh
 ```
 
 ### Browser Playground

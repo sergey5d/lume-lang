@@ -274,7 +274,7 @@ The implementation plan and migration boundaries are recorded in
 
 - `examples/` contains both successful programs and `examples/failures/`
   fixtures used by parser, typecheck, and interpreter parity tests.
-- `run_samples.sh` sweeps checked examples from the repo root.
+- `run_lume_tests.sh` runs every checked example under `examples/` against its header (`run_samples.sh` is a local alias).
 - Many Rust modules keep unit tests next to the implementation, and
   `parser/tests.rs` holds parser-focused coverage.
 - `SYNTAX.md` is the main language reference.
