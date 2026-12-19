@@ -20,13 +20,13 @@ class Person with Named, Aged {
         this.archived = false
     }
 
-    private fn calc Int {
+    private fn calc -> Int {
         this.firstName.size + this.lastName.size
     }
 
-    fn fullName Str = this.firstName + " " + this.lastName
+    fn fullName -> Str = this.firstName + " " + this.lastName
 
-    fn isAdult Bool = this.age >= 18
+    fn isAdult -> Bool = this.age >= 18
 
     fn moveTo(newCity Str) {
         this.city := newCity
@@ -41,6 +41,6 @@ class Person with Named, Aged {
         this.archived := true
     }
 
-    fn debugLabel Str =
+    fn debugLabel -> Str =
         fullName() + "@" + this.city + ":" + this.age + ":" + this.internalScore + ":" + this.archived
 }

@@ -6,7 +6,7 @@ shape Profile {
     name Str
     age Int
 
-    fn label Str = this.name + " " + this.age.toStr()
+    fn label -> Str = this.name + " " + this.age.toStr()
 }
 
 fn main {

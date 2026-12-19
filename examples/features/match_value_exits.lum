@@ -23,15 +23,15 @@ type Figure =
 
 type Size = object Small {} | object Medium {} | object Large {}
 
-fn show(result Result[Int, Str]) Str = match result {
+fn show(result Result[Int, Str]) -> Str = match result {
     case Ok { value } => "Ok $value"
     case Err { error } => "Err $error"
 }
 
-fn fetch(ok Bool) Result[Int, Str] = if ok { Ok(5) } else { Err("boom") }
+fn fetch(ok Bool) -> Result[Int, Str] = if ok { Ok(5) } else { Err("boom") }
 
 # A block arm runs statements before leaving the function.
-fn incremented(ok Bool) Result[Int, Str] {
+fn incremented(ok Bool) -> Result[Int, Str] {
     value Int = match fetch(ok) {
         case Ok { value } => value
         case Err { error } => {
@@ -43,7 +43,7 @@ fn incremented(ok Bool) Result[Int, Str] {
 }
 
 # An expression arm may be a bare `return`, and the binding type is inferred.
-fn passthrough(ok Bool) Result[Int, Str] {
+fn passthrough(ok Bool) -> Result[Int, Str] {
     value = match fetch(ok) {
         case Ok { value } => value
         case Err { error } => return Err(error)
@@ -63,7 +63,7 @@ fn printValue(ok Bool) {
     println(value)
 }
 
-fn area(figure Figure) Result[Int, Str] {
+fn area(figure Figure) -> Result[Int, Str] {
     value Int = match figure {
         case Circle { radius } => {
             squared = radius * radius
@@ -76,7 +76,7 @@ fn area(figure Figure) Result[Int, Str] {
 }
 
 # Or-patterns and guards keep their usual meaning.
-fn weight(size Size, heavy Bool) Result[Int, Str] {
+fn weight(size Size, heavy Bool) -> Result[Int, Str] {
     value Int = match size {
         case Small | Medium if heavy => return Err("too heavy")
         case Small | Medium => 1
@@ -86,7 +86,7 @@ fn weight(size Size, heavy Bool) Result[Int, Str] {
 }
 
 # `continue` and `break` in an arm apply to the enclosing loop.
-fn sumUntilNine(values [Int]) Int {
+fn sumUntilNine(values [Int]) -> Int {
     var total = 0
     for value <- values {
         step Int = match value {
@@ -100,7 +100,7 @@ fn sumUntilNine(values [Int]) Int {
 }
 
 # The bound value can be captured by a lambda.
-fn pick(maybe Int?) Int {
+fn pick(maybe Int?) -> Int {
     value = match maybe {
         case Some { value } if value > 10 => value
         case Some { value } => {
@@ -109,11 +109,11 @@ fn pick(maybe Int?) Int {
         }
         case None => return -1
     }
-    read fn Int = () => value
+    read fn -> Int = () => value
     read()
 }
 
-fn plain(number Int) Int {
+fn plain(number Int) -> Int {
     value = match number {
         case 1 => 10
         case _ => 20

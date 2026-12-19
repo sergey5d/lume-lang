@@ -5,7 +5,7 @@
 class Account with Eq[Account] {
     id Int
 
-    fn equals(other Account) Bool = this.id == other.id
+    fn equals(other Account) -> Bool = this.id == other.id
 }
 
 fn main {

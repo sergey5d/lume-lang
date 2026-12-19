@@ -6,17 +6,17 @@ shape Result {
     x Str
 }
 
-fn result { x Str } =
+fn result -> { x Str } =
     { x: "hello" }
 
-fn toResult(value { x Str }) Result = value
+fn toResult(value { x Str }) -> Result = value
 
-fn toAnonymous(value Result) { x Str } = value
+fn toAnonymous(value Result) -> { x Str } = value
 
 shape NamedResult {
     x Int
 
-    fn doubled Int = this.x * 2
+    fn doubled -> Int = this.x * 2
 }
 
 fn main {

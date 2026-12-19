@@ -8,7 +8,7 @@ class User {
         this.name = name
     }
 
-    fn copy User = this {
+    fn copy -> User = this {
         name: this.name
     }
 }

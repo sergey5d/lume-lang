@@ -7,7 +7,7 @@
 class Effects {
     var order Str = ""
 
-    fn mark(label Str, value Int) Int {
+    fn mark(label Str, value Int) -> Int {
         if order.nonEmpty {
             order := order + ","
         }
@@ -16,7 +16,7 @@ class Effects {
     }
 }
 
-fn copyItems[T](items Iterable[T]) [T] =
+fn copyItems[T](items Iterable[T]) -> [T] =
     Vector.from(items)
 
 fn main {

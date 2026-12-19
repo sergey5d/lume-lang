@@ -3,7 +3,7 @@
 # []
 # [1,2,3]
 
-fn bump(source Int?) [Int] = for value <- source yield value + 1
+fn bump(source Int?) -> [Int] = for value <- source yield value + 1
 
 fn main {
     println(bump(Some(2)))

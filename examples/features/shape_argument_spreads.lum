@@ -19,10 +19,10 @@ shape Point {
     y Int
 }
 
-fn methodA(value Str, error Int, whoAteMyCookie Decimal) Answer =
+fn methodA(value Str, error Int, whoAteMyCookie Decimal) -> Answer =
     Answer(value, error, whoAteMyCookie)
 
-fn defaulted(value Str, error Int = 3, whoAteMyCookie Decimal = 2d) Answer =
+fn defaulted(value Str, error Int = 3, whoAteMyCookie Decimal = 2d) -> Answer =
     Answer(value, error, whoAteMyCookie)
 
 fn verify(answer Answer, error Int, amount Decimal) {
@@ -31,27 +31,27 @@ fn verify(answer Answer, error Int, amount Decimal) {
     assert(answer.whoAteMyCookie == amount)
 }
 
-fn last[T](first T, second T) T = second
-fn keep[T](value T) T = value
-fn itemCount(items [Int]) Int = items.size
-fn pointSum(point Point) Int = point.x + point.y
-fn useCallback(first fn Int, second Int) Int = second
-fn readTwice(first Int, second fn Int) Int = first + second() + second()
-fn sum(values [Int] vararg) Int = values.fold(0, (acc, value) => acc + value)
+fn last[T](first T, second T) -> T = second
+fn keep[T](value T) -> T = value
+fn itemCount(items [Int]) -> Int = items.size
+fn pointSum(point Point) -> Int = point.x + point.y
+fn useCallback(first fn -> Int, second Int) -> Int = second
+fn readTwice(first Int, second fn -> Int) -> Int = first + second() + second()
+fn sum(values [Int] vararg) -> Int = values.fold(0, (acc, value) => acc + value)
 
 object StaticService {
-    fn sum(first Int, second Int) Int = first + second
+    fn sum(first Int, second Int) -> Int = first + second
 }
 
 class Trace {
     var text Str = ""
 
-    fn mark(label Str, value Int) Int {
+    fn mark(label Str, value Int) -> Int {
         text := text + label
         value
     }
 
-    fn options { first Int, second Int } {
+    fn options -> { first Int, second Int } {
         text := text + "S"
         { second: mark("B", 2), first: mark("X", 99) }
     }
@@ -59,11 +59,11 @@ class Trace {
 }
 
 class Service {
-    fn sum(first Int, second Int) Int = first + second
-    fn second[T](first T, second T) T = second
+    fn sum(first Int, second Int) -> Int = first + second
+    fn second[T](first T, second T) -> T = second
 }
 
-fn service(trace Trace) Service {
+fn service(trace Trace) -> Service {
     trace.mark("R", 0)
     Service()
 }

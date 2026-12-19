@@ -18,7 +18,7 @@ shape Row {
     char Str
 }
 
-fn compareRows(left Row, right Row) Int {
+fn compareRows(left Row, right Row) -> Int {
     let (leftX Int, leftY Int, _) = left
     let (rightX Int, rightY Int, _) = right
 

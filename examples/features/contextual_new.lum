@@ -20,11 +20,11 @@ class Worker {
 }
 
 interface Printable {
-    fn print Str
+    fn print -> Str
 }
 
 interface Reader {
-    fn read Str
+    fn read -> Str
 }
 
 fn main {
@@ -40,10 +40,10 @@ fn main {
     printable Printable = object with Printable {
         x Int = 10
 
-        fn print Str = "x=${this.x}"
+        fn print -> Str = "x=${this.x}"
     }
     reader Reader = object with Reader {
-        fn read Str = "hello"
+        fn read -> Str = "hello"
     }
     anonymous = { x: x, y: y }
     positional { x Int, y Int } = new(1, 2)

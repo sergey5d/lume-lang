@@ -4,7 +4,7 @@
 class Counter {
     count Int
 
-    fn bad Int {
+    fn bad -> Int {
         let Some { value as count } = Some(1) else return this.count
         this.count
     }

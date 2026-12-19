@@ -11,21 +11,21 @@ shape Point {
     y Int
 }
 
-fn origin Point = {
+fn origin -> Point = {
     x: 0
     y: 0
 }
 
-fn choose(flag Bool, fallback Point) Point = match flag {
+fn choose(flag Bool, fallback Point) -> Point = match flag {
     case true => { x: 1, y: 2 }
     case false => { ...fallback }
 }
 
-fn main Int {
+fn main -> Int {
     start = origin()
     println("origin", start.x, start.y)
 
-    mapper fn(Int) Point = value => {
+    mapper fn(Int) -> Point = value => {
         x: value
         y: 0
     }

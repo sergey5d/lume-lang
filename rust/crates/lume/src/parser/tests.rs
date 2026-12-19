@@ -2152,10 +2152,9 @@ fn rejects_by_name_parameters_in_every_callable_kind() {
     ] {
         let result = parse(source);
         assert!(
-            result
-                .diagnostics
-                .iter()
-                .any(|diag| { diag.code == "by_name_parameter" && diag.message.contains("fn T") }),
+            result.diagnostics.iter().any(|diag| {
+                diag.code == "by_name_parameter" && diag.message.contains("fn -> T")
+            }),
             "{source}: {:#?}",
             result.diagnostics
         );
@@ -6508,7 +6507,7 @@ fn apply(f Int => Int) Unit {}
     );
     assert!(
         result.diagnostics.iter().any(|diag| {
-            diag.code == "invalid_function_type" && diag.message.contains("fn(T) U")
+            diag.code == "invalid_function_type" && diag.message.contains("fn(T) -> U")
         }),
         "{:#?}",
         result.diagnostics
@@ -6524,7 +6523,7 @@ fn apply(f (Int) => Int) Unit {}
     );
     assert!(
         result.diagnostics.iter().any(|diag| {
-            diag.code == "parenthesized_function_type" && diag.message.contains("fn(...) T")
+            diag.code == "parenthesized_function_type" && diag.message.contains("fn(...) -> T")
         }),
         "{:#?}",
         result.diagnostics
@@ -6569,7 +6568,9 @@ fn apply(f fn(Int) => Int) Unit {}
     assert!(
         result.diagnostics.iter().any(|diag| {
             diag.code == "invalid_function_type"
-                && diag.message.contains("function types do not use an arrow")
+                && diag
+                    .message
+                    .contains("function types use '->' before the return type")
         }),
         "{:#?}",
         result.diagnostics
@@ -8250,6 +8251,71 @@ fn main {
             .diagnostics
             .iter()
             .any(|diag| diag.code == "missing_statement_separator"),
+        "{:#?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn parses_return_type_arrows_on_declarations_and_function_types() {
+    let result = parse(
+        r#"
+fn add(left Int, right Int) -> Int = left + right
+fn zero -> Str = "zero"
+fn nothing { println("x") }
+fn callback -> fn -> Str = { => "cb" }
+fn wrapped(value Int) ->
+    Int = value
+class Box {
+    value Int
+    fn describe(prefix Str) -> Str = prefix
+}
+interface Worker {
+    fn start
+    fn status -> Str
+    fn make -> fn(Int) -> Str
+}
+fn main {
+    mapper fn(Int) -> Int = x => x + 1
+    legacy fn(Int) Int = x => x + 1
+    thunk fn -> Int = { => 1 }
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+}
+
+#[test]
+fn reports_missing_return_type_after_arrow() {
+    let result = parse(
+        r#"
+fn broken(value Int) -> = value
+"#,
+    );
+    assert!(
+        result.diagnostics.iter().any(|diag| {
+            diag.code == "missing_return_type"
+                && diag.message.contains("expected a return type after '->'")
+        }),
+        "{:#?}",
+        result.diagnostics
+    );
+}
+
+#[test]
+fn reports_arrow_on_getters() {
+    let result = parse(
+        r#"
+class Box {
+    value Int
+    get doubled -> Int = value * 2
+}
+"#,
+    );
+    assert!(
+        result.diagnostics.iter().any(|diag| {
+            diag.code == "getter_arrow" && diag.message.contains("get doubled Type")
+        }),
         "{:#?}",
         result.diagnostics
     );

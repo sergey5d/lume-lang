@@ -1,7 +1,7 @@
 # EXPECT:
 # return 8
 
-fn value Int {
+fn value -> Int {
     return 8
 }
 

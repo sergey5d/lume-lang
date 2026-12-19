@@ -1314,10 +1314,10 @@ impl RuntimeTypeValue {
                 .collect::<Vec<_>>()
                 .join(" | "),
             RuntimeTypeValue::Function { params, ret } if params.is_empty() => {
-                format!("fn {}", render_ir_type(ret))
+                format!("fn -> {}", render_ir_type(ret))
             }
             RuntimeTypeValue::Function { params, ret } => format!(
-                "fn({}) {}",
+                "fn({}) -> {}",
                 params
                     .iter()
                     .map(render_ir_type)
@@ -9765,10 +9765,10 @@ fn render_ir_type(ty: &ir::Type) -> String {
                 .join(",")
         ),
         ir::Type::Function { params, ret } if params.is_empty() => {
-            format!("fn {}", render_ir_type(ret))
+            format!("fn -> {}", render_ir_type(ret))
         }
         ir::Type::Function { params, ret } => format!(
-            "fn({}) {}",
+            "fn({}) -> {}",
             params
                 .iter()
                 .map(render_ir_type)

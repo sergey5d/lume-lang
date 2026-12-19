@@ -8,14 +8,14 @@ public type CustomerRows[T] = [T]
 
 public shape PrefixSnapshot {
     prefix Str
-    fn read Str = prefix
+    fn read -> Str = prefix
 }
 
-fn prefix Str = "customer:"
+fn prefix -> Str = "customer:"
 
-public fn load(id Int) Str = prefix() + id.toStr()
-public fn literalPrefix(prefix Str) Str = prefix
+public fn load(id Int) -> Str = prefix() + id.toStr()
+public fn literalPrefix(prefix Str) -> Str = prefix
 
 ext Str {
-    fn moduleAliasLabel Str = "customer " + this
+    fn moduleAliasLabel -> Str = "customer " + this
 }

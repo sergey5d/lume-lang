@@ -43,7 +43,7 @@ class Order {
     amount Int
 }
 
-fn describeUser(value Any) Str = match value {
+fn describeUser(value Any) -> Str = match value {
     case User {
         name
         location as home
@@ -51,7 +51,7 @@ fn describeUser(value Any) Str = match value {
     case _ => "not a user"
 }
 
-fn describeOrder(value Order) Str = match value {
+fn describeOrder(value Order) -> Str = match value {
     case Order {
         status: Paid
         customer: User { name }
@@ -60,12 +60,12 @@ fn describeOrder(value Order) Str = match value {
     case _ => "other order"
 }
 
-fn unwrapResult(result Result[Str, Str]) Str = match result {
+fn unwrapResult(result Result[Str, Str]) -> Str = match result {
     case Ok { value } => value
     case Err { error } => error
 }
 
-fn describeMaybeUser(maybeUser User?) Str = match maybeUser {
+fn describeMaybeUser(maybeUser User?) -> Str = match maybeUser {
     case Some {
         value: User {
             name
@@ -75,14 +75,14 @@ fn describeMaybeUser(maybeUser User?) Str = match maybeUser {
     case _ => "other"
 }
 
-fn typedLet(value Any) Str {
+fn typedLet(value Any) -> Str {
     let User { name, age } = value else {
         return "not a user"
     }
     name + " " + age
 }
 
-fn main Int {
+fn main -> Int {
     location = Location { city: "Portland", country: "US" }
     user = User { name: "Mira", location: location, age: 29 }
     adult = User { name: "Mira", location: location, age: 18 }

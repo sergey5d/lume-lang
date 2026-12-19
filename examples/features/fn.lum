@@ -2,10 +2,10 @@
 # fn function
 # fn block
 
-fn keywordFunction Str =
+fn keywordFunction -> Str =
     "function"
 
-fn blockWithEquals Str {
+fn blockWithEquals -> Str {
     "block"
 }
 

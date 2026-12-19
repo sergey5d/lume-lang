@@ -8,7 +8,7 @@ type MaybeInt =
     class SomeX { value Int }
     | object NoneX {}
 
-fn expandPage(page [MaybeInt]) [Int] {
+fn expandPage(page [MaybeInt]) -> [Int] {
     extracted [Int] = []
 
     page.forEach { maybeValue =>

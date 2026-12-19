@@ -10,7 +10,7 @@ shape User {
     name Str
 }
 
-fn decodeUsers(text Str) Result[[User], Str] {
+fn decodeUsers(text Str) -> Result[[User], Str] {
     users [User] = try Json.decode[[User]](text)
     Ok(users)
 }

@@ -20,7 +20,7 @@ class Company with Named {
     name Str
 }
 
-fn elementType[T](values [T]) Str = typeOf[T].name!
+fn elementType[T](values [T]) -> Str = typeOf[T].name!
 
 fn main {
     inferred = for let (x, y) <- [(2, 3)] {

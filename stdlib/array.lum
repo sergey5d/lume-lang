@@ -3,29 +3,29 @@
 # INTERPRETER
 
 interface ArrayApi[T] with Iterable[T] {
-    fn at(index Int) T?
-    fn setAt(index Int, value T) Result[T, InvalidIndex]
+    fn at(index Int) -> T?
+    fn setAt(index Int, value T) -> Result[T, InvalidIndex]
 
     get first T?
     get last T?
 
-    fn clone Array[T]
+    fn clone -> Array[T]
 
-    fn map[X](f fn(T) X) Array[X]
-    fn forEach(f fn(T) Unit)
+    fn map[X](f fn(T) -> X) -> Array[X]
+    fn forEach(f fn(T) -> Unit)
 
-    fn count(f fn(T) Bool) Int
+    fn count(f fn(T) -> Bool) -> Int
 
-    fn exists(f fn(T) Bool) Bool
-    fn forAll(f fn(T) Bool) Bool
+    fn exists(f fn(T) -> Bool) -> Bool
+    fn forAll(f fn(T) -> Bool) -> Bool
 
-    fn contains(e T) Bool
-    fn find(e T) T?
+    fn contains(e T) -> Bool
+    fn find(e T) -> T?
 
-    fn indexOf(value T) Int?
+    fn indexOf(value T) -> Int?
 
-    fn zip[X](other Array[X]) Array[{ left T, right X }]
-    fn zipWithIndex Array[{ item T, index Int }]
+    fn zip[X](other Array[X]) -> Array[{ left T, right X }]
+    fn zipWithIndex -> Array[{ item T, index Int }]
 
     get size Int
 }

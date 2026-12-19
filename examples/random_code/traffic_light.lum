@@ -4,7 +4,7 @@ type Side =
     | object EW {}
 
 ext Side {
-    fn reverse Side {
+    fn reverse -> Side {
         match this {
             case NS => EW
             case EW => NS
@@ -13,7 +13,7 @@ ext Side {
 }
 
 
-fn await(side Side, timeout Int) Int {
+fn await(side Side, timeout Int) -> Int {
     return 1
 }
 
@@ -35,7 +35,7 @@ class TrafficControl {
         }
     }
 
-    fn getPassed Int {
+    fn getPassed -> Int {
         if this.side == NS {
             this.passedNS
         } else {

@@ -17,7 +17,7 @@ class FixedWindowRateLimiter {
         this.limit = limit
     }
 
-    fn allow(now Int, id Str) Bool {
+    fn allow(now Int, id Str) -> Bool {
 
         windowStart = now / windowSize
 

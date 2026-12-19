@@ -12,7 +12,7 @@ shape User {
     age Int
 }
 
-fn namesFromBlock(users [User]) [Str] {
+fn namesFromBlock(users [User]) -> [Str] {
     for let { name } <- users yield name
 }
 

@@ -5,19 +5,19 @@
 # annotation ok
 
 interface C {
-    fn label Str
+    fn label -> Str
 }
 
 class A with C {
     value Str
 
-    fn label Str = this.value
+    fn label -> Str = this.value
 }
 
 shape B {
     value Int
 
-    fn doubled Int = this.value * 2
+    fn doubled -> Int = this.value * 2
 }
 
 annotation D {
@@ -27,7 +27,7 @@ annotation D {
 object E with C {
     value Str = "settings"
 
-    fn label Str = this.value
+    fn label -> Str = this.value
 }
 
 @D { value: "example" }

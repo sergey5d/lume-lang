@@ -5,11 +5,11 @@ class Choice {
     default Int = 3
 }
 
-fn default(work fn Int) Int = work()
+fn default(work fn -> Int) -> Int = work()
 
-fn invokeDefault Int = default { => 7 }
+fn invokeDefault -> Int = default { => 7 }
 
-fn select(default Int) Int = default
+fn select(default Int) -> Int = default
 
 fn main {
     default = [1, 2]

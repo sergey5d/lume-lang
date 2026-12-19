@@ -1,13 +1,13 @@
 # PRELUDE_SKIP
 # INTERPRETER
 
-public fn panic(value [Any] vararg) Never = panic()
+public fn panic(value [Any] vararg) -> Never = panic()
 
 public fn assert(condition Bool, message Str = "assert condition was false") = assert(condition)
 
-public fn identity[T](value T) T = value
+public fn identity[T](value T) -> T = value
 
-public fn ensure[E](condition Bool, error fn E) Result[Unit, E] =
+public fn ensure[E](condition Bool, error fn -> E) -> Result[Unit, E] =
     if condition {
         Ok({})
     } else {

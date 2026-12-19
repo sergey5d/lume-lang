@@ -9,29 +9,29 @@
 
 module leading_brace_expression_continuation
 
-fn readX Int =
+fn readX -> Int =
     { x: 1 }.x
 
-fn invoke Int =
+fn invoke -> Int =
     { callback: () => 2 }.callback()
 
-fn extract Int =
+fn extract -> Int =
     { value: Some(3) }.value!
 
-fn increment Int =
+fn increment -> Int =
     { x: 4 }.x + 1
 
-fn choose(flag Bool) Int = match flag {
+fn choose(flag Bool) -> Int = match flag {
     case true => { x: 5 }.x
     case false => 0
 }
 
-fn lambdaRead Int {
-    reader fn Int = () => { x: 6 }.x
+fn lambdaRead -> Int {
+    reader fn -> Int = () => { x: 6 }.x
     reader()
 }
 
-fn yieldRead [Int] =
+fn yieldRead -> [Int] =
     for value <- [7, 8] yield { x: value }.x
 
 fn main {

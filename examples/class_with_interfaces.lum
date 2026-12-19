@@ -5,18 +5,18 @@
 # true
 
 interface Hopper {
-    fn hop Str
+    fn hop -> Str
 }
 
 interface Jumper {
-    fn jump(steps Int) Str
+    fn jump(steps Int) -> Str
 }
 
 class Rabbit with Hopper, Jumper {
 
-    fn hop Str = "hop"
+    fn hop -> Str = "hop"
 
-    fn jump(steps Int) Str = "jump " + steps
+    fn jump(steps Int) -> Str = "jump " + steps
 }
 
 fn main {

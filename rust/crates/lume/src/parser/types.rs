@@ -112,7 +112,7 @@ impl<'a> Parser<'a> {
                 if self.at(TokenKind::FatArrow) {
                     self.error_at_current(
                         "by_name_parameter",
-                        "by-name parameters are not supported; use 'name fn T' and pass an explicit lambda such as '{ => expression }'",
+                        "by-name parameters are not supported; use 'name fn -> T' and pass an explicit lambda such as '{ => expression }'",
                     );
                     return None;
                 }
@@ -157,6 +157,22 @@ impl<'a> Parser<'a> {
         Some(params)
     }
 
+    /// Parses the return type after an explicit `->`, which the caller has
+    /// consumed. The type may start on the next line.
+    pub(super) fn parse_arrow_return_type(&mut self) -> Option<TypeRef> {
+        self.skip_newlines();
+        if !self.can_start_type_ref() {
+            self.error_at_current(
+                "missing_return_type",
+                "expected a return type after '->', as in 'fn name(...) -> Str'",
+            );
+            return None;
+        }
+        self.parse_type_ref()
+    }
+
+    /// Parses a return type written without `->` (the pre-arrow spelling,
+    /// still accepted and rewritten by `lume fmt`).
     pub(super) fn parse_optional_return_type(&mut self) -> Option<TypeRef> {
         let same_line = !self.at(TokenKind::Newline);
         self.skip_newlines();
@@ -233,7 +249,7 @@ impl<'a> Parser<'a> {
         if self.at(TokenKind::FatArrow) {
             self.error_at_current(
                 "invalid_function_type",
-                "function types use 'fn(...) T'; write 'fn(T) U'",
+                "function types use 'fn(...) -> T'; write 'fn(T) -> U'",
             );
             self.advance();
             let ret = self.parse_type_ref()?;
@@ -291,17 +307,21 @@ impl<'a> Parser<'a> {
     fn parse_function_type_ref(&mut self) -> Option<TypeRef> {
         self.match_keyword(Keyword::Fn);
         let start = self.previous_span();
-        // `fn Str` is the zero-parameter form; `fn() Str` is accepted and
-        // formatted to it.
+        // `fn -> Str` is the zero-parameter form; `fn() -> Str`, `fn() Str`
+        // and `fn Str` are accepted and formatted to it.
         if !self.at(TokenKind::LParen) {
-            if !self.can_start_type_ref() {
-                self.error_at_current(
-                    "invalid_function_type",
-                    "expected a parameter list or return type after 'fn', as in 'fn(Int) Str' or 'fn Str'",
-                );
-                return None;
-            }
-            let ret = self.parse_type_ref()?;
+            let ret = if self.match_token(TokenKind::Arrow) {
+                self.parse_arrow_return_type()?
+            } else {
+                if !self.can_start_type_ref() {
+                    self.error_at_current(
+                        "invalid_function_type",
+                        "expected a parameter list or return type after 'fn', as in 'fn(Int) -> Str' or 'fn -> Str'",
+                    );
+                    return None;
+                }
+                self.parse_type_ref()?
+            };
             let span = start.cover(ret.span());
             return Some(TypeRef::Function {
                 params: Vec::new(),
@@ -333,17 +353,26 @@ impl<'a> Parser<'a> {
         )?;
         self.skip_newlines();
 
+        if self.match_token(TokenKind::Arrow) {
+            let ret = self.parse_arrow_return_type()?;
+            let span = start.cover(ret.span());
+            return Some(TypeRef::Function {
+                params,
+                ret: Box::new(ret),
+                span,
+            });
+        }
         if self.match_token(TokenKind::FatArrow) {
             self.diagnostics.push(Diagnostic::error(
                 "invalid_function_type",
-                "function types do not use an arrow; write 'fn(...) T'",
+                "function types use '->' before the return type; write 'fn(...) -> T'",
                 self.previous_span(),
             ));
         }
         if !self.can_start_type_ref() {
             self.error_at_current(
                 "invalid_function_type",
-                "function types spell out the return type after the parameter list, as in 'fn(Int) Str'; write 'fn(...) Unit' for a function that returns nothing",
+                "function types spell out the return type after the parameter list, as in 'fn(Int) -> Str'; write 'fn(...) -> Unit' for a function that returns nothing",
             );
             return None;
         }
@@ -380,7 +409,7 @@ impl<'a> Parser<'a> {
         if self.match_token(TokenKind::FatArrow) {
             self.diagnostics.push(Diagnostic::error(
                 "parenthesized_function_type",
-                "function types use 'fn(...) T'; replace the parenthesized parameter-type form",
+                "function types use 'fn(...) -> T'; replace the parenthesized parameter-type form",
                 start.cover(self.previous_span()),
             ));
             let ret = self.parse_type_ref()?;
@@ -635,6 +664,7 @@ impl<'a> Parser<'a> {
                 matches!(
                     next.kind,
                     TokenKind::LParen
+                        | TokenKind::Arrow
                         | TokenKind::Identifier
                         | TokenKind::LBracket
                         | TokenKind::LBrace

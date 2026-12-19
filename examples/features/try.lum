@@ -1,7 +1,7 @@
 # EXPECT:
 # try 3
 
-fn increment(value Int?) Int? {
+fn increment(value Int?) -> Int? {
     item = try value
     Some(item + 1)
 }

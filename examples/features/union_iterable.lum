@@ -7,7 +7,7 @@ type MaybeValue[T] with Iterable[T] =
     | object Missing {}
 
 ext MaybeValue[T] {
-    fn iterator Iterator[T] = match this {
+    fn iterator -> Iterator[T] = match this {
         case Present { value } => [value].iterator()
         case Missing => Vector[T]().iterator()
     }

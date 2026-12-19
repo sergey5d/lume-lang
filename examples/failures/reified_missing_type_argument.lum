@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*cannot infer type argument 'A'; pass an explicit type argument.*
 
-fn metadata[A] Type[A] =
+fn metadata[A] -> Type[A] =
     typeOf[A]
 
 fn main {

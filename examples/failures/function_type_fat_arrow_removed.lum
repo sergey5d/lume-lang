@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*function types do not use an arrow; write 'fn\(\.\.\.\) T'.*
+# .*function types use '->' before the return type; write 'fn\(\.\.\.\) -> T'.*
 
 fn main() {
     mapper fn(Int) => Int = value => value + 1

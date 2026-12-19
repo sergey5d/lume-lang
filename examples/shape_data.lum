@@ -14,11 +14,11 @@
 # named shapes support field-wise updates, methods, and interface conformance
 
 interface Hopper {
-    fn hop Str
+    fn hop -> Str
 }
 
 interface Jumper {
-    fn jump(steps Int) Str
+    fn jump(steps Int) -> Str
 }
 
 shape Amount with Hopper, Jumper {
@@ -26,7 +26,7 @@ shape Amount with Hopper, Jumper {
     description Str
     count Int
 
-    fn multiple(other Amount) Amount = Amount {
+    fn multiple(other Amount) -> Amount = Amount {
         amount: this.amount * other.amount
         description: this.description + " " + other.description
         count: 0
@@ -36,9 +36,9 @@ shape Amount with Hopper, Jumper {
         println("amount:", this.amount)
     }
 
-    fn hop Str = "Hop-hop"
+    fn hop -> Str = "Hop-hop"
 
-    fn jump(steps Int) Str = "Jump " + steps + " steps"
+    fn jump(steps Int) -> Str = "Jump " + steps + " steps"
 }
 
 

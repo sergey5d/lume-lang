@@ -17,7 +17,7 @@ export const examples = {
     label: 'Short guards & loops',
     entry: 'main.lum',
     files: {
-      'main.lum': `fn describe(value Int) Str =
+      'main.lum': `fn describe(value Int) -> Str =
     if value < 0 then "negative"
     else if value == 0 then "zero"
     else "positive"
@@ -42,7 +42,7 @@ fn main {
     name Str
     price Decimal
 
-    fn describe Str =
+    fn describe -> Str =
         this.name + " costs " + this.price.toStr()
 }
 
@@ -79,7 +79,7 @@ fn main {
 `,
       'pricing.lum': `module pricing
 
-public fn discounted(price Decimal) Decimal =
+public fn discounted(price Decimal) -> Decimal =
     price * 0.8d
 `,
     },
@@ -108,17 +108,17 @@ fn main {
     files: {
       'main.lum': `use lume/json/{Json}
 
-fn increment(value Int?) Int? {
+fn increment(value Int?) -> Int? {
     number = value ?? return None
     ^(number + 1)
 }
 
-fn parseTotal(text Str) Result[Int, Str] {
+fn parseTotal(text Str) -> Result[Int, Str] {
     numbers [Int] = try Json.decode[[Int]](text)
     Ok(numbers.fold(0, (sum, value) => sum + value))
 }
 
-fn increase(value Either[Str, Int]) Either[Str, Int] {
+fn increase(value Either[Str, Int]) -> Either[Str, Int] {
     let number <- value else return value
     Right(number + 1)
 }

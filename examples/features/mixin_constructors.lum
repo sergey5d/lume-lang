@@ -8,7 +8,7 @@ object Trace {
     fn add(value Str) { text := text + value }
 }
 
-fn marked(label Str, value Int) Int {
+fn marked(label Str, value Int) -> Int {
     Trace.add(label)
     value
 }
@@ -54,10 +54,10 @@ internal mixin Configured with Labeled {
     }
 
     get doubled Int = stored * 2
-    fn describe Str = this.label
+    fn describe -> Str = this.label
 }
 
-fn initialLabel Str {
+fn initialLabel -> Str {
     Trace.add("F")
     "label"
 }
@@ -65,7 +65,7 @@ fn initialLabel Str {
 class ExplicitOwner with Labeled {
     label Str = initialLabel()
     mix Configured(marked("A", 5))
-    fn describe Str = "O"
+    fn describe -> Str = "O"
 
     new() {
         assert(this.doubled == 10)

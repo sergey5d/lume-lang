@@ -13,12 +13,12 @@ public shape Envelope[T] {
     rows [T]
 }
 
-fn load[T](text Str) Result[T, Str] = Json.decode[T](text)
+fn load[T](text Str) -> Result[T, Str] = Json.decode[T](text)
 
-fn loadRows[T](text Str) Result[[T], Str] = load[[T]](text)
+fn loadRows[T](text Str) -> Result[[T], Str] = load[[T]](text)
 
 class Repository[T] {
-    fn read(text Str) Result[T, Str] = load[T](text)
+    fn read(text Str) -> Result[T, Str] = load[T](text)
 }
 
 fn main {

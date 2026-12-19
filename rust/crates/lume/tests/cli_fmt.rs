@@ -59,7 +59,7 @@ fn fmt_command_uses_optional_type_shorthand() {
     );
     assert_eq!(
         fs::read_to_string(&path).expect("formatted source should be readable"),
-        "fn echo(value Int?) Int? = value\n"
+        "fn echo(value Int?) -> Int? = value\n"
     );
     fs::remove_file(path).expect("temporary source should be removable");
 }
@@ -83,7 +83,7 @@ fn fmt_command_uses_extract_or_for_simple_extraction_bindings() {
     );
     assert_eq!(
         fs::read_to_string(&path).expect("formatted source should be readable"),
-        "fn parse(minutesText Str) Int? {\n    minutes = Int.parse(minutesText) ?? return None\n    Some(minutes)\n}\n"
+        "fn parse(minutesText Str) -> Int? {\n    minutes = Int.parse(minutesText) ?? return None\n    Some(minutes)\n}\n"
     );
     fs::remove_file(path).expect("temporary source should be removable");
 }

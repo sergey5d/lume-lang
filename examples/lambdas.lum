@@ -16,17 +16,17 @@
 class Adder {
     amount Int
 
-    fn add(value Int) Int = this.amount + value
+    fn add(value Int) -> Int = this.amount + value
 }
 
 
-fn main Int {
+fn main -> Int {
     adder Adder = Adder(5)
 
     emptyLambda = () => 4
     println(emptyLambda())
 
-    lambda fn(Int) Int = x =>
+    lambda fn(Int) -> Int = x =>
         adder.add(x)
 
     println(lambda(9))
@@ -34,7 +34,7 @@ fn main Int {
     lambda2 = (x Int) => adder.add(x)
     println(lambda2(19))
 
-    lambda3 fn(Int) Int = x => {
+    lambda3 fn(Int) -> Int = x => {
         adder.add(x)
     }
     println(lambda3(29))
@@ -44,7 +44,7 @@ fn main Int {
     }
     println(lambda4(40))
 
-    lambda5 fn(Int, Int) Int = (left, right) =>
+    lambda5 fn(Int, Int) -> Int = (left, right) =>
         adder.add(left + right)
     println(lambda5(20, 31))
 

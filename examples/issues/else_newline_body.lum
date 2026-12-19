@@ -11,12 +11,12 @@ shape Summary {
     label Str
 }
 
-fn sign(value Int) Int =
+fn sign(value Int) -> Int =
     if value > 0 { 1 } else
         if value == 0 { 0 } else
             { -1 }
 
-fn unwrap(maybe Int?) Int {
+fn unwrap(maybe Int?) -> Int {
     let Some { value } = maybe else
         return -1
     value

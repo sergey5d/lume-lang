@@ -8,7 +8,7 @@
 
 module examples/issues/collecting_loop_control_flow
 
-fn compute [Int] {
+fn compute -> [Int] {
     values = for x <- [1, 2] {
         if x == 2 { return [77] }
         yield x
@@ -16,27 +16,27 @@ fn compute [Int] {
     [5000]
 }
 
-fn doubled [Int] = for x <- [1, 2, 3] {
+fn doubled -> [Int] = for x <- [1, 2, 3] {
     if x == 1 { continue }
     if x == 3 { break }
     yield ...for y <- [1, 2] yield x * y
 }
 
-fn prefix Str {
+fn prefix -> Str {
     print("first ")
     "prefix"
 }
 
-fn finish(_prefix Str, values [Int]) [Int] = values
+fn finish(_prefix Str, values [Int]) -> [Int] = values
 
-fn callWithLoop [Int] {
+fn callWithLoop -> [Int] {
     return finish(prefix(), for x <- [1, 2] {
         if x == 2 { return [77] }
         yield x
     })
 }
 
-fn framed [Int] = [0, ...for x <- [1, 2] yield x * 2, 99]
+fn framed -> [Int] = [0, ...for x <- [1, 2] yield x * 2, 99]
 
 fn main {
     println(compute()[0])

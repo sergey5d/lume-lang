@@ -8,7 +8,7 @@ shape User {
 
 fn describe(
     user User,
-) Str =
+) -> Str =
     user.name + " " + user.scores.size
 
 fn main {

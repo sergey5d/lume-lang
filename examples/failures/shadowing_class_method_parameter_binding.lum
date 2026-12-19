@@ -4,7 +4,7 @@
 class Box {
     value Int
 
-    fn bad(value Int) Int {
+    fn bad(value Int) -> Int {
         value = 2
         this.value
     }

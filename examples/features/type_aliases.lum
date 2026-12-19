@@ -9,7 +9,7 @@ shape User {
 }
 
 type UserId = Int
-type Labeler = fn(UserId) Str
+type Labeler = fn(UserId) -> Str
 type Users = [User]
 type Scores = [Str: Int]
 type Identifier = UserId
@@ -19,7 +19,7 @@ shape Profile {
     age Int
 }
 
-fn apply(labeler Labeler, id Identifier) Str = labeler(id)
+fn apply(labeler Labeler, id Identifier) -> Str = labeler(id)
 
 fn main {
     id UserId = 7

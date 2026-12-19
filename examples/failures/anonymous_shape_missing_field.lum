@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # invalid_argument_type at .*: cannot pass \{name Str\} to parameter of type \{name Str, age Int\}
 
-fn describe(user { name Str, age Int }) Str =
+fn describe(user { name Str, age Int }) -> Str =
     user.name
 
 fn main {

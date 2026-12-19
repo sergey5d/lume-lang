@@ -3,35 +3,35 @@
 
 module examples/issues/short_if_expression_block_body
 
-fn shapeExpression(flag Bool) { x Int } =
+fn shapeExpression(flag Bool) -> { x Int } =
     if flag then { x: 1 } else { x: 2 }
 
-fn shapeBlock(flag Bool) { x Int } {
+fn shapeBlock(flag Bool) -> { x Int } {
     if flag then { x: 1 } else { x: 2 }
 }
 
-fn arithmeticExpression(flag Bool) Int =
+fn arithmeticExpression(flag Bool) -> Int =
     if flag then { 40 } + 2 else { 0 }
 
-fn arithmeticBlock(flag Bool) Int {
+fn arithmeticBlock(flag Bool) -> Int {
     if flag then { 40 } + 2 else { 0 }
 }
 
-fn elseContinuation(flag Bool) Int {
+fn elseContinuation(flag Bool) -> Int {
     if flag then { 1 } else { 40 } + 2
 }
 
-fn memberContinuation(flag Bool) Int {
+fn memberContinuation(flag Bool) -> Int {
     if flag then { x: 1 }.x else { x: 2 }.x
 }
 
-fn nestedBlock(first Bool, second Bool) { x Int } {
+fn nestedBlock(first Bool, second Bool) -> { x Int } {
     if first then { x: 1 }
     else if second then { x: 2 }
     else { x: 3 }
 }
 
-fn contextualBlock(flag Bool) { items [Int] } {
+fn contextualBlock(flag Bool) -> { items [Int] } {
     if flag then { items: [] } else { items: [1] }
 }
 

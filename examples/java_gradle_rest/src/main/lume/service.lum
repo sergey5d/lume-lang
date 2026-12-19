@@ -5,13 +5,13 @@ use lume/http/javalin/{HttpServer, Controller, Get, Post}
 @Controller { path: "/api" }
 class GreetingController {
     @Get { path: "/health" }
-    fn health Str = "ok"
+    fn health -> Str = "ok"
 
     @Get { path: "/hello" }
-    fn hello Str = "{ \"message\": \"hello from Lume via Gradle\" }"
+    fn hello -> Str = "{ \"message\": \"hello from Lume via Gradle\" }"
 
     @Post { path: "/echo" }
-    fn echo(body Str) Str = """{ "echo": "$body" }"""
+    fn echo(body Str) -> Str = """{ "echo": "$body" }"""
 }
 
 fn main {

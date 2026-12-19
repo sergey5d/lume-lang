@@ -6,8 +6,8 @@
 # user Ada
 
 class Renderer {
-    fn render(value Int) Str = "int"
-    fn render(value Str) Str = "str"
+    fn render(value Int) -> Str = "int"
+    fn render(value Str) -> Str = "str"
 }
 
 class User {
@@ -19,8 +19,8 @@ class Admin {
 }
 
 class Saver {
-    fn save(tag Int, value User) Str = "user ${value.name}"
-    fn save(tag Str, value Admin) Str = "admin ${value.name}"
+    fn save(tag Int, value User) -> Str = "user ${value.name}"
+    fn save(tag Str, value Admin) -> Str = "admin ${value.name}"
 }
 
 fn main {

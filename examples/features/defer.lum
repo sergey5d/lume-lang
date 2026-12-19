@@ -15,7 +15,7 @@ fn lifo {
     OS.print("body ")
 }
 
-fn main Int {
+fn main -> Int {
     basic()
     lifo()
     0

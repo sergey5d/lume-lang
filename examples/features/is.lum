@@ -5,10 +5,10 @@
 class Worker {
     name Str
 
-    fn label Str = this.name
+    fn label -> Str = this.name
 }
 
-fn workerLabel(value Any) Str {
+fn workerLabel(value Any) -> Str {
     if value is not Worker {
         return "not a worker"
     }

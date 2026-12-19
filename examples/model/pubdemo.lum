@@ -8,5 +8,5 @@ class SecretBox {
     value Str
 }
 
-public fn greet(name Str) Str = prefix + ", " + name
-fn whisper Str = secret
+public fn greet(name Str) -> Str = prefix + ", " + name
+fn whisper -> Str = secret

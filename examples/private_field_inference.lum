@@ -12,18 +12,18 @@ class CounterBox {
         this.hits += this.count
     }
 
-    fn total Int = this.hits
+    fn total -> Int = this.hits
 }
 
 
 object Greeter {
     private hello = "Hello"
 
-    fn greet(times Int) Str = this.hello + " " + times
+    fn greet(times Int) -> Str = this.hello + " " + times
 }
 
 
-fn main Int {
+fn main -> Int {
     box = CounterBox {}
     box.bump()
     box.bump()

@@ -6,10 +6,10 @@
 
 class Extractor {
 
-    fn withDefault(value Int?, defaultValue Int) Int =
+    fn withDefault(value Int?, defaultValue Int) -> Int =
         value ?? defaultValue
 
-    fn withReturn(value Int?) Str {
+    fn withReturn(value Int?) -> Str {
         item = value ?? return "missing"
         "value " + item
     }

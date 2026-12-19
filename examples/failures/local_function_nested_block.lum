@@ -5,7 +5,7 @@ fn main {
     values = [1, 2]
 
     for value <- values {
-        fn twice(input Int) Int = input * 2
+        fn twice(input Int) -> Int = input * 2
         println(twice(value))
     }
 }
