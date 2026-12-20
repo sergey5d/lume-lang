@@ -3391,9 +3391,9 @@ class Candidate {
     id Int
     label Str
 
-    get confidence Float = score
-    get priority Int = id
-    get name Str = label
+    get confidence -> Float = score
+    get priority -> Int = id
+    get name -> Str = label
 }
 
 fn orderedCandidates(candidates [Candidate]) -> [Candidate] {
@@ -4011,12 +4011,12 @@ module demo/getters
 class Item {
     name Str
 
-    get label Str = this.name
-    get repeated Str = label + this.label
+    get label -> Str = this.name
+    get repeated -> Str = label + this.label
 }
 
 class Factory {
-    get creator fn(Int) -> Int = (value Int) => value + 1
+    get creator -> fn(Int) -> Int = (value Int) => value + 1
 }
 
 fn read(item Item) -> Str = item.repeated
@@ -4076,11 +4076,11 @@ fn main() -> Unit {
 module demo/fieldgetters
 
 interface Identified[T] {
-    get id T
+    get id -> T
 }
 
 interface Labeled {
-    get label Str
+    get label -> Str
 }
 
 class User with Identified[Int] {
@@ -9450,7 +9450,7 @@ class User {}
 class HandlerService {
     stored [fn() -> Int]
 
-    get handlers [fn() -> Int] = stored
+    get handlers -> [fn() -> Int] = stored
 
     fn echo[T](value T) -> T = value
 }

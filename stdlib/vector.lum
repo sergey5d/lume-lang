@@ -27,21 +27,21 @@ interface VectorApi[T] with Iterable[T] {
     fn setAt(index Int, value T) -> Result[T, InvalidIndex]
     fn insertAt(index Int, value T) -> Result[Unit, InvalidIndex]
     fn removeAt(index Int) -> Result[T, InvalidIndex]
-    get first T?
-    get last T?
+    get first -> T?
+    get last -> T?
     fn tail -> Vector[T]
-    get isEmpty Bool
-    get nonEmpty Bool
+    get isEmpty -> Bool
+    get nonEmpty -> Bool
     fn removeFirst -> T?
     fn removeLast -> T?
-    get size Int
+    get size -> Int
     fn forEach(f fn(T))
     fn makeStr(separator Str) -> Str
     fn makeStr(separator Str, render fn(T) -> Str) -> Str
 }
 
 mixin VectorParts[T] with VectorApi[T] {
-    get nonEmpty Bool = !this.isEmpty
+    get nonEmpty -> Bool = !this.isEmpty
 
     fn makeStr(separator Str) -> Str {
         var result Str = ""

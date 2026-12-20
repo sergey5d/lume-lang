@@ -174,7 +174,7 @@ class JavalinHttpContext with HttpContext {
     fn header(name Str) -> Str? =
         JavalinRuntimeContext.header(this.raw, name)
 
-    get body Str =
+    get body -> Str =
         this.raw.body()
 }
 

@@ -3,7 +3,7 @@
 # INTERPRETER
 
 public interface Iterator[T] {
-    get hasNext Bool
+    get hasNext -> Bool
     fn next -> T
 }
 

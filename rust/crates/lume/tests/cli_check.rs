@@ -93,8 +93,8 @@ fn interface_methods_and_getters_cannot_have_bodies() {
     for member in [
         "fn answer() -> Int = 42",
         "fn answer() -> Int { 42 }",
-        "get answer Int = 42",
-        "get answer Int { 42 }",
+        "get answer -> Int = 42",
+        "get answer -> Int { 42 }",
     ] {
         let path = temp_source(
             "interface-body",
@@ -142,7 +142,7 @@ fn interfaces_cannot_declare_stored_fields() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(!output.status.success(), "accepted {field}");
         assert!(stderr.contains("error[interface_field]"), "{stderr}");
-        assert!(stderr.contains("get id Type"), "{stderr}");
+        assert!(stderr.contains("get id -> Type"), "{stderr}");
         fs::remove_file(path).expect("remove temporary source");
     }
 }

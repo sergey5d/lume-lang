@@ -6,12 +6,12 @@ public type Result[T, E] =
     | class Err { error E }
 
 ext Result[T, E] {
-    get isOk Bool = match this {
+    get isOk -> Bool = match this {
         case Ok { value: _ } => true
         case Err { error: _ } => false
     }
 
-    get isErr Bool = !this.isOk
+    get isErr -> Bool = !this.isOk
 
     fn expectErr -> E = match this {
         case Ok { value: _ } => panic("expected Result.Err")

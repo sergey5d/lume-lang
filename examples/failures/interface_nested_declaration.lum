@@ -6,6 +6,6 @@ interface Reader {
         offset Int
     }
 
-    get position Int
+    get position -> Int
     fn read() -> Str
 }

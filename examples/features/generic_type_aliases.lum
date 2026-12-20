@@ -26,7 +26,7 @@ shape Customer {
 
 shape Box[T] {
     values Values[T]
-    get first Maybe[T] = values.first
+    get first -> Maybe[T] = values.first
 }
 
 object LocalApi {
