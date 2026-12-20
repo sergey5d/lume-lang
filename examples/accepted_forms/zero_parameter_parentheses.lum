@@ -1,0 +1,29 @@
+# FMT_SKIP
+# EXPECT:
+# ok
+# label
+# ran
+
+# Deliberately not in canonical form: an empty parameter list on a
+# zero-parameter declaration is accepted, and `lume fmt` would remove it.
+# The canonical spellings are `fn status -> Str` and `fn main {`.
+
+interface Runner {
+    fn run()
+}
+
+class Worker with Runner {
+    fn label() -> Str = "label"
+    fn run() {
+        println("ran")
+    }
+}
+
+fn status() -> Str = "ok"
+
+fn main() {
+    println(status())
+    worker = Worker()
+    println(worker.label())
+    worker.run()
+}

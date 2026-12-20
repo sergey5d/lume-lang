@@ -83,15 +83,25 @@ fn parse_command(args: &mut impl Iterator<Item = String>) -> ExitCode {
 }
 
 fn fmt_command(args: &mut impl Iterator<Item = String>) -> ExitCode {
-    let path = match read_path_arg(args, "fmt") {
-        Ok(path) => path,
-        Err(code) => return code,
-    };
-    if let Some(argument) = args.next() {
-        eprintln!("unexpected argument '{argument}' for 'fmt'");
+    // `--check` may come before or after the file.
+    let mut check = false;
+    let mut path = None;
+    for argument in args.by_ref() {
+        if argument == "--check" {
+            check = true;
+        } else if path.is_none() {
+            path = Some(argument);
+        } else {
+            eprintln!("unexpected argument '{argument}' for 'fmt'");
+            print_usage();
+            return ExitCode::from(2);
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("missing source file for 'fmt'");
         print_usage();
         return ExitCode::from(2);
-    }
+    };
 
     let file = match read_source_path(path.clone()) {
         Ok(file) => file,
@@ -103,9 +113,14 @@ fn fmt_command(args: &mut impl Iterator<Item = String>) -> ExitCode {
         return ExitCode::from(1);
     }
 
-    if result.text != file.text
-        && let Err(err) = fs::write(&path, result.text)
-    {
+    if result.text == file.text {
+        return ExitCode::SUCCESS;
+    }
+    if check {
+        eprintln!("{path}: not formatted; run `lume fmt {path}`");
+        return ExitCode::from(1);
+    }
+    if let Err(err) = fs::write(&path, result.text) {
         eprintln!("write {path}: {err}");
         return ExitCode::from(1);
     }
@@ -297,7 +312,7 @@ fn print_usage() {
     eprintln!("usage:");
     eprintln!("  lume tokens <file>");
     eprintln!("  lume parse <file>");
-    eprintln!("  lume fmt <file>");
+    eprintln!("  lume fmt <file> [--check]");
     eprintln!("  lume definition <file> --offset <bytes> [--stdin]");
     eprintln!("  lume check <file>");
     eprintln!("  lume run <file> [entry] [-- <args>...]");

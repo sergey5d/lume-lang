@@ -1,0 +1,22 @@
+# FMT_SKIP
+# EXPECT:
+# Some(3)
+# None
+# 3
+
+# Deliberately not in canonical form: `Option[T]` spelled out is accepted,
+# and `lume fmt` would rewrite it to `T?`.
+
+fn find(values [Int], wanted Int) Option[Int] {
+    for value <- values do
+        if value == wanted then return Some(value)
+    None
+}
+
+fn main {
+    found Option[Int] = find([1, 2, 3], 3)
+    println(found)
+    println(find([1, 2, 3], 9))
+    let value <- found else return
+    println(value)
+}

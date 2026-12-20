@@ -106,3 +106,50 @@ fn fmt_command_preserves_invalid_source() {
     );
     fs::remove_file(path).expect("temporary source should be removable");
 }
+
+#[test]
+fn fmt_check_reports_unformatted_files_without_writing() {
+    let source = "fn main() Unit {\nprintln(\"ok\")  \n}";
+    let path = temp_source("check", source);
+    let output = Command::new(env!("CARGO_BIN_EXE_lume"))
+        .arg("fmt")
+        .arg(&path)
+        .arg("--check")
+        .output()
+        .expect("lume fmt should run");
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not formatted"));
+    assert_eq!(
+        fs::read_to_string(&path).expect("source should be readable"),
+        source
+    );
+    fs::remove_file(path).expect("temporary source should be removable");
+}
+
+#[test]
+fn fmt_check_accepts_formatted_and_fmt_skip_files() {
+    for source in [
+        "fn main {\n    println(\"ok\")\n}\n",
+        "# FMT_SKIP\n\nfn main() Unit {\nprintln(\"ok\")  \n}",
+    ] {
+        let path = temp_source("check-ok", source);
+        let output = Command::new(env!("CARGO_BIN_EXE_lume"))
+            .arg("fmt")
+            .arg(&path)
+            .arg("--check")
+            .output()
+            .expect("lume fmt should run");
+
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            fs::read_to_string(&path).expect("source should be readable"),
+            source
+        );
+        fs::remove_file(path).expect("temporary source should be removable");
+    }
+}

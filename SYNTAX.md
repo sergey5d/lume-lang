@@ -130,6 +130,10 @@ the name removed: `fn status -> Str` has type `fn -> Str`,
 `fn log(message Str) {` has type `fn(Str)`. The explicit `fn -> Unit` and
 `fn(Str) -> Unit` are accepted, as are the pre-arrow spellings `fn(Int) Str`,
 `fn Str` and `fn() Str`; `lume fmt` rewrites all of them to the forms above.
+A file whose leading comment block contains `# FMT_SKIP` on its own line is
+left exactly as written by `lume fmt`. The repository keeps the accepted
+non-canonical spellings under test that way, in
+[examples/accepted_forms](examples/accepted_forms/).
 Whitespace between `fn` and `(` is insignificant; `fn(Int) -> Int` is the
 canonical spelling, while `fn (Int) -> Int` is also valid. `->` belongs to
 types and `=>` to values: `fn(Int) => Int`, `(Int) => Int`, and `Int => Int`
