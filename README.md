@@ -88,6 +88,7 @@ Run the CLI from the repository root:
 ```bash
 cargo run --manifest-path rust/Cargo.toml -p lume -- parse examples/constructors.lum
 cargo run --manifest-path rust/Cargo.toml -p lume -- fmt examples/constructors.lum
+cargo run --manifest-path rust/Cargo.toml -p lume -- fmt examples/constructors.lum --check
 cargo run --manifest-path rust/Cargo.toml -p lume -- check examples/random_code/asset_prices.lum
 cargo run --manifest-path rust/Cargo.toml -p lume -- run examples/range.lum
 ```

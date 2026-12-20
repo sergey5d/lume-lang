@@ -1,3 +1,4 @@
+# FMT_SKIP
 # FAIL_REGEX:
 # .*the Unit value is written '\{\}'; '\(\)' is not a value.*
 

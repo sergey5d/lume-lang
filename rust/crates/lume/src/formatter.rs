@@ -30,7 +30,16 @@ impl FormatResult {
 /// This preserves comments, literal spelling, and multiline string contents,
 /// while applying the language's canonical callable and type spelling. Invalid
 /// input is returned unchanged so callers can safely avoid overwriting the source file.
+/// A file whose leading comment block contains `# FMT_SKIP` is returned as
+/// written; the repository uses this to keep accepted but non-canonical
+/// spellings under test.
 pub fn format_source(file: &SourceFile) -> FormatResult {
+    if has_fmt_skip_header(&file.text) {
+        return FormatResult {
+            text: file.text.clone(),
+            diagnostics: Vec::new(),
+        };
+    }
     let lexed = lex(file);
     if lexed.has_errors() {
         return FormatResult {
@@ -1442,6 +1451,24 @@ struct OpenDelimiter {
     carries_continuation: bool,
 }
 
+/// `# FMT_SKIP` on its own line in the leading comment block, before any
+/// code, turns formatting off for the whole file.
+pub fn has_fmt_skip_header(source: &str) -> bool {
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed == "# FMT_SKIP" {
+            return true;
+        }
+        if !trimmed.starts_with('#') {
+            return false;
+        }
+    }
+    false
+}
+
 fn format_valid_source(source: &str, tokens: &[Token], body_layout: &BodyLayout) -> String {
     let lines = source_lines(source);
     if lines.is_empty() {
@@ -2665,6 +2692,77 @@ fn main {
         );
         assert_eq!(format(&result.text).text, result.text);
         assert!(format(&result.text).diagnostics.is_empty());
+    }
+
+    #[test]
+    fn fmt_skip_header_leaves_the_file_as_written() {
+        let source = "# FMT_SKIP\n# EXPECT:\n# ok\n\nfn status() Str = \"ok\"\nfn main() Unit {\n  println(status())\n}\n";
+        let result = format(source);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+        assert_eq!(result.text, source);
+
+        // The directive only counts in the leading comment block.
+        let late = "fn main {\n    # FMT_SKIP\n    println(1)\n}\n";
+        assert_eq!(
+            format(late).text,
+            "fn main {\n    # FMT_SKIP\n    println(1)\n}\n"
+        );
+        assert!(!has_fmt_skip_header(late));
+        assert!(!has_fmt_skip_header("# FMT_SKIPPED\nfn main {}\n"));
+    }
+
+    /// Every example and stdlib file is either canonical or opts out with
+    /// `# FMT_SKIP`; files that do not parse are the failure examples' job.
+    #[test]
+    fn examples_and_stdlib_are_formatted() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .canonicalize()
+            .expect("repo root");
+        let mut files = Vec::new();
+        for dir in ["examples", "stdlib"] {
+            collect_lum_files(&root.join(dir), &mut files);
+        }
+        files.sort();
+        assert!(
+            files.len() > 100,
+            "expected the example corpus, found {}",
+            files.len()
+        );
+
+        let mut unformatted = Vec::new();
+        for path in files {
+            let text = std::fs::read_to_string(&path).expect("source text");
+            let file = SourceFile::new(path.display().to_string(), text.clone());
+            let result = format_source(&file);
+            if result.has_errors() {
+                continue;
+            }
+            if result.text != text {
+                unformatted.push(
+                    path.strip_prefix(&root)
+                        .unwrap_or(&path)
+                        .display()
+                        .to_string(),
+                );
+            }
+        }
+        assert!(
+            unformatted.is_empty(),
+            "run `lume fmt` on these files, or add `# FMT_SKIP` to keep them as written:\n{}",
+            unformatted.join("\n")
+        );
+    }
+
+    fn collect_lum_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("read dir") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                collect_lum_files(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "lum") {
+                out.push(path);
+            }
+        }
     }
 
     #[test]

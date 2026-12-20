@@ -1,0 +1,37 @@
+# FMT_SKIP
+# EXPECT:
+# ran
+# tick
+# log: hello
+# done
+
+# Deliberately not in canonical form: `Unit` is accepted wherever a return
+# type may appear, and `lume fmt` would remove it. The canonical spellings
+# omit the arrow and the type: `fn run {`, `fn`, `fn(Str)`.
+
+interface Ticker {
+    fn tick() -> Unit
+}
+
+class Clock with Ticker {
+    fn tick() Unit {
+        println("tick")
+    }
+}
+
+fn run() -> Unit {
+    println("ran")
+}
+
+fn invoke(work fn -> Unit) = work()
+
+fn say(log fn(Str) -> Unit, message Str) -> Unit = log(message)
+
+fn main -> Unit {
+    run()
+    invoke { => Clock().tick() }
+    logger fn(Str) Unit = message => println("log: " + message)
+    say(logger, "hello")
+    finish fn() -> Unit = { => println("done") }
+    finish()
+}

@@ -82,7 +82,7 @@ cargo run --manifest-path rust/Cargo.toml -p lume -- run ./hello.lum</code></pre
           <tbody>
             <tr><td><code>tokens file.lum</code></td><td>Print lexer tokens and source spans.</td></tr>
             <tr><td><code>parse file.lum</code></td><td>Parse a file and print its syntax tree.</td></tr>
-            <tr><td><code>fmt file.lum</code></td><td>Validate and format a source file in place.</td></tr>
+            <tr><td><code>fmt file.lum [--check]</code></td><td>Validate and format a source file in place; <code>--check</code> only reports whether it would change.</td></tr>
             <tr><td><code>definition file.lum --offset bytes</code></td><td>Return a compiler-resolved type definition as JSON for editor tooling.</td></tr>
             <tr><td><code>check file.lum</code></td><td>Resolve modules and type-check the program.</td></tr>
             <tr><td><code>run file.lum</code></td><td>Check, lower, and execute a Lume entry point.</td></tr>

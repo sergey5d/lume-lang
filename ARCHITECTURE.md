@@ -210,7 +210,7 @@ The CLI in `main.rs` exposes seven user-facing entry points:
 
 - `tokens` for raw lexing output
 - `parse` for AST inspection
-- `fmt` for in-place source formatting
+- `fmt` for in-place source formatting (`--check` reports instead of writing; a `# FMT_SKIP` header opts a file out)
 - `check` for module-aware semantic/type validation
 - `run` for full checked execution
 - `test` for running Lume spec files
