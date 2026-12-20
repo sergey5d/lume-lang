@@ -47,7 +47,7 @@ test('clear output removes the printed output and return value without changing 
   const returned = page.locator('#return-value');
   const diagnostics = page.getByLabel('Diagnostics');
   const run = page.getByRole('button', { name: 'Run', exact: true });
-  await editor.fill('fn main() Int {\n    var result Int = 7\n    println("clear me")\n    result\n}');
+  await editor.fill('fn main() -> Int {\n    var result Int = 7\n    println("clear me")\n    result\n}');
   await run.click();
   await expect(output).toHaveText('clear me');
   await expect(returned).toHaveText('Returned / 7');
@@ -196,7 +196,7 @@ test('mixin aliases do not capture type arguments or become index values', async
 mixin Parts {}
 class Host {
     mix Parts as Int
-    fn run() Int = [42][Int]
+    fn run() -> Int = [42][Int]
 }
 fn main() { println(Host().run()) }
 ` } });
@@ -222,7 +222,7 @@ test('SDK preserves numeric precision, host inputs, and collection allocation be
     const { LumeClient } = await import('/sdk.js');
     const sdk = new LumeClient({ timeoutMs: 30_000 });
     let streamed = '';
-    const result = await sdk.run({ entry: 'main.lum', files: { 'main.lum': `fn main() Int {
+    const result = await sdk.run({ entry: 'main.lum', files: { 'main.lum': `fn main() -> Int {
     rows [[Int]] = Vector.generate(2, index => [])
     rows[0].add(7)
     println(rows[0].size, rows[1].size)
