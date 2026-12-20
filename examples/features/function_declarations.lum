@@ -5,7 +5,7 @@ interface Worker {
     fn start
     fn status -> Str
     fn createCallback -> fn -> Str
-    get callback fn -> Int
+    get callback -> fn -> Int
 }
 
 class Processor with Worker {
@@ -14,7 +14,7 @@ class Processor with Worker {
     fn start {}
     fn status -> Str = "ready"
     fn createCallback -> fn -> Str = { => "done" }
-    get callback fn -> Int = { => 42 }
+    get callback -> fn -> Int = { => 42 }
     fn run(value Int) -> Int = action(value)
 }
 

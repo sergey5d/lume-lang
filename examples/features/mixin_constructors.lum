@@ -15,7 +15,7 @@ fn marked(label Str, value Int) -> Int {
 
 mixin Offset {
     amount Int
-    get adjusted Int = amount + 1
+    get adjusted -> Int = amount + 1
 }
 
 class ImplicitOwner {
@@ -36,13 +36,13 @@ mixin Interleaved {
     first Int = 7
     required Int
     last Int = 8
-    get total Int = first + required + last
+    get total -> Int = first + required + last
 }
 
 class NamedOwner { mix Interleaved { required: 2 } }
 class PositionalOwner { mix Interleaved(1, 2) }
 
-interface Labeled { get label Str }
+interface Labeled { get label -> Str }
 
 internal mixin Configured with Labeled {
     private stored Int
@@ -53,7 +53,7 @@ internal mixin Configured with Labeled {
         Trace.add(this.describe())
     }
 
-    get doubled Int = stored * 2
+    get doubled -> Int = stored * 2
     fn describe -> Str = this.label
 }
 
@@ -106,7 +106,7 @@ mixin DelegatingParts {
         this.storedValue = value
         Trace.add("I")
     }
-    get result Int = storedValue
+    get result -> Int = storedValue
 }
 
 class DelegatingMixinOwner { mix DelegatingParts }
@@ -115,7 +115,7 @@ mixin NamedDelegatingParts {
     private stored Int
     new() = this { value: 14 }
     new(value Int) { this.stored = value }
-    get result Int = stored
+    get result -> Int = stored
 }
 
 class NamedDelegatingOwner {
@@ -153,7 +153,7 @@ mixin ShadowedInitializer {
 
 class ShadowedOwner { mix ShadowedInitializer(99) }
 
-interface Counted { get count Int }
+interface Counted { get count -> Int }
 
 mixin CounterParts {
     var count Int

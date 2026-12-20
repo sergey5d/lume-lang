@@ -198,16 +198,22 @@ impl<'a> Parser<'a> {
     /// the rest of the declaration and later checks run.
     pub(super) fn parse_return_type_without_arrow(
         &mut self,
+        keyword: &str,
         name: &str,
         has_params: bool,
     ) -> Option<TypeRef> {
         let ty = self.parse_optional_return_type()?;
-        let shape = if has_params { "(...)" } else { "" };
-        self.diagnostics.push(Diagnostic::error(
-            "missing_return_arrow",
+        let message = if keyword == "get" {
+            format!("return types follow '->'; write `get {name} -> Type`")
+        } else {
+            let shape = if has_params { "(...)" } else { "" };
             format!(
                 "return types follow '->'; write `fn {name}{shape} -> Type`, or omit the type for a function that returns Unit"
-            ),
+            )
+        };
+        self.diagnostics.push(Diagnostic::error(
+            "missing_return_arrow",
+            message,
             ty.span(),
         ));
         Some(ty)

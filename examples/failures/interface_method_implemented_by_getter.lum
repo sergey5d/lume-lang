@@ -6,5 +6,5 @@ interface Identified {
 }
 
 class WrongKind with Identified {
-    get id Int = 42
+    get id -> Int = 42
 }

@@ -264,7 +264,7 @@ fn definition_command_follows_values_functions_and_members() {
             "module models\n\n",
             "public shape User {\n",
             "    name Str\n",
-            "    get label Str = name\n",
+            "    get label -> Str = name\n",
             "}\n",
         ),
     )

@@ -2,7 +2,7 @@
 # .*getter 'id'.*cannot be assigned.*
 
 interface Identified {
-    get id Int
+    get id -> Int
 }
 
 class User with Identified {

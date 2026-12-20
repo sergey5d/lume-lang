@@ -25,7 +25,7 @@ class Impl with Factory {
     fn status -> Str = "ok"
     fn createCallback -> fn -> Str = { => "cb" }
     fn legacy -> fn -> Int = { => 7 }
-    get creator fn -> Int = { => 42 }
+    get creator -> fn -> Int = { => 42 }
 }
 
 fn invoke(work fn -> Int) -> Int = work()

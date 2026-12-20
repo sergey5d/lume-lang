@@ -6,8 +6,8 @@ interface ArrayApi[T] with Iterable[T] {
     fn at(index Int) -> T?
     fn setAt(index Int, value T) -> Result[T, InvalidIndex]
 
-    get first T?
-    get last T?
+    get first -> T?
+    get last -> T?
 
     fn clone -> Array[T]
 
@@ -27,7 +27,7 @@ interface ArrayApi[T] with Iterable[T] {
     fn zip[X](other Array[X]) -> Array[{ left T, right X }]
     fn zipWithIndex -> Array[{ item T, index Int }]
 
-    get size Int
+    get size -> Int
 }
 
 public class Array[T] with ArrayApi[T] {

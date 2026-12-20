@@ -6,8 +6,8 @@ public object OS with Printer {
     stdout Printer
     stderr Printer
 
-    get args [Str] = []
-    get env [Str: Str] = []
+    get args -> [Str] = []
+    get env -> [Str: Str] = []
 
     fn print(value [Str] vararg) = {}
     fn println(value [Str] vararg) = {}

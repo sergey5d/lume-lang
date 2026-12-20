@@ -6,12 +6,12 @@ public type Option[T] with Iterable[T] =
     | object None {}
 
 ext T? {
-    get isSet Bool = match this {
+    get isSet -> Bool = match this {
         case Some { value: _ } => true
         case None => false
     }
 
-    get isEmpty Bool = !this.isSet
+    get isEmpty -> Bool = !this.isSet
 
     fn orElse(fallback fn -> T?) -> T? = match this {
         case Some { value } => Some(value)

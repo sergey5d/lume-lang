@@ -1701,8 +1701,7 @@ fn should_write_horizontal_space(
     }
 
     if current.kind == TokenKind::LParen && can_end_callee(previous.kind) {
-        return is_parenthesized_getter_return(tokens, current_index)
-            || (had_space && is_declaration_grouped_type_start(tokens, current_index));
+        return had_space && is_declaration_grouped_type_start(tokens, current_index);
     }
 
     if current.kind == TokenKind::LBracket {
@@ -1780,12 +1779,6 @@ fn is_declaration_grouped_type_start(tokens: &[&Token], lparen_index: usize) -> 
                     | TokenKind::Keyword(Keyword::Internal)
                     | TokenKind::Keyword(Keyword::Public)
             ))
-}
-
-fn is_parenthesized_getter_return(tokens: &[&Token], lparen_index: usize) -> bool {
-    lparen_index >= 2
-        && tokens[lparen_index - 1].kind == TokenKind::Identifier
-        && tokens[lparen_index - 2].kind == TokenKind::Keyword(Keyword::Get)
 }
 
 fn nesting_after_leading_closers(
@@ -2022,8 +2015,8 @@ mod tests {
 
     #[test]
     fn strips_unit_and_empty_parameter_lists_from_declarations_and_function_types() {
-        let source = "fn add(left Int, right Int) -> Int = left + right\nfn zero -> Str = \"zero\"\nfn run -> Unit { println(\"run\") }\nfn run2 -> Unit { println(\"run2\") }\nfn callback -> fn() -> Str = { => \"cb\" }\nfn callback2 -> fn -> Str = { => \"cb2\" }\nfn callback3 -> fn() -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled Int = value * 2\n    fn describe(prefix Str) -> Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status -> Str\n}\nfn main {\n    mapper fn(Int) -> Int = x => x + 1\n    thunks [fn -> Int] = [{ => 1 }]\n    optional (fn(Int) -> Str)? = None\n}\n";
-        let expected = "fn add(left Int, right Int) -> Int = left + right\nfn zero -> Str = \"zero\"\nfn run { println(\"run\") }\nfn run2 { println(\"run2\") }\nfn callback -> fn -> Str = { => \"cb\" }\nfn callback2 -> fn -> Str = { => \"cb2\" }\nfn callback3 -> fn -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled Int = value * 2\n    fn describe(prefix Str) -> Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status -> Str\n}\nfn main {\n    mapper fn(Int) -> Int = x => x + 1\n    thunks [fn -> Int] = [{ => 1 }]\n    optional (fn(Int) -> Str)? = None\n}\n";
+        let source = "fn add(left Int, right Int) -> Int = left + right\nfn zero -> Str = \"zero\"\nfn run -> Unit { println(\"run\") }\nfn run2 -> Unit { println(\"run2\") }\nfn callback -> fn() -> Str = { => \"cb\" }\nfn callback2 -> fn -> Str = { => \"cb2\" }\nfn callback3 -> fn() -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled -> Int = value * 2\n    fn describe(prefix Str) -> Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status -> Str\n}\nfn main {\n    mapper fn(Int) -> Int = x => x + 1\n    thunks [fn -> Int] = [{ => 1 }]\n    optional (fn(Int) -> Str)? = None\n}\n";
+        let expected = "fn add(left Int, right Int) -> Int = left + right\nfn zero -> Str = \"zero\"\nfn run { println(\"run\") }\nfn run2 { println(\"run2\") }\nfn callback -> fn -> Str = { => \"cb\" }\nfn callback2 -> fn -> Str = { => \"cb2\" }\nfn callback3 -> fn -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled -> Int = value * 2\n    fn describe(prefix Str) -> Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status -> Str\n}\nfn main {\n    mapper fn(Int) -> Int = x => x + 1\n    thunks [fn -> Int] = [{ => 1 }]\n    optional (fn(Int) -> Str)? = None\n}\n";
         assert_formatted(source, expected);
         assert_formatted(expected, expected);
     }
@@ -2031,8 +2024,8 @@ mod tests {
     #[test]
     fn normalizes_empty_parameter_lists_on_declarations() {
         assert_formatted(
-            "fn status() -> Str = \"ok\"\nfn empty[T]() -> [T] = []\nfn run() {\nprintln(status())\n}\nclass Vec {\nx Int\nfn -() -> Vec = Vec(-this.x)\nfn label() -> Str = \"vec\"\nfn make[T]() -> [T] = []\nget size Int = 1\n}\ninterface Labeled {\nfn label() -> Str\n}\n",
-            "fn status -> Str = \"ok\"\nfn empty[T] -> [T] = []\nfn run {\n    println(status())\n}\nclass Vec {\n    x Int\n    fn -() -> Vec = Vec(-this.x)\n    fn label -> Str = \"vec\"\n    fn make[T] -> [T] = []\n    get size Int = 1\n}\ninterface Labeled {\n    fn label -> Str\n}\n",
+            "fn status() -> Str = \"ok\"\nfn empty[T]() -> [T] = []\nfn run() {\nprintln(status())\n}\nclass Vec {\nx Int\nfn -() -> Vec = Vec(-this.x)\nfn label() -> Str = \"vec\"\nfn make[T]() -> [T] = []\nget size -> Int = 1\n}\ninterface Labeled {\nfn label() -> Str\n}\n",
+            "fn status -> Str = \"ok\"\nfn empty[T] -> [T] = []\nfn run {\n    println(status())\n}\nclass Vec {\n    x Int\n    fn -() -> Vec = Vec(-this.x)\n    fn label -> Str = \"vec\"\n    fn make[T] -> [T] = []\n    get size -> Int = 1\n}\ninterface Labeled {\n    fn label -> Str\n}\n",
         );
     }
 
@@ -2047,8 +2040,8 @@ mod tests {
     #[test]
     fn canonicalizes_option_type_annotations() {
         assert_formatted(
-            "type MaybeId = Option[Int]\nshape Envelope {\nvalue Option[Str]\nget optionalValue Option[Str] = value\nfn echo(input Option[Int]) -> Option[Int] = input\n}\nfn keep[T](value T) -> T = value\nfn main {\nvalues [Option[Int]] = [None]\nlocal Option[Int] = keep[Option[Int]](values[0])\nreader fn(Option[Int]) -> Option[Str] =\n(item Option[Int]) => None\nprintln(typeOf[Option[Int]])\n}\n",
-            "type MaybeId = Int?\nshape Envelope {\n    value Str?\n    get optionalValue Str? = value\n    fn echo(input Int?) -> Int? = input\n}\nfn keep[T](value T) -> T = value\nfn main {\n    values [Int?] = [None]\n    local Int? = keep[Int?](values[0])\n    reader fn(Int?) -> Str? =\n        (item Int?) => None\n    println(typeOf[Int?])\n}\n",
+            "type MaybeId = Option[Int]\nshape Envelope {\nvalue Option[Str]\nget optionalValue -> Option[Str] = value\nfn echo(input Option[Int]) -> Option[Int] = input\n}\nfn keep[T](value T) -> T = value\nfn main {\nvalues [Option[Int]] = [None]\nlocal Option[Int] = keep[Option[Int]](values[0])\nreader fn(Option[Int]) -> Option[Str] =\n(item Option[Int]) => None\nprintln(typeOf[Option[Int]])\n}\n",
+            "type MaybeId = Int?\nshape Envelope {\n    value Str?\n    get optionalValue -> Str? = value\n    fn echo(input Int?) -> Int? = input\n}\nfn keep[T](value T) -> T = value\nfn main {\n    values [Int?] = [None]\n    local Int? = keep[Int?](values[0])\n    reader fn(Int?) -> Str? =\n        (item Int?) => None\n    println(typeOf[Int?])\n}\n",
         );
     }
 
@@ -2427,12 +2420,12 @@ fn main {
     #[test]
     fn removes_only_visibility_modifiers_that_match_the_scope_default() {
         let result = format(
-            "private fn helper -> Unit {}\npublic fn api -> Unit {}\nprivate type Name = Str\nprivate class Hidden {\npublic value Int\nprivate secret Int\npublic get visible Int = value\npublic fn read -> Int = value\n}\n",
+            "private fn helper -> Unit {}\npublic fn api -> Unit {}\nprivate type Name = Str\nprivate class Hidden {\npublic value Int\nprivate secret Int\npublic get visible -> Int = value\npublic fn read -> Int = value\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn helper {}\npublic fn api {}\ntype Name = Str\nclass Hidden {\n    value Int\n    private secret Int\n    get visible Int = value\n    fn read -> Int = value\n}\n"
+            "fn helper {}\npublic fn api {}\ntype Name = Str\nclass Hidden {\n    value Int\n    private secret Int\n    get visible -> Int = value\n    fn read -> Int = value\n}\n"
         );
     }
 
@@ -2635,12 +2628,12 @@ fn main {
     #[test]
     fn normalizes_horizontal_spacing_without_changing_literals_or_comments() {
         let result = format(
-            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\nget coordinates  [Int, Int] = ( 1, 2 )\nfn label -> Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
+            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\nget coordinates  -> [Int, Int] = ( 1, 2 )\nfn label -> Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    get coordinates [Int, Int] = (1, 2)\n    fn label -> Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
+            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    get coordinates -> [Int, Int] = (1, 2)\n    fn label -> Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
         );
     }
 
@@ -2740,12 +2733,12 @@ fn main {
     #[test]
     fn canonicalizes_unit_returns_and_callable_block_bodies() {
         let result = format(
-            "interface Action {\nfn run -> Unit\nget invalid Unit\n}\nclass Worker {\nfn run -> Unit = {\nprintln(\"run\")\n}\nfn answer -> Int = {\n42\n}\nget count Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback -> fn() -> Unit = () => {}\nfn make -> { x Int } = { x: 1 }\n",
+            "interface Action {\nfn run -> Unit\nget invalid -> Unit\n}\nclass Worker {\nfn run -> Unit = {\nprintln(\"run\")\n}\nfn answer -> Int = {\n42\n}\nget count -> Int = {\n1\n}\nnew() = {\nprintln(\"new\")\n}\n}\nfn callback -> fn() -> Unit = () => {}\nfn make -> { x Int } = { x: 1 }\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer -> Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback -> fn = () => {}\nfn make -> { x Int } = { x: 1 }\n"
+            "interface Action {\n    fn run\n    get invalid -> Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer -> Int {\n        42\n    }\n    get count -> Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback -> fn = () => {}\nfn make -> { x Int } = { x: 1 }\n"
         );
     }
 

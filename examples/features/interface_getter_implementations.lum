@@ -4,7 +4,7 @@
 module examples/interfacegetters
 
 interface Identified[T] {
-    get id T
+    get id -> T
 }
 
 interface Described[T] with Identified[T] {
@@ -26,7 +26,7 @@ class ImmutableFieldClass[T] with Described[T] {
 class ComputedClass with Described[Int] {
     value Int
 
-    get id Int = this.value + 1
+    get id -> Int = this.value + 1
     fn describe -> Str = "class getter"
 }
 
@@ -39,7 +39,7 @@ shape FieldShape with Described[Int] {
 shape ComputedShape with Described[Int] {
     value Int
 
-    get id Int = this.value + 1
+    get id -> Int = this.value + 1
     fn describe -> Str = "shape getter"
 }
 
@@ -58,7 +58,7 @@ object MutableFieldObject with Described[Int] {
 object ComputedObject with Described[Int] {
     private value Int = 5
 
-    get id Int = this.value + 1
+    get id -> Int = this.value + 1
     fn describe -> Str = "object getter"
 }
 
@@ -90,7 +90,7 @@ fn main {
         fn describe -> Str = "anonymous field"
     }
     computedObject Described[Int] = object with Described[Int] {
-        get id Int = 9
+        get id -> Int = 9
         fn describe -> Str = "anonymous getter"
     }
     verify(fieldObject, 8)

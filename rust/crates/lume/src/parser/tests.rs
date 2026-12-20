@@ -18,7 +18,7 @@ fn parse(src: &str) -> ParseResult {
 
 #[test]
 fn parses_mixins_and_rejects_nonclass_adoption() {
-    let parsed = parse("mixin Parts { get count Int = 0 }\nclass Bag { mix Parts }");
+    let parsed = parse("mixin Parts { get count -> Int = 0 }\nclass Bag { mix Parts }");
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let program = parsed.program.unwrap();
     assert!(matches!(&program.items[0], Item::Type(decl) if decl.kind == TypeKind::Mixin));
@@ -88,7 +88,7 @@ fn parses_mixin_aliases_and_rejects_old_use_adoption() {
 #[test]
 fn interfaces_are_signatures_only_and_mixins_accept_visibility() {
     let parsed = parse(
-        "private mixin Hidden { fn answer() -> Int = 42 }\ninternal mixin Shared { get ready Bool = true }\npublic mixin Exported {}",
+        "private mixin Hidden { fn answer() -> Int = 42 }\ninternal mixin Shared { get ready -> Bool = true }\npublic mixin Exported {}",
     );
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let program = parsed.program.unwrap();
@@ -112,8 +112,8 @@ fn interfaces_are_signatures_only_and_mixins_accept_visibility() {
     for source in [
         "interface I { fn answer() -> Int = 42 }",
         "interface I { fn answer() -> Int { 42 } }",
-        "interface I { get answer Int = 42 }",
-        "interface I { get answer Int { 42 } }",
+        "interface I { get answer -> Int = 42 }",
+        "interface I { get answer -> Int { 42 } }",
         "class Outer { interface I { fn run() {} } }",
     ] {
         let parsed = parse(source);
@@ -133,7 +133,7 @@ fn interfaces_are_signatures_only_and_mixins_accept_visibility() {
 
 #[test]
 fn interfaces_reject_storage_but_allow_getter_and_method_signatures() {
-    let accepted = parse("interface Contract {\nget id Int\nfn read() -> Str\n}");
+    let accepted = parse("interface Contract {\nget id -> Int\nfn read() -> Str\n}");
     assert!(
         accepted.diagnostics.is_empty(),
         "{:?}",
@@ -166,7 +166,7 @@ fn interfaces_reject_storage_but_allow_getter_and_method_signatures() {
             diagnostic
                 .helps
                 .iter()
-                .any(|help| help.contains("get id Type"))
+                .any(|help| help.contains("get id -> Type"))
         );
     }
 }
@@ -362,7 +362,7 @@ fn rejects_non_public_interface_members() {
         r#"
 interface Reader {
     private fn read() -> Str
-    internal get closed Bool
+    internal get closed -> Bool
 }
 "#,
     );
@@ -1081,7 +1081,7 @@ interface Worker {
     fn start()
     fn status() -> Str
     fn createCallback() -> fn() -> Str
-    get callback fn (Int) -> Int
+    get callback -> fn (Int) -> Int
     fn finish()
     fn restart()
 }
@@ -2435,7 +2435,7 @@ fn main() -> Unit {
         r#"
 fn main() -> Unit {
     value = object {
-        get label Str = "x"
+        get label -> Str = "x"
         fn label() -> Str = this.label
     }
 }
@@ -2443,8 +2443,8 @@ fn main() -> Unit {
         r#"
 fn main() -> Unit {
     value = object {
-        get label Str = "x"
-        get label Str = "y"
+        get label -> Str = "x"
+        get label -> Str = "y"
     }
 }
 "#,
@@ -7690,14 +7690,14 @@ fn parses_getter_declarations_with_get_keyword() {
     let result = parse(
         r#"
 interface Sized {
-    get size Int
+    get size -> Int
 }
 
 class Box {
     values [Int]
 
-    get size Int = this.values.size()
-    get items [Int] = this.values
+    get size -> Int = this.values.size()
+    get items -> [Int] = this.values
 }
 "#,
     );
@@ -7801,11 +7801,11 @@ fn getters_accept_collection_function_and_anonymous_shape_return_types() {
     let result = parse(
         r#"
 interface Accessors {
-    get counts [Str: Int]
-    get rows [[Int]]
-    get optionalValues [Int?]
-    get callbacks [fn(Int) -> Int]
-    get position { x Int, y Int }
+    get counts -> [Str: Int]
+    get rows -> [[Int]]
+    get optionalValues -> [Int?]
+    get callbacks -> [fn(Int) -> Int]
+    get position -> { x Int, y Int }
 }
 
 class Values {
@@ -7814,11 +7814,11 @@ class Values {
     private storedOptionalValues [Int?] = []
     private storedCallbacks [fn(Int) -> Int] = []
 
-    get counts [Str: Int] = this.storedCounts
-    get rows [[Int]] = this.storedRows
-    get optionalValues [Int?] = this.storedOptionalValues
-    get callbacks [fn(Int) -> Int] = this.storedCallbacks
-    get position { x Int, y Int } = { x: 1, y: 2 }
+    get counts -> [Str: Int] = this.storedCounts
+    get rows -> [[Int]] = this.storedRows
+    get optionalValues -> [Int?] = this.storedOptionalValues
+    get callbacks -> [fn(Int) -> Int] = this.storedCallbacks
+    get position -> { x Int, y Int } = { x: 1, y: 2 }
 }
 "#,
     );
@@ -7876,11 +7876,11 @@ class Values {
 #[test]
 fn anonymous_shape_signatures_end_before_following_interface_members() {
     for (callable, getter) in [
-        ("get position { x Int, y Int }", true),
+        ("get position -> { x Int, y Int }", true),
         ("fn position() -> { x Int, y Int }", false),
     ] {
         for (following, description, expected_error) in [
-            ("get label Str", "getter", None),
+            ("get label -> Str", "getter", None),
             ("fn label() -> Str", "method", None),
             (
                 "shape Metadata { value Str }",
@@ -7933,7 +7933,7 @@ interface Positioned {{
         r#"
 interface Defaults {
     fn noop() {}
-    get label Str
+    get label -> Str
 }
 "#,
     );
@@ -7955,16 +7955,16 @@ fn distinguishes_methods_from_getters_by_keyword() {
     let result = parse(
         r#"
 interface Positioned {
-    get coordinates [Int, Int]
+    get coordinates -> [Int, Int]
 }
 
 class Accessors {
     fn coordinates() -> [Int, Int] = (1, 2)
-    get coordinateValue [Int, Int] = (1, 2)
+    get coordinateValue -> [Int, Int] = (1, 2)
     fn values() -> [Int] = [1]
-    get valueList [Int] = [1]
+    get valueList -> [Int] = [1]
     fn callback() -> fn() -> Int = () => 41
-    get callbackValue fn() -> Int = () => 42
+    get callbackValue -> fn() -> Int = () => 42
 }
 "#,
     );
@@ -8030,7 +8030,7 @@ fn rejects_generic_getters_and_getters_without_return_types() {
     let result = parse(
         r#"
 class Invalid {
-    get generic[T] T = panic("no")
+    get generic[T] -> T = panic("no")
     get missing = 1
 }
 "#,
@@ -8058,7 +8058,7 @@ fn rejects_getter_parameter_lists() {
     let result = parse(
         r#"
 class Invalid {
-    get value() Int = 1
+    get value() -> Int = 1
 }
 "#,
     );
@@ -8085,12 +8085,12 @@ class Holder {
     fn label -> Str = "holder"
     fn reset { println(1) }
     fn make[T] -> [T] = []
-    get size Int = 0
+    get size -> Int = 0
 }
 
 interface Labeled {
     fn label -> Str
-    get size Int
+    get size -> Int
 }
 "#,
     );
@@ -8337,8 +8337,8 @@ fn reports_return_types_without_arrow() {
             result.diagnostics
         );
     }
-    // Getters keep the juxtaposed type.
-    let result = parse("class Box {\n    value Int\n    get doubled Int = value * 2\n}\n");
+    // Getters take the arrow too.
+    let result = parse("class Box {\n    value Int\n    get doubled -> Int = value * 2\n}\n");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }
 
@@ -8360,22 +8360,48 @@ fn broken(value Int) -> = value
 }
 
 #[test]
-fn reports_arrow_on_getters() {
+fn reports_getter_types_without_arrow() {
     let result = parse(
         r#"
 class Box {
     value Int
-    get doubled -> Int = value * 2
+    get doubled Int = value * 2
+    get same[when L = R] L = left
+}
+interface Named {
+    get name Str
 }
 "#,
     );
-    assert!(
-        result.diagnostics.iter().any(|diag| {
-            diag.code == "getter_arrow" && diag.message.contains("get doubled Type")
-        }),
+    let messages: Vec<_> = result
+        .diagnostics
+        .iter()
+        .filter(|diag| diag.code == "missing_return_arrow")
+        .map(|diag| diag.message.clone())
+        .collect();
+    assert_eq!(
+        messages,
+        vec![
+            "return types follow '->'; write `get doubled -> Type`",
+            "return types follow '->'; write `get same -> Type`",
+            "return types follow '->'; write `get name -> Type`",
+        ],
         "{:#?}",
         result.diagnostics
     );
+    let clean = parse(
+        r#"
+class Box {
+    value Int
+    get doubled -> Int = value * 2
+    get same[when L = R] -> L = left
+}
+interface Named {
+    get name -> Str
+}
+"#,
+    );
+    assert!(clean.diagnostics.is_empty(), "{:#?}", clean.diagnostics);
 }
 
 #[test]

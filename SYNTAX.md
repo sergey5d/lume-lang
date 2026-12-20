@@ -1579,8 +1579,8 @@ The return type follows `->` after the parameter list, or directly after the
 name when there are no parameters: `fn status -> Str`. Omitting the arrow and
 the type declares a `Unit` callable, and `fn run -> Unit` says the same thing
 explicitly. A return type without the arrow, as in `fn greet(name Str) Str`, is
-a `missing_return_arrow` error. Getters are field-like and keep the juxtaposed
-type: `get size Int`, not `get size -> Int`.
+a `missing_return_arrow` error. Getters follow the same rule: `get size -> Int`,
+not `get size Int`.
 
 Function-valued bindings carry the explicit `fn` type marker, as in
 `mapper fn(Int) -> Int`.
@@ -1630,19 +1630,20 @@ useful value has type `fn` or `fn(Str)`, and `fn -> Unit` is accepted. See the
 
 Methods use `fn` and getters use `get`. The difference is application: a
 method is always called with parentheses, `point.coordinates()`, while a getter
-is read without them, `point.coordinates`. A declaration lists parameters only
-when it has some; a zero-parameter method is written `fn name -> Type`, and
-the empty `fn name() -> Type` form is accepted and formatted to it:
+is read without them, `point.coordinates`. Both write their result type after
+`->`; a getter never has a parameter list. A zero-parameter method is written
+`fn name -> Type`, and the empty `fn name() -> Type` form is accepted and
+formatted to it:
 
 ```txt
 fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
-get coordinates [Int, Int] = (x, y)  # getter returning a pair
+get coordinates -> [Int, Int] = (x, y)  # getter returning a pair
 
 fn values -> [Int] = items              # method returning a vector
-get values [Int] = items             # getter returning a vector
+get values -> [Int] = items             # getter returning a vector
 
 fn callback -> fn -> Int = action        # method returning a function
-get callback fn -> Int = action       # getter returning a function
+get callback -> fn -> Int = action       # getter returning a function
 ```
 
 `get` is contextual:
@@ -1661,13 +1662,13 @@ Getters use the ordinary type grammar, including bracket collection shorthand
 and anonymous shape types:
 
 ```txt
-get counts [Str: Int] = counters
-get rows [[Int]] = nestedRows
-get optionalValues [Int?] = values
-get callbacks [fn(Int) -> Int] = handlers
+get counts -> [Str: Int] = counters
+get rows -> [[Int]] = nestedRows
+get optionalValues -> [Int?] = values
+get callbacks -> [fn(Int) -> Int] = handlers
 
 interface Positioned {
-    get position { x Int, y Int }
+    get position -> { x Int, y Int }
 }
 ```
 
@@ -1682,8 +1683,8 @@ class Pair[L, R] {
     left L
     right R
 
-    get same[when L = R] L = left
-    get leftLabel[when L with Named] Str = left.label()
+    get same[when L = R] -> L = left
+    get leftLabel[when L with Named] -> Str = left.label()
 }
 
 Pair(1, 1).same          # Int
@@ -1749,9 +1750,9 @@ class Account {
     name Str
     balance Int
 
-    get displayName Str = this.name
+    get displayName -> Str = this.name
 
-    get isPositive Bool {
+    get isPositive -> Bool {
         current = this.balance
         current > 0
     }
@@ -1765,12 +1766,13 @@ Inside the declaring type, a getter may also be read through the implicit
 receiver:
 
 ```txt
-get summary Str = displayName + ": " + this.balance.toStr()
+get summary -> Str = displayName + ": " + this.balance.toStr()
 ```
 
 Getter rules:
 
-- getters require an explicit return type
+- getters require an explicit return type, written after `->`; `get size Int`
+  is a `missing_return_arrow` error
 - getters cannot return `Unit`; use a method for behavior that does not produce
   a value
 - getters cannot declare type parameters, since a getter has no arguments to
@@ -1793,7 +1795,7 @@ the value returned by the getter, so function-valued getters compose normally:
 
 ```txt
 class Factory {
-    get creator fn -> Int = () => 42
+    get creator -> fn -> Int = () => 42
 }
 
 answer = Factory().creator() # read `creator`, then call the returned function
@@ -2169,11 +2171,11 @@ adopts. It is not a value type or interface and cannot be constructed independen
 
 ```txt
 interface Sized {
-    get size Int
+    get size -> Int
 }
 
 mixin CollectionParts with Sized {
-    get nonEmpty Bool = this.size > 0
+    get nonEmpty -> Bool = this.size > 0
 
     fn describe -> Str =
         if this.nonEmpty { "has elements" } else { "empty" }
@@ -2183,8 +2185,8 @@ class Bag with Sized {
     mix CollectionParts
 
     items [Int]
-    get size Int = items.size
-    get nonEmpty Bool = items.nonEmpty
+    get size -> Int = items.size
+    get nonEmpty -> Bool = items.nonEmpty
 }
 ```
 
@@ -2248,7 +2250,7 @@ For stateful adoption:
 mixin CounterParts {
     private var count Int
     new(start Int = 0) { this.count = start }
-    get current Int = count
+    get current -> Int = count
     fn increment { count := count + 1 }
 }
 
@@ -2733,7 +2735,7 @@ return type:
 
 ```txt
 interface Identified {
-    get id Int
+    get id -> Int
 }
 
 class User with Identified {
@@ -2742,7 +2744,7 @@ class User with Identified {
 }
 ```
 
-No forwarding `get id Int = this.id` declaration is required. The interface
+No forwarding `get id -> Int = this.id` declaration is required. The interface
 exposes only read access, even when the backing field is mutable. Mutating the
 field through its concrete type is visible through existing interface views.
 Private and internal fields do not satisfy the contract, and an ordinary

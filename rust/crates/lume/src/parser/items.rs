@@ -604,7 +604,7 @@ impl<'a> Parser<'a> {
         } else if self.callable_body_starts_here(false, false) {
             None
         } else {
-            self.parse_return_type_without_arrow(&name, !params.is_empty())
+            self.parse_return_type_without_arrow("fn", &name, !params.is_empty())
         };
         let body = self.parse_callable_body()?;
         let end = body.span();
@@ -1267,7 +1267,7 @@ impl<'a> Parser<'a> {
                     self.current_span(),
                 )
                 .with_help(format!(
-                    "use `fn {}(...)` for a method or `get {} Type` for a getter",
+                    "use `fn {}(...)` for a method or `get {} -> Type` for a getter",
                     name, name
                 )),
             );
@@ -1283,24 +1283,13 @@ impl<'a> Parser<'a> {
             self.parse_param_list()?
         };
         let return_type = if self.at(TokenKind::Arrow) {
-            if getter {
-                self.diagnostics.push(Diagnostic::error(
-                    "getter_arrow",
-                    format!(
-                        "getter '{}' declares its type like a field; write `get {} Type`, not `get {} -> Type`",
-                        name, name, name
-                    ),
-                    self.current_span(),
-                ));
-            }
             self.advance();
             Some(self.parse_arrow_return_type()?)
         } else if self.callable_body_starts_here(signature_only, getter) {
             None
-        } else if getter {
-            self.parse_optional_return_type()
         } else {
-            self.parse_return_type_without_arrow(&name, has_parameter_list)
+            let keyword = if getter { "get" } else { "fn" };
+            self.parse_return_type_without_arrow(keyword, &name, has_parameter_list)
         };
         if getter && return_type.is_none() {
             if name.chars().next().is_some_and(char::is_uppercase) {
@@ -1313,7 +1302,7 @@ impl<'a> Parser<'a> {
                 self.diagnostics.push(Diagnostic::error(
                     "getter_return_type_required",
                     format!(
-                        "getter '{}' requires an explicit return type; write `get {} Type = ...`",
+                        "getter '{}' requires an explicit return type; write `get {} -> Type = ...`",
                         name, name
                     ),
                     self.current_span(),

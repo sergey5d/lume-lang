@@ -11905,7 +11905,7 @@ mod tests {
             r#"
             mixin Contract {
                 fn answer() -> Int = 42
-                get ready Bool = true
+                get ready -> Bool = true
             }
             class Consumer with Contract {}
             "#,
@@ -11985,7 +11985,7 @@ mod tests {
             r#"
             interface Contract { fn answer() -> Int }
             ext Contract {
-                get ready Bool = this.answer() > 0
+                get ready -> Bool = this.answer() > 0
             }
             class Consumer with Contract {
                 fn answer() -> Int = 42

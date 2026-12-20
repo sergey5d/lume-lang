@@ -32,7 +32,7 @@ public type SeekFrom =
     | object End {}
 
 public interface Closeable {
-    get closed Bool
+    get closed -> Bool
     fn close -> Result[Unit, FileError]
 }
 
@@ -42,7 +42,7 @@ public interface ByteReader {
 }
 
 public interface Seekable {
-    get position Int
+    get position -> Int
     fn seek(offset Int) -> Result[Int, FileError]
     fn seek(offset Int, from SeekFrom) -> Result[Int, FileError]
 }
@@ -55,9 +55,9 @@ public interface TextReader with Closeable {
 public class FileStream with ByteReader, Seekable, Closeable {
     private new() {}
 
-    get path Str = panic("FileStream is provided by the active runtime")
-    get position Int = panic("FileStream is provided by the active runtime")
-    get closed Bool = panic("FileStream is provided by the active runtime")
+    get path -> Str = panic("FileStream is provided by the active runtime")
+    get position -> Int = panic("FileStream is provided by the active runtime")
+    get closed -> Bool = panic("FileStream is provided by the active runtime")
 
     fn read(maxBytes Int) -> Result[[Byte], FileError] =
         panic("FileStream is provided by the active runtime")
@@ -78,8 +78,8 @@ public class FileStream with ByteReader, Seekable, Closeable {
 public class TextFileReader with TextReader {
     private new() {}
 
-    get path Str = panic("TextFileReader is provided by the active runtime")
-    get closed Bool = panic("TextFileReader is provided by the active runtime")
+    get path -> Str = panic("TextFileReader is provided by the active runtime")
+    get closed -> Bool = panic("TextFileReader is provided by the active runtime")
 
     fn readLine -> Result[Str?, FileError] =
         panic("TextFileReader is provided by the active runtime")

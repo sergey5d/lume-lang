@@ -2,7 +2,7 @@
 # .*cannot assign value of type 'Str' to target of type 'Int'.*
 
 interface Identified[T] {
-    get id T
+    get id -> T
 }
 
 class User[T] with Identified[T] {

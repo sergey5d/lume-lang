@@ -24,7 +24,7 @@ pub(crate) fn interface_field(name: &str, span: Span) -> Diagnostic {
         span,
     )
     .with_help(format!(
-        "declare `get {name} Type` in the interface; implementations may supply a public field or a getter"
+        "declare `get {name} -> Type` in the interface; implementations may supply a public field or a getter"
     ))
 }
 
