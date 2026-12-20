@@ -1631,8 +1631,8 @@ useful value has type `fn` or `fn(Str)`, and `fn -> Unit` is accepted. See the
 Methods use `fn` and getters use `get`. The difference is application: a
 method is always called with parentheses, `point.coordinates()`, while a getter
 is read without them, `point.coordinates`. A declaration lists parameters only
-when it has some; a zero-parameter method is written `fn name Type`, and the
-empty `fn name() Type` form is accepted and formatted to it:
+when it has some; a zero-parameter method is written `fn name -> Type`, and
+the empty `fn name() -> Type` form is accepted and formatted to it:
 
 ```txt
 fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
@@ -2746,7 +2746,7 @@ No forwarding `get id Int = this.id` declaration is required. The interface
 exposes only read access, even when the backing field is mutable. Mutating the
 field through its concrete type is visible through existing interface views.
 Private and internal fields do not satisfy the contract, and an ordinary
-zero-argument method such as `fn id Int` is not a getter implementation.
+zero-argument method such as `fn id -> Int` is not a getter implementation.
 Classes, shapes, and named or anonymous objects may instead compute the value
 with an explicit getter. This choice belongs to the implementation, not the
 interface. A getter or stored field does not implement an ordinary `fn` method.
