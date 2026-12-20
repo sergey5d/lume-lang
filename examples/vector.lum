@@ -53,8 +53,8 @@ fn main {
     let Some { value as last } = items.last else return {}
     let Ok { value as removed } = items.removeAt(1) else return {}
 
-    let (zipValue, zipLabel) = zippedPair
-    let (indexedValue, indexedPos) = indexedPair
+    let { left as zipValue, right as zipLabel } = zippedPair
+    let { item as indexedValue, index as indexedPos } = indexedPair
 
     println("mapped " + (mapped.at(0) ?? 0) + " " + (mapped.at(3) ?? 0))
     println("expanded " + (expanded.at(0) ?? 0) + " " + (expanded.at(7) ?? 0))

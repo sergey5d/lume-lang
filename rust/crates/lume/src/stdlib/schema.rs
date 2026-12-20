@@ -4,7 +4,7 @@ use crate::{
     ast::{
         self, CallableBody, EnumCaseDecl, Expr, FieldDecl, FunctionDecl, GenericCondition, Item,
         MethodDecl, Param, RecordTypeField, TypeAliasDecl, TypeDecl, TypeKind, TypeMember,
-        TypeParam, TypeRef, Visibility,
+        TypeParam, TypeRef, UnpackDecl, UnpackName, Visibility,
     },
     source::{LineColumn, Span},
 };
@@ -239,6 +239,21 @@ pub(crate) fn declaration(
         mixins: Vec::new(),
         mixin_initializers: Vec::new(),
         members,
+        unpack: None,
+        span: span(),
+    }
+}
+
+/// `unpack(a, b)` for a stdlib shape.
+pub(super) fn unpack(names: &[&str]) -> UnpackDecl {
+    UnpackDecl {
+        names: names
+            .iter()
+            .map(|name| UnpackName {
+                name: (*name).to_string(),
+                span: span(),
+            })
+            .collect(),
         span: span(),
     }
 }

@@ -423,6 +423,7 @@ fn java_library_local_placeholder_items(
                 mixins: Vec::new(),
                 mixin_initializers: Vec::new(),
                 members: Vec::new(),
+                unpack: None,
                 span,
             })
         })
@@ -460,6 +461,7 @@ fn java_library_type_decl(
         members: java_library_members(external_class, exposed_names, span),
         mixins: Vec::new(),
         mixin_initializers: Vec::new(),
+        unpack: None,
         span,
     }
 }
@@ -2300,6 +2302,11 @@ mod tests {
                 "examples.mixin_collections.Mixin_collectionsMain",
                 "collection mixins ok\n",
             ),
+            (
+                "examples/features/unpack.lum",
+                "examples.unpack.UnpackMain",
+                "7 Ada Lovelace\n30\nat 10 20\n1 one\n2 two\n12\nmatched getter\n[3,7]\n",
+            ),
         ] {
             let source = root.join(path);
             let interpreted = run_path(&source, None).expect("run mixins");
@@ -3328,7 +3335,7 @@ module demo/zipwithindex
 
 fn main() -> Unit {
     values [Str] = ["first", "second"]
-    for let (value Str, index Int) <- values.zipWithIndex() {
+    for let { item as value, index } <- values.zipWithIndex() {
         println(index, value)
     }
 }

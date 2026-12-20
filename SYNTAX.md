@@ -106,7 +106,8 @@ let (count, label) = pair
 ```
 
 A parenthesized type such as `(Int, Str)` is an error; three or more related
-values use a shape with named fields rather than a wider pair:
+values use a shape with named fields rather than a wider pair, and that shape
+declares `unpack(...)` when it should destructure positionally:
 
 ```txt
 point { x Int, y Int, z Int } = { x: 1, y: 2, z: 3 }
@@ -1086,7 +1087,7 @@ var total Int = 10
 
 Each declaration binds one name to one initializer. Declare independent
 values separately, and use `let (left, right) = pair` to unpack a pair or any
-other shape positionally.
+other type that declares `unpack(...)`.
 This rule applies to both ordinary and `var` declarations.
 
 A binding without an explicit type cannot hold a Unit value; call the
@@ -1855,6 +1856,46 @@ merge[when L = R]() L
 left Either[Str, Str] = Left("problem")
 value Str = left.merge()
 ```
+
+### Unpack
+
+A class or shape opts into positional patterns with one `unpack(...)` member
+that lists the fields and getters a pattern reads, in order:
+
+```txt
+class User {
+    id Int
+    firstName Str
+    lastName Str
+    private passwordHash Str = ""
+
+    get fullName -> Str = firstName + " " + lastName
+
+    unpack(id, fullName)
+}
+
+let (id, name) = user          # id, fullName
+let { id, firstName } = user   # by name; needs no unpack
+```
+
+- `unpack` is contextual: it starts a member only as `unpack(` at the start of
+  a member declaration. `fn unpack(...)` is an ordinary method, like `fn get`.
+- Each name is a public field or public getter of the declaring type, listed
+  once. A private member, a method, an unknown name, or a repeated name is an
+  error, and a type declares at most one `unpack`. Interfaces, objects,
+  mixins, annotations, and declared unions do not declare one.
+- The contract fixes the arity and the element types of every positional
+  pattern over the type, in `let`, grouped `let`, `match`, `for let`,
+  `if let`, and `while let`. A pattern with a different arity is an error.
+- Without `unpack`, a positional pattern over the type is a `missing_unpack`
+  error that names the brace pattern to write instead. Anonymous shapes have
+  no declared order and never destructure positionally.
+- Brace destructuring by field name is independent of the contract and works
+  on every shape, class, and anonymous shape.
+
+`Pair[A, B]` declares `unpack(first, second)`, which is what `(a, b)` patterns
+over pairs read. Reordering fields in a type never changes what its positional
+patterns bind; only the `unpack` list does.
 
 ### Generic Runtime Metadata
 
@@ -2843,9 +2884,10 @@ entryVector [{ key Str, value Int }] = [...map.entries()]
 Collection results that combine two values are anonymous shapes with a fixed
 field vocabulary rather than pairs: iterating a map or reading `map.entries()`
 yields `{ key K, value V }`, `items.zip(others)` yields `{ left T, right X }`,
-and `items.zipWithIndex()` yields `{ item T, index Int }`. Positional patterns
-read them in that order, so `for let (item, index) <- items.zipWithIndex()` and
-`for let { key, value } <- map` are both valid.
+and `items.zipWithIndex()` yields `{ item T, index Int }`. Anonymous shapes
+have no positional form, so these results destructure by name:
+`for let { key, value } <- map` and
+`for let { item as value, index } <- items.zipWithIndex()`.
 
 `LinkedList[T]` is a mutable doubly linked list. Use it when adding or removing
 values at either end is more important than random-access performance:
@@ -3886,8 +3928,9 @@ for _ <- events {
 ```
 
 Use `for let` for explicitly marked irrefutable patterns. Positional and
-brace destructuring are the common forms; a positional pattern reads a shape's
-fields in declaration order, while brace destructuring matches by field name:
+brace destructuring are the common forms; a positional pattern reads the
+members a shape or class lists in its `unpack(...)` declaration, while brace
+destructuring matches by field name:
 
 ```txt
 for let (x, y, char) <- rows {
@@ -4206,7 +4249,8 @@ Supported pattern families:
 - literal/value patterns: `1`, `-1`, `-3.5`, `"hello"`, `true`, and `{}` for Unit
   (with or without a newline inside the braces)
 - case alternatives: `case A | B => ...`
-- positional patterns: `(x, y)`, reading a shape or class by field order
+- positional patterns: `(x, y)`, reading the members a shape or class lists in
+  its `unpack(...)` declaration
 - zero-payload cases and singletons: `None`, `Pending`, `Ready`
 - optional payload shorthand: `^value`, equivalent to `Some { value }`
 - named-field record patterns: `User { name }`, `Ok { value }`
@@ -4371,18 +4415,21 @@ field matching and do not select a different nominal or structural rule.
 
 ## Destructuring
 
-Positional destructuring reads the visible fields of a shape or class in
-declaration order, mirroring positional construction with `Type(a, b)`:
+Positional destructuring reads the members a shape or class lists in its
+`unpack(...)` declaration, in that order. `Pair` declares
+`unpack(first, second)`, so `(a, b)` patterns read pairs:
 
 ```txt
 let (left Int, right Str) = (5, "hello")
-let (x, y) = Point(1, 2)
-let (name, _, _) = user       # a shape or class with three visible fields
+let (x, y) = Point(1, 2)       # Point declares unpack(x, y)
+let (id, _) = user             # User declares unpack(id, fullName)
 ```
 
-A positional pattern must name every visible field; use `_` for positions that
-should be ignored. A singleton pattern such as `(first,)` is invalid, and a
-value that is not a shape or class cannot be destructured positionally.
+A positional pattern names every member of the contract; use `_` for positions
+that should be ignored. A singleton pattern such as `(first,)` is invalid. A
+type without `unpack`, an anonymous shape, or a value that is not a shape or
+class cannot be destructured positionally; the `missing_unpack` error names
+the brace pattern to write instead.
 
 Anonymous-shape and class destructuring use braces:
 

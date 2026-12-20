@@ -59,7 +59,7 @@ fn summarize(source OrderSource) -> Result[[CustomerSummary], Str] {
     orders = try source.load()
     totals [Str: CustomerSummary] = []
 
-    for let (order, index) <- orders.zipWithIndex() {
+    for let { item as order, index } <- orders.zipWithIndex() {
         clean = try validate(order).mapError(error => "order ${index + 1}: $error")
         previous = totals[clean.customer] ?? CustomerSummary { customer: clean.customer }
         totals[clean.customer] := CustomerSummary {

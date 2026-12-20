@@ -1,0 +1,12 @@
+# FAIL_REGEX: .*unpack cannot list private field 'secret'; positional patterns read it from outside class 'Account'.*
+class Account {
+    id Int
+    private secret Str = "hidden"
+
+    unpack(id, secret)
+}
+
+fn main {
+    let (id, secret) = Account(1)
+    println(id, secret)
+}

@@ -200,9 +200,10 @@ for inference, forwarding, and the Java interop boundary.
 ### 12. Positional Views
 
 Tuples were removed in favour of the stdlib `Pair[A, B]` shape (`[A, B]`,
-`(a, b)`) and positional patterns over any shape or class, which read fields in
-declaration order. A separate positional projection such as `tuple(instance)` is
-no longer needed; declaration order is the positional view.
+`(a, b)`) and positional patterns over any shape or class that declares
+`unpack(a, b, ...)`, which read the listed fields and getters in that order. A
+type without `unpack` destructures by name only, and anonymous shapes never
+destructure positionally.
 
 ## TBD
 

@@ -487,6 +487,7 @@ impl<'a> Parser<'a> {
             mixins: Vec::new(),
             mixin_initializers: Vec::new(),
             members,
+            unpack: None,
             span: start.cover(end),
         }))
     }
@@ -716,6 +717,7 @@ impl<'a> Parser<'a> {
         let mut members = Vec::new();
         let mut mixins = Vec::new();
         let mut invalid_constructors = Vec::new();
+        let mut unpack: Option<UnpackDecl> = None;
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
             self.skip_newlines();
             if self.at(TokenKind::RBrace) {
@@ -846,6 +848,20 @@ impl<'a> Parser<'a> {
                     }
                     members.push(TypeMember::Method(constructor));
                 }
+                TokenKind::Identifier
+                    if self.current().lexeme == "unpack" && self.at_next(TokenKind::LParen) =>
+                {
+                    let decl = self.parse_unpack_decl(kind, &name, member_visibility)?;
+                    if unpack.is_some() {
+                        self.diagnostics.push(Diagnostic::error(
+                            "duplicate_unpack",
+                            format!("'{name}' already declares unpack; a type has one positional contract"),
+                            decl.span,
+                        ));
+                    } else {
+                        unpack = Some(decl);
+                    }
+                }
                 TokenKind::Keyword(Keyword::Fn) | TokenKind::Keyword(Keyword::Get) => {
                     let body_method_error = match kind {
                         TypeKind::Annotation => Some(format!(
@@ -942,8 +958,64 @@ impl<'a> Parser<'a> {
             mixins,
             mixin_initializers: Vec::new(),
             members,
+            unpack,
             span,
         })
+    }
+
+    /// `unpack(a, b)`: the fields and getters positional patterns read, in
+    /// order. Only classes and shapes declare one.
+    fn parse_unpack_decl(
+        &mut self,
+        kind: TypeKind,
+        type_name: &str,
+        visibility: Visibility,
+    ) -> Option<UnpackDecl> {
+        let start = self.current_span();
+        self.advance();
+        if visibility != Visibility::Default {
+            self.diagnostics.push(Diagnostic::error(
+                "unpack_visibility",
+                "unpack has no visibility; positional patterns are available wherever the type is",
+                start,
+            ));
+        }
+        if !matches!(kind, TypeKind::Class | TypeKind::Record) {
+            self.diagnostics.push(Diagnostic::error(
+                "invalid_unpack",
+                format!(
+                    "only classes and shapes declare unpack; {} '{type_name}' has no positional form",
+                    kind.label()
+                ),
+                start,
+            ));
+        }
+        self.consume(TokenKind::LParen, "expected '(' after unpack")?;
+        let mut names = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at(TokenKind::RParen) {
+                break;
+            }
+            let (name, span) =
+                self.expect_data_name("expected a field or getter name in unpack")?;
+            names.push(UnpackName { name, span });
+            self.skip_newlines();
+            if !self.match_token(TokenKind::Comma) {
+                break;
+            }
+        }
+        self.skip_newlines();
+        let end = self.consume(TokenKind::RParen, "expected ')' to close unpack")?;
+        let span = start.cover(end);
+        if names.is_empty() {
+            self.diagnostics.push(Diagnostic::error(
+                "empty_unpack",
+                "unpack lists at least one field or getter, as in `unpack(x, y)`",
+                span,
+            ));
+        }
+        Some(UnpackDecl { names, span })
     }
 
     fn check_shape_has_fields(&mut self, kind: TypeKind, name: &str, has_fields: bool, span: Span) {

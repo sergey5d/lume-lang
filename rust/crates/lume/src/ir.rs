@@ -152,6 +152,9 @@ pub struct TypeDef {
     pub mixin_init: Option<FunctionId>,
     pub methods: Vec<FunctionId>,
     pub enum_cases: Vec<EnumCase>,
+    /// Members read by positional patterns, in order; empty when the type
+    /// declares no `unpack`.
+    pub unpack: Vec<String>,
     pub span: Option<Span>,
 }
 
@@ -171,6 +174,7 @@ impl TypeDef {
             mixin_init: None,
             methods: Vec::new(),
             enum_cases: Vec::new(),
+            unpack: Vec::new(),
             span: None,
         }
     }

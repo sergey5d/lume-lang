@@ -12,6 +12,22 @@
 # pair fields 41 indexed
 # 0
 
+shape Sides {
+    left Int
+    middle Str
+    right Str
+
+    unpack(left, middle, right)
+}
+
+shape Flagged {
+    value Int
+    label Str
+    flag Bool
+
+    unpack(value, label, flag)
+}
+
 fn main -> Int {
     let (a Int, b Str) = (5, "hehe")
     println("pair", a, b)
@@ -35,12 +51,12 @@ fn main -> Int {
     let (_, skippedOnlyPairValue) = (21, "unused")
     println("pair skip only", skippedOnlyPairValue)
 
-    # Three or more values need a shape with named fields; positional
-    # patterns bind its fields in declaration order.
-    let (skippedShapeLeft Int, _, skippedShapeRight Str) = { left: 14, middle: "drop", right: "xxx" }
+    # Three or more values need a shape that declares `unpack`; positional
+    # patterns bind its members in the declared order.
+    let (skippedShapeLeft Int, _, skippedShapeRight Str) = Sides { left: 14, middle: "drop", right: "xxx" }
     println("shape skip", skippedShapeLeft, skippedShapeRight)
 
-    triple = { value: 31, label: "ignored", flag: false }
+    triple = Flagged { value: 31, label: "ignored", flag: false }
     let (fullArityValue, _, _) = triple
     println("shape full arity", fullArityValue)
 

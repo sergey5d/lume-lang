@@ -1,0 +1,13 @@
+# FAIL_REGEX: .*'label' is a method; unpack lists fields and getters of class 'Tag'.*
+class Tag {
+    id Int
+
+    fn label -> Str = "tag " + id
+
+    unpack(id, label)
+}
+
+fn main {
+    let (id, label) = Tag(1)
+    println(id, label)
+}

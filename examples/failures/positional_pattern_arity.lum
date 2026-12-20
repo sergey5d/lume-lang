@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*positional pattern binds 3 values, but 'Pair\[Int, Int\]' has 2 visible fields.*
+# .*positional pattern binds 3 values, but 'Pair\[Int, Int\]' unpacks 2.*
 
 fn main {
     let (a, b, c) = Pair(1, 2) else return {}

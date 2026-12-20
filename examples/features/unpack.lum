@@ -1,0 +1,61 @@
+# EXPECT:
+# 7 Ada Lovelace
+# 30
+# at 10 20
+# 1 one
+# 2 two
+# 12
+# matched getter
+# [3,7]
+
+module examples/unpack
+
+# `unpack(...)` lists the members a positional pattern reads, in order.
+# Without it, a class or shape destructures by name only.
+class User {
+    id Int
+    firstName Str
+    lastName Str
+    private passwordHash Str = "secret"
+
+    get fullName -> Str = firstName + " " + lastName
+
+    unpack(id, fullName)
+}
+
+shape Point {
+    x Int
+    y Int
+
+    unpack(x, y)
+}
+
+fn main {
+    user = User(7, "Ada", "Lovelace")
+    let (id, name) = user
+    println(id, name)
+
+    point = Point(10, 20)
+    let (x, y) = point
+    println(x + y)
+    match point {
+        case (0, _) => println("on axis")
+        case (a, b) => println("at", a, b)
+    }
+
+    # Pair declares `unpack(first, second)` in the stdlib.
+    pairs = [(1, "one"), (2, "two")]
+    for let (number, label) <- pairs {
+        println(number, label)
+    }
+    let (left, right) = Pair(3, 4)
+    println(left * right)
+
+    # A getter in the contract is read like any other element.
+    if let (_, "Ada Lovelace") = user {
+        println("matched getter")
+    }
+
+    sums = for let (a, b) <- [Point(1, 2), Point(3, 4)] yield a + b
+    println(sums)
+}

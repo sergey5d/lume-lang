@@ -68,7 +68,7 @@ fn main {
 
     let Some { value as reducedPair } = reducedPairOpt else return {}
 
-    let (reducedKey, reducedValue) = reducedPair
+    let { key as reducedKey, value as reducedValue } = reducedPair
     println("mapReduce " + reducedKey + " " + reducedValue)
 
     mapHasB = values.exists((key, value) => key == "b")
@@ -86,7 +86,7 @@ fn main {
     }
 
     for entry <- values {
-        let (key Str, value Int) = entry
+        let { key Str, value Int } = entry
         total += value
     }
 
