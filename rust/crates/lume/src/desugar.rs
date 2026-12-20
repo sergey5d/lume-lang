@@ -471,7 +471,7 @@ mod tests {
     fn desugars_trailing_block_lambda_arg_to_plain_lambda() {
         let function = parse_function(
             r#"
-fn make() Unit = values.map { value => value + 5 }
+fn make() -> Unit = values.map { value => value + 5 }
 "#,
         );
         let core = desugar_function_decl(&function);
@@ -490,7 +490,7 @@ fn make() Unit = values.map { value => value + 5 }
 
     #[test]
     fn removes_group_expr_nodes() {
-        let function = parse_function(r#"fn make() Int = (1 + 2)"#);
+        let function = parse_function(r#"fn make() -> Int = (1 + 2)"#);
         let core = desugar_function_decl(&function);
         match core.body {
             core::CallableBody::Expr(core::Expr::Binary { .. }) => {}

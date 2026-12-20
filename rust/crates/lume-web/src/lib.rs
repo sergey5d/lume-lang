@@ -270,7 +270,7 @@ mod tests {
                 .as_bool()
                 .unwrap()
         );
-        let request = json!({"project": {"entry": "main.lum", "files": {"main.lum": "fn main() Int = 9007199254740993"}}});
+        let request = json!({"project": {"entry": "main.lum", "files": {"main.lum": "fn main() -> Int = 9007199254740993"}}});
         let result: Value = serde_json::from_str(&run(&request.to_string())).unwrap();
         assert_eq!(result["returnValue"], "9007199254740993");
         assert_eq!(result["ok"], true, "{result}");
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(result["ok"], true, "{result}");
         assert!(result["text"].as_str().unwrap().contains("println(1)"));
         let request =
-            json!({"entry": "main.lum", "files": {"main.lum": "fn main() Int = missing"}});
+            json!({"entry": "main.lum", "files": {"main.lum": "fn main() -> Int = missing"}});
         let result: Value = serde_json::from_str(&check(&request.to_string())).unwrap();
         assert_eq!(result["diagnostics"][0]["path"], "main.lum");
     }

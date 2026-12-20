@@ -48,7 +48,7 @@ public shape HttpError {
     contentType Str = "application/json"
 }
 
-fn dispatchController(method Method, controller Any, args [Any] vararg) Any =
+fn dispatchController(method Method, controller Any, args [Any] vararg) -> Any =
     method.call(controller, ...args)!
 
 fn dispatchGet(
@@ -97,12 +97,12 @@ class JavalinBackend {
         this.port = port
     }
 
-    fn virtualThreads JavalinBackend {
+    fn virtualThreads -> JavalinBackend {
         JavalinRuntime.enableVirtualThreads(this.app)
         this
     }
 
-    fn get(path Str, contentType Str, controller Any, method Method) JavalinBackend {
+    fn get(path Str, contentType Str, controller Any, method Method) -> JavalinBackend {
         this.app.get(path, object with Handler {
             fn handle(ctx JavalinRawContext) {
                 dispatchGet(ctx, method, controller, contentType)
@@ -112,7 +112,7 @@ class JavalinBackend {
         this
     }
 
-    fn post(path Str, contentType Str, controller Any, method Method) JavalinBackend {
+    fn post(path Str, contentType Str, controller Any, method Method) -> JavalinBackend {
         this.app.post(path, object with Handler {
             fn handle(ctx JavalinRawContext) {
                 dispatchBody(ctx, method, controller, contentType)
@@ -122,7 +122,7 @@ class JavalinBackend {
         this
     }
 
-    fn put(path Str, contentType Str, controller Any, method Method) JavalinBackend {
+    fn put(path Str, contentType Str, controller Any, method Method) -> JavalinBackend {
         this.app.put(path, object with Handler {
             fn handle(ctx JavalinRawContext) {
                 dispatchBody(ctx, method, controller, contentType)
@@ -132,7 +132,7 @@ class JavalinBackend {
         this
     }
 
-    fn patch(path Str, contentType Str, controller Any, method Method) JavalinBackend {
+    fn patch(path Str, contentType Str, controller Any, method Method) -> JavalinBackend {
         this.app.patch(path, object with Handler {
             fn handle(ctx JavalinRawContext) {
                 dispatchBody(ctx, method, controller, contentType)
@@ -142,7 +142,7 @@ class JavalinBackend {
         this
     }
 
-    fn delete(path Str, contentType Str, controller Any, method Method) JavalinBackend {
+    fn delete(path Str, contentType Str, controller Any, method Method) -> JavalinBackend {
         this.app.delete(path, object with Handler {
             fn handle(ctx JavalinRawContext) {
                 dispatchBody(ctx, method, controller, contentType)
@@ -152,7 +152,7 @@ class JavalinBackend {
         this
     }
 
-    fn run JavalinBackend {
+    fn run -> JavalinBackend {
         this.app.start(this.port)
         this
     }
@@ -165,13 +165,13 @@ class JavalinHttpContext with HttpContext {
         this.raw = raw
     }
 
-    fn queryParam(name Str) Str? =
+    fn queryParam(name Str) -> Str? =
         JavalinRuntimeContext.queryParam(this.raw, name)
 
-    fn pathParam(name Str) Str? =
+    fn pathParam(name Str) -> Str? =
         JavalinRuntimeContext.pathParam(this.raw, name)
 
-    fn header(name Str) Str? =
+    fn header(name Str) -> Str? =
         JavalinRuntimeContext.header(this.raw, name)
 
     get body Str =
@@ -187,12 +187,12 @@ public class HttpServer {
         this.backend = JavalinBackend(port)
     }
 
-    fn virtualThreads HttpServer {
+    fn virtualThreads -> HttpServer {
         this.backend.virtualThreads()
         this
     }
 
-    fn addController(controller Any) HttpServer {
+    fn addController(controller Any) -> HttpServer {
         controllerType Type[_] = controller.runtimeType
         let Some { value as classType } = controllerType.asClass() else return this
         var prefix Str = ""
@@ -255,7 +255,7 @@ public class HttpServer {
         this
     }
 
-    fn run HttpServer {
+    fn run -> HttpServer {
         this.backend.run()
         this
     }

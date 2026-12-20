@@ -193,6 +193,26 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// A return type written directly after the parameter list, without
+    /// `->`. Reported as `missing_return_arrow`; the type is still parsed so
+    /// the rest of the declaration and later checks run.
+    pub(super) fn parse_return_type_without_arrow(
+        &mut self,
+        name: &str,
+        has_params: bool,
+    ) -> Option<TypeRef> {
+        let ty = self.parse_optional_return_type()?;
+        let shape = if has_params { "(...)" } else { "" };
+        self.diagnostics.push(Diagnostic::error(
+            "missing_return_arrow",
+            format!(
+                "return types follow '->'; write `fn {name}{shape} -> Type`, or omit the type for a function that returns Unit"
+            ),
+            ty.span(),
+        ));
+        Some(ty)
+    }
+
     pub(super) fn parse_type_ref_list(&mut self) -> Option<Vec<TypeRef>> {
         let mut refs = vec![self.parse_type_ref()?];
         while self.match_token(TokenKind::Comma) {
@@ -308,13 +328,12 @@ impl<'a> Parser<'a> {
         self.match_keyword(Keyword::Fn);
         let start = self.previous_span();
         // `fn -> Str` is the zero-parameter form and a bare `fn` returns
-        // `Unit`; `fn() -> Str`, `fn() Str`, `fn()` and `fn Str` are accepted
-        // and formatted to them.
+        // `Unit`; `fn() -> Str` and `fn()` are accepted and formatted to them.
         if !self.at(TokenKind::LParen) {
             let ret = if self.match_token(TokenKind::Arrow) {
                 self.parse_arrow_return_type()?
-            } else if self.at_legacy_function_type_return(start) {
-                self.parse_type_ref()?
+            } else if self.at_return_type_without_arrow(start) {
+                self.parse_function_type_return_without_arrow()?
             } else {
                 Self::unit_type_ref(start)
             };
@@ -365,8 +384,8 @@ impl<'a> Parser<'a> {
             );
             return None;
         }
-        let ret = if self.at_legacy_function_type_return(close) {
-            self.parse_type_ref()?
+        let ret = if self.at_return_type_without_arrow(close) {
+            self.parse_function_type_return_without_arrow()?
         } else {
             Self::unit_type_ref(start.cover(close))
         };
@@ -378,12 +397,12 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// The pre-arrow spelling `fn(Int) Str` / `fn Str` names the return type
-    /// right after the parameter list. It is only recognized when a type
+    /// `fn(Int) Str` / `fn Str` names a return type right after the parameter
+    /// list without `->`. It is recognized, and reported, only when a type
     /// (a name, `shape`, `fn` or `[`) follows on the same line, so that a bare
     /// `fn` or `fn(Int)` followed by `=`, `)`, `{`, a line break or anything
     /// else means a `Unit` callable.
-    fn at_legacy_function_type_return(&self, previous: Span) -> bool {
+    fn at_return_type_without_arrow(&self, previous: Span) -> bool {
         matches!(
             self.current_kind(),
             TokenKind::Identifier
@@ -391,6 +410,17 @@ impl<'a> Parser<'a> {
                 | TokenKind::Keyword(Keyword::Fn)
                 | TokenKind::LBracket
         ) && self.current_span().start_pos.line == previous.end_pos.line
+    }
+
+    /// Parses the return type of `fn(Int) Str` and reports the missing `->`.
+    fn parse_function_type_return_without_arrow(&mut self) -> Option<TypeRef> {
+        let ret = self.parse_type_ref()?;
+        self.diagnostics.push(Diagnostic::error(
+            "invalid_function_type",
+            "function types use '->' before the return type; write 'fn(Int) -> Str' or 'fn -> Str'",
+            ret.span(),
+        ));
+        Some(ret)
     }
 
     /// The `Unit` a bare `fn` or `fn(...)` type returns. Its span is the

@@ -98,7 +98,7 @@ fn definition_command_finds_imports_from_an_enclosing_source_root() {
         "use Config/*\n\n",
         "use unavailable/db/{Database}\n\n",
         "public interface Store {\n",
-        "    fn open(db Database, config ServiceConfig) Unit\n",
+        "    fn open(db Database, config ServiceConfig) -> Unit\n",
         "}\n",
     );
     fs::write(&source_path, source).expect("nested module should be writable");
@@ -143,7 +143,7 @@ fn definition_command_follows_aliased_module_members() {
         concat!(
             "module customers/storage\n\n",
             "public shape Customer { id Int }\n\n",
-            "public fn load(id Int) Customer = Customer(id)\n",
+            "public fn load(id Int) -> Customer = Customer(id)\n",
         ),
     )
     .expect("write storage module");
@@ -222,7 +222,7 @@ fn definition_command_opens_native_library_sources() {
     let source = concat!(
         "module app\n",
         "use lume/json/{JsonValue}\n\n",
-        "fn identity(value JsonValue) JsonValue = value\n",
+        "fn identity(value JsonValue) -> JsonValue = value\n",
     );
     fs::write(&source_path, source).expect("source should be writable");
     let offset = source.find("value JsonValue").expect("type use") + "value ".len();
@@ -275,7 +275,7 @@ fn definition_command_follows_values_functions_and_members() {
         concat!(
             "module helpers\n",
             "use models/{User}\n\n",
-            "public fn copyUser(value User) User = User { name: value.name }\n",
+            "public fn copyUser(value User) -> User = User { name: value.name }\n",
         ),
     )
     .expect("helpers module should be writable");
@@ -284,7 +284,7 @@ fn definition_command_follows_values_functions_and_members() {
         "module app\n",
         "use models/{User}\n",
         "use helpers/{copyUser}\n\n",
-        "fn render(value User) Str {\n",
+        "fn render(value User) -> Str {\n",
         "    copied User = copyUser(value)\n",
         "    users [User] = [copied]\n",
         "    users.add(copied)\n",

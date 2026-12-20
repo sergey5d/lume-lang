@@ -2,11 +2,11 @@
 # .*interface lists use one 'with' followed by comma-separated types.*
 
 interface First {
-    fn first() Str
+    fn first() -> Str
 }
 
 interface Second {
-    fn second() Str
+    fn second() -> Str
 }
 
 class Combined with First with Second {

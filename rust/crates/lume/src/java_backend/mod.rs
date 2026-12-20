@@ -2610,11 +2610,11 @@ class RuntimeBox {
 object Routes {
     health Str = "/health"
 
-    fn healthPath() Str = this.health
+    fn healthPath() -> Str = this.health
 }
 
 interface Named {
-    fn name() Str
+    fn name() -> Str
 }
 
 type Maybe[T] =
@@ -2625,7 +2625,7 @@ annotation Route {
     path Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     println("hello")
 }
 "#,
@@ -2752,7 +2752,7 @@ fn main() Unit {
             r#"
 module demo/args
 
-fn main() Unit {
+fn main() -> Unit {
     received = OS.args
     received.add("local-only")
     fresh = OS.args
@@ -2827,7 +2827,7 @@ fn main() Unit {
             r#"
 module demo/files
 
-fn main() Unit {
+fn main() -> Unit {
     path = OS.args[0]
     println(File.readText(path)!.size)
 
@@ -2934,7 +2934,7 @@ module demo/app
 use common/{Shared}
 use feature/repo/{FeatureRepo}
 
-fn main() Unit {
+fn main() -> Unit {
     repo FeatureRepo = FeatureRepo(Shared("ok"))
     println(repo.shared.name)
 }
@@ -2998,12 +2998,12 @@ public class FeatureRepo {
             r#"
 module demo/lazyoption
 
-fn fail() Str {
+fn fail() -> Str {
     println("eager")
     "bad"
 }
 
-fn main() Unit {
+fn main() -> Unit {
     maybe Option[Int] = Some(5)
     result Result[Int, Str] = maybe.toResult { => fail() }
     parsed Result[Int, Str] = Int.parse("7").toResult { => fail() }
@@ -3073,7 +3073,7 @@ fn main() Unit {
             r#"
 module demo/predefparse
 
-fn main() Unit {
+fn main() -> Unit {
     parsedInt Option[Int] = Int.parse("41")
     parsedFloat Option[Float] = Float.parse("1.5")
 
@@ -3129,7 +3129,7 @@ fn main() Unit {
             r#"
 module demo/mapliteral
 
-fn main() Unit {
+fn main() -> Unit {
     entries [Str: Int] = ["one": 1, "two": 2]
     copy [Str: Int] = [...entries]
     merged [Str: Int] = [...copy, "three": 3]
@@ -3177,14 +3177,14 @@ fn main() Unit {
             r#"
 module demo/pairdestructuring
 
-fn pick(flag Bool) [Int, Int] =
+fn pick(flag Bool) -> [Int, Int] =
     if flag {
         (1, 2)
     } else {
         (3, 4)
     }
 
-fn main() Unit {
+fn main() -> Unit {
     let (left Int, right Int) = pick(true)
     println(left + right)
 
@@ -3254,7 +3254,7 @@ shape User {
     age Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     user User = User { name: "Ada", age: 3 }
     let User { name as userName, age } as wholeUser = user
     var total Int = age + wholeUser.age
@@ -3326,7 +3326,7 @@ fn main() Unit {
             r#"
 module demo/zipwithindex
 
-fn main() Unit {
+fn main() -> Unit {
     values [Str] = ["first", "second"]
     for let (value Str, index Int) <- values.zipWithIndex() {
         println(index, value)
@@ -3396,7 +3396,7 @@ class Candidate {
     get name Str = label
 }
 
-fn orderedCandidates(candidates [Candidate]) [Candidate] {
+fn orderedCandidates(candidates [Candidate]) -> [Candidate] {
     ordered [Candidate] = candidates.slice()
     ordered.sort((left, right) => right.confidence.compareTo(left.confidence))
     println(ordered[0].label, ordered[1].label, ordered[2].label)
@@ -3461,7 +3461,7 @@ fn main() {
             r#"
 module demo/negativecomparison
 
-fn main() Unit {
+fn main() -> Unit {
     value Float = -0.005
     println(value < 0.0)
 }
@@ -3608,7 +3608,7 @@ fn main() {
             r#"
 module demo/numericliterals
 
-fn main() Unit {
+fn main() -> Unit {
     integer = 5_000_000_000
     fraction = 12.345_678
     tolerance = 1e-9
@@ -3681,21 +3681,21 @@ shape Point {
     y Int
 }
 
-fn optionValue() Option[Int] = ^5
-fn resultValue() Result[Str, Str] = Ok("ready")
-fn eitherValue() Either[Str, Int] = Right(9)
-fn nestedValue() Option[Option[Int]] = ^^11
-fn pointValue() Point? = ^new(2, 3)
-fn choose(flag Bool) Option[Int] = if flag { ^12 } else { ^0 }
-fn consume(value Option[Int]) Int = value ?? 0
-fn read(value Option[Int]) Int {
+fn optionValue() -> Option[Int] = ^5
+fn resultValue() -> Result[Str, Str] = Ok("ready")
+fn eitherValue() -> Either[Str, Int] = Right(9)
+fn nestedValue() -> Option[Option[Int]] = ^^11
+fn pointValue() -> Point? = ^new(2, 3)
+fn choose(flag Bool) -> Option[Int] = if flag { ^12 } else { ^0 }
+fn consume(value Option[Int]) -> Int = value ?? 0
+fn read(value Option[Int]) -> Int {
     let {
         ^item = value
     } else return 0
     item
 }
 
-fn main() Unit {
+fn main() -> Unit {
     inferred = ^6
     println(optionValue()!)
     println(inferred!)
@@ -3809,7 +3809,7 @@ fn announce() = {
     println("ok")
 }
 
-fn main() Unit {
+fn main() -> Unit {
     announce()
 }
 "#,
@@ -3862,12 +3862,12 @@ type Maybe[T] =
     | class Some { value T }
 
 ext Maybe[T] {
-    fn isDefined() Bool = match this {
+    fn isDefined() -> Bool = match this {
         case Some { value: _ } => true
         case None => false
     }
 
-    fn unsafeValue() T = match this {
+    fn unsafeValue() -> T = match this {
         case Some { value } => value
         case None => panic("expected Maybe.Some")
     }
@@ -3903,20 +3903,20 @@ ext Maybe[T] {
             r#"
 module demo/readable
 
-fn add(left Int, right Int) Int {
+fn add(left Int, right Int) -> Int {
     total Int = left + right
     total
 }
 
-fn twice(value Int) Int = add(value, value)
+fn twice(value Int) -> Int = add(value, value)
 
-fn choose(flag Bool) Int = if flag {
+fn choose(flag Bool) -> Int = if flag {
     10
 } else {
     20
 }
 
-fn sumEven(limit Int) Int {
+fn sumEven(limit Int) -> Int {
     var total Int = 0
     var index Int = 0
     while index < limit {
@@ -3930,9 +3930,9 @@ fn sumEven(limit Int) Int {
     total
 }
 
-fn incrementer() fn(Int) Int = (value Int) => value + 1
+fn incrementer() -> fn(Int) -> Int = (value Int) => value + 1
 
-fn classify(value Int) Int {
+fn classify(value Int) -> Int {
     var result Int = 0
     match value {
         case 1 => { result := 10 }
@@ -3941,7 +3941,7 @@ fn classify(value Int) Int {
     result
 }
 
-fn main() Int = twice(3) + choose(true) + sumEven(4) + classify(1)
+fn main() -> Int = twice(3) + choose(true) + sumEven(4) + classify(1)
 "#,
         )
         .expect("write source");
@@ -4016,12 +4016,12 @@ class Item {
 }
 
 class Factory {
-    get creator fn(Int) Int = (value Int) => value + 1
+    get creator fn(Int) -> Int = (value Int) => value + 1
 }
 
-fn read(item Item) Str = item.repeated
+fn read(item Item) -> Str = item.repeated
 
-fn main() Unit {
+fn main() -> Unit {
     println(read(Item("Ada")))
     println(Factory().creator(5))
 }
@@ -4096,10 +4096,10 @@ class LabeledUser with Labeled {
     label Str
 }
 
-fn readId(value Identified[Int]) Int = value.id
-fn readLabel(value Labeled) Str = value.label
+fn readId(value Identified[Int]) -> Int = value.id
+fn readLabel(value Labeled) -> Str = value.label
 
-fn main() Unit {
+fn main() -> Unit {
     println(readId(User(7, "Ada")))
     println(readId(Snapshot(8)))
     println(readLabel(LabeledUser("stored")))
@@ -4306,12 +4306,12 @@ fn main() Unit {
 module demo/library
 
 public interface Reader {
-    fn typeName[T]() Str
+    fn typeName[T]() -> Str
 }
 
 public class Box[A] with Reader {
-    fn ownerName() Str = typeOf[A].name!
-    fn typeName[T]() Str = typeOf[T].name!
+    fn ownerName() -> Str = typeOf[A].name!
+    fn typeName[T]() -> Str = typeOf[T].name!
 }
 "#,
         )
@@ -4337,7 +4337,7 @@ module demo/app
 
 use demo/library/{Box, Reader}
 
-fn nameThroughInterface[T](reader Reader) Str = reader.typeName[T]()
+fn nameThroughInterface[T](reader Reader) -> Str = reader.typeName[T]()
 
 fn main() {
     box = Box[Int]()
@@ -4628,7 +4628,7 @@ fn main() {
             r#"
 module demo/for_loop
 
-fn sum(items [Int]) Int {
+fn sum(items [Int]) -> Int {
     var total Int = 0
     for item <- items {
         total += item
@@ -4664,7 +4664,7 @@ fn sum(items [Int]) Int {
             r#"
 module demo/grouped_for_loop
 
-fn products(left [Int], right [Int]) [Int] {
+fn products(left [Int], right [Int]) -> [Int] {
     result [Int] = []
     for x <- left {
         for y <- right do result.add(x * y)
@@ -4707,7 +4707,7 @@ fn products(left [Int], right [Int]) [Int] {
             r#"
 module demo/range_direction
 
-fn main() Unit {
+fn main() -> Unit {
     var emptyCount = 0
     for _ <- Range(0, -1) {
         emptyCount += 1
@@ -4802,7 +4802,7 @@ class Account {
     private cache Int = 7
 }
 
-fn account() Account = Account("Ada", 10)
+fn account() -> Account = Account("Ada", 10)
 "#,
         )
         .expect("write source");
@@ -4837,17 +4837,17 @@ module demo/calls
 
 use java/lang/StringBuilder
 
-fn collect(values [Int] vararg) [Int] = values
+fn collect(values [Int] vararg) -> [Int] = values
 
-fn forwarded(values [Int]) Int = collect(...values).size
+fn forwarded(values [Int]) -> Int = collect(...values).size
 
-fn direct() Int = collect(1, 2, 3).size
+fn direct() -> Int = collect(1, 2, 3).size
 
-fn typeName[T]() Str = typeOf[T].name ?? "?"
+fn typeName[T]() -> Str = typeOf[T].name ?? "?"
 
-fn concreteTypeName() Str = typeName[Int]()
+fn concreteTypeName() -> Str = typeName[Int]()
 
-fn inserted() Str {
+fn inserted() -> Str {
     builder StringBuilder = StringBuilder("bc")
     builder.insert(0, "a")
     builder.toStr()
@@ -4891,14 +4891,14 @@ fn inserted() Str {
             r#"
 module demo/early
 
-fn valueOrZero(value Option[Int]) Int {
+fn valueOrZero(value Option[Int]) -> Int {
     if let Some { value as item } = value {
         return item
     }
     0
 }
 
-fn firstPositive(values [Int]) Int {
+fn firstPositive(values [Int]) -> Int {
     for value <- values {
         if value <= 0 {
             continue
@@ -4908,7 +4908,7 @@ fn firstPositive(values [Int]) Int {
     0
 }
 
-fn cached(values Map[Str, Int], key Str) Int {
+fn cached(values Map[Str, Int], key Str) -> Int {
     if let Some { value } = values.get(key) {
         return value
     }
@@ -4945,13 +4945,13 @@ fn cached(values Map[Str, Int], key Str) Int {
 module demo/anonymousinterface
 
 interface Handler {
-    fn handle(value Int) Int
+    fn handle(value Int) -> Int
 }
 
-fn handler(offset Int) Handler = object with Handler {
+fn handler(offset Int) -> Handler = object with Handler {
     source Int = offset
 
-    fn handle(value Int) Int {
+    fn handle(value Int) -> Int {
         if value > 0 {
             return value + source
         }
@@ -5072,10 +5072,10 @@ shape DefaultShape {
 }
 
 interface Printable {
-    fn print() Str
+    fn print() -> Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     point Point = { x: 10, y: 20 }
     x = 3
     y = 4
@@ -5089,7 +5089,7 @@ fn main() Unit {
     emptyWorker EmptyWorker = new()
     emptySet Set[Str] = new()
     nothing Unit = {}
-    callback fn() Unit = () => {}
+    callback fn() -> Unit = () => {}
     callback()
     widened Any = { x: x, y: y }
     defaults DefaultConfig = {
@@ -5108,7 +5108,7 @@ fn main() Unit {
         x Int = base
         y Int = 12
 
-        fn print() Str = "${this.x}:${this.y}"
+        fn print() -> Str = "${this.x}:${this.y}"
     }
 
     println(point.x + point.y)
@@ -5214,17 +5214,17 @@ fn main() Unit {
             r#"
 module demo/block_lambda
 
-fn apply(value Int, mapper fn(Int) Int) Int = mapper(value)
+fn apply(value Int, mapper fn(Int) -> Int) -> Int = mapper(value)
 
-fn withOffset(offset Int) Int {
-    mapper fn(Int) Int = (value Int) => {
+fn withOffset(offset Int) -> Int {
+    mapper fn(Int) -> Int = (value Int) => {
         doubled Int = value * 2
         doubled + offset
     }
     apply(3, mapper)
 }
 
-fn main() Int = withOffset(4)
+fn main() -> Int = withOffset(4)
 "#,
         )
         .expect("write source");
@@ -5284,12 +5284,12 @@ fn main() Int = withOffset(4)
             r#"
 module demo/nested_lambda_temporaries
 
-fn succeed(value Int) Result[Int, Str] = Ok(value)
+fn succeed(value Int) -> Result[Int, Str] = Ok(value)
 
-fn apply(value Int, mapper fn(Int) Result[Int, Str]) Result[Int, Str] =
+fn apply(value Int, mapper fn(Int) -> Result[Int, Str]) -> Result[Int, Str] =
     mapper(value)
 
-fn calculate(value Int) Result[Int, Str] = {
+fn calculate(value Int) -> Result[Int, Str] = {
     outer Int = try succeed(value)
     apply(outer, current => {
         inner Int = try succeed(current + 1)
@@ -5297,7 +5297,7 @@ fn calculate(value Int) Result[Int, Str] = {
     })
 }
 
-fn main() Int = calculate(4) ?? 0
+fn main() -> Int = calculate(4) ?? 0
 "#,
         )
         .expect("write source");
@@ -5350,14 +5350,14 @@ fn main() Int = calculate(4) ?? 0
             r#"
 module demo/let_conditions
 
-fn positive(ready Bool, value Int?) Int {
+fn positive(ready Bool, value Int?) -> Int {
     if ready && let Some { value as item } = value && item > 0 {
         return item
     }
     0
 }
 
-fn sum(items [Int]) Int {
+fn sum(items [Int]) -> Int {
     var index Int = 0
     var total Int = 0
     while let item <- items.at(index) && item < 4 {
@@ -5367,7 +5367,7 @@ fn sum(items [Int]) Int {
     total
 }
 
-fn main() Int = positive(true, Some(2)) + sum([1, 2, 5])
+fn main() -> Int = positive(true, Some(2)) + sum([1, 2, 5])
 "#,
         )
         .expect("write source");
@@ -5421,26 +5421,26 @@ fn main() Int = positive(true, Some(2)) + sum([1, 2, 5])
             r#"
 module demo/callbacks
 
-fn fallback() Int {
+fn fallback() -> Int {
     println("fallback")
     9
 }
 
-fn choose(useFallback Bool, value fn() Int) Int =
+fn choose(useFallback Bool, value fn() -> Int) -> Int =
     if useFallback { value() } else { 5 }
 
-fn forward(useFallback Bool, value fn() Int) Int =
+fn forward(useFallback Bool, value fn() -> Int) -> Int =
     choose(useFallback, value)
 
-fn direct(useFallback Bool) Int =
+fn direct(useFallback Bool) -> Int =
     forward(useFallback, { => fallback() })
 
-fn optionValue() Int {
+fn optionValue() -> Int {
     present Int? = Some(3)
     present ?? fallback()
 }
 
-fn main() Unit {
+fn main() -> Unit {
     println(direct(false))
     println(direct(true))
     println(optionValue())
@@ -5501,12 +5501,12 @@ fn main() Unit {
             r#"
 module demo/let_else
 
-fn explicit(value Int?) Int {
+fn explicit(value Int?) -> Int {
     let Some { value as item } = value else return 0
     item
 }
 
-fn pair(left Int?, right Int?) Int {
+fn pair(left Int?, right Int?) -> Int {
     let {
         a <- left
         b <- right
@@ -5514,7 +5514,7 @@ fn pair(left Int?, right Int?) Int {
     a + b
 }
 
-fn prefix(values [Int?]) Int {
+fn prefix(values [Int?]) -> Int {
     var total Int = 0
     for value <- values {
         let item <- value else break
@@ -5523,17 +5523,17 @@ fn prefix(values [Int?]) Int {
     total
 }
 
-fn scalarFallback(value Int?) Int {
+fn scalarFallback(value Int?) -> Int {
     let item <- value else 7
     item
 }
 
-fn pairFallback(value Option[[Int, Int]]) Int {
+fn pairFallback(value Option[[Int, Int]]) -> Int {
     let Some { value as pair } = value else (5, 6)
     pair.first + pair.second
 }
 
-fn shapeFallback(left Int?, right Int?) Int {
+fn shapeFallback(left Int?, right Int?) -> Int {
     let {
         a <- left
         b <- right
@@ -5544,7 +5544,7 @@ fn shapeFallback(left Int?, right Int?) Int {
     a + b
 }
 
-fn main() Int =
+fn main() -> Int =
     explicit(Some(4)) + pair(Some(2), Some(3)) + pair(Some(2), None) +
         prefix([Some(1), Some(2), None, Some(9)]) + scalarFallback(None) +
         pairFallback(None) + shapeFallback(Some(99), None)
@@ -5691,17 +5691,17 @@ fn main() Int =
             r#"
 module demo/extract_or
 
-fn fallback(label Str, value Int) Int {
+fn fallback(label Str, value Int) -> Int {
     println(label)
     value
 }
 
-fn increment(value Int?) Int? {
+fn increment(value Int?) -> Int? {
     present = value ?? return None
     Some(present + 1)
 }
 
-fn main() Unit {
+fn main() -> Unit {
     some Int? = Some(5)
     none Int? = None
     ok Result[Int, Str] = Ok(7)
@@ -5765,15 +5765,15 @@ fn main() Unit {
             r#"
 module demo/try_binding
 
-fn parse(value Str) Result[Int, Str] =
+fn parse(value Str) -> Result[Int, Str] =
     if value == "4" { Ok(4) } else { Err("invalid Int: " + value) }
 
-fn increment(value Str) Result[Int, Str] {
+fn increment(value Str) -> Result[Int, Str] {
     number Int = try parse(value)
     Ok(number + 1)
 }
 
-fn main() Unit {
+fn main() -> Unit {
     println(increment("4") ?? 0)
     println(increment("bad").expectErr())
 }
@@ -5847,31 +5847,31 @@ type Choice =
     class First { value Int }
     | class Second { value Int }
 
-fn succeed(value Int) Result[Int, Str] = Ok(value)
+fn succeed(value Int) -> Result[Int, Str] = Ok(value)
 
-fn checked(value Int) Result[Bool, Str] = Ok(value > 0)
+fn checked(value Int) -> Result[Bool, Str] = Ok(value > 0)
 
-fn choiceValue(choice Choice) Int = match choice {
+fn choiceValue(choice Choice) -> Int = match choice {
     case Choice.First { value } if value > 0 => value
     case Choice.First { value } => -value
     case Choice.Second { value } => value
 }
 
-fn observe(value Option[Int]) Unit = {
+fn observe(value Option[Int]) -> Unit = {
     match value {
         case Some { value: _ } => {}
         case None => {}
     }
 }
 
-fn captured(flag Bool, value Option[Int]) Int = {
+fn captured(flag Bool, value Option[Int]) -> Int = {
     let Some { value as item } = value else return 0
     selected Int = if flag { item } else if item > 0 { item + 1 } else { item - 1 }
     result Option[Int] = Some(0).map(_ => selected + item)
     result ?? 0
 }
 
-fn compute(flag Bool) Result[Int, Str] = {
+fn compute(flag Bool) -> Result[Int, Str] = {
     box Box = Box(try succeed(4))
     let (left Int, right Int) = if flag { (box.value, 2) } else { (1, 3) }
     selected Int = if flag {
@@ -5890,7 +5890,7 @@ fn compute(flag Bool) Result[Int, Str] = {
     if positive { Ok(total) } else { Ok(total + 10) }
 }
 
-fn main() Unit = {
+fn main() -> Unit = {
     observe(None)
     println(compute(true) ?? 0)
     println(compute(false) ?? 0)
@@ -5952,10 +5952,10 @@ fn main() Unit = {
 module demo/member_call
 
 interface Calculator {
-    fn addOne(value Int) Int
+    fn addOne(value Int) -> Int
 }
 
-fn through(calc Calculator, value Int) Int = calc.addOne(value)
+fn through(calc Calculator, value Int) -> Int = calc.addOne(value)
 "#,
         )
         .expect("write source");
@@ -5983,9 +5983,9 @@ fn through(calc Calculator, value Int) Int = calc.addOne(value)
             r#"
 module demo/intrinsics
 
-fn echo(value Int) Int = identity(value)
+fn echo(value Int) -> Int = identity(value)
 
-fn report(value Int) Unit {
+fn report(value Int) -> Unit {
     println("value", value)
 }
 "#,
@@ -6020,7 +6020,7 @@ fn report(value Int) Unit {
             r#"
 module demo/math
 
-fn main() Unit {
+fn main() -> Unit {
     println(Math.min(-3, 8), Math.max(-3, 8))
     println(Math.min(1.25, 7.5), Math.max(1.25, 7.5))
     whole Int = 9
@@ -6532,25 +6532,25 @@ class Dog {
 
 type Pet = Cat | Dog
 
-fn pointX(point Point) Int = point.x
-fn makePoint() Point = Point { y: 2, x: 1 }
-fn at(values [Int], index Int) Int = values[index]
-fn isText(value Any) Bool = value is Str
-fn pair() [Int, Str] = (1, "one")
-fn mapping() [Str: Int] = ["one": 1]
-fn required(value Int?) Int = value!
-fn text(value Int) Str = value.toStr()
-fn widen(value Int) Any = Any(value)
-fn describe(value Int) Str = match value {
+fn pointX(point Point) -> Int = point.x
+fn makePoint() -> Point = Point { y: 2, x: 1 }
+fn at(values [Int], index Int) -> Int = values[index]
+fn isText(value Any) -> Bool = value is Str
+fn pair() -> [Int, Str] = (1, "one")
+fn mapping() -> [Str: Int] = ["one": 1]
+fn required(value Int?) -> Int = value!
+fn text(value Int) -> Str = value.toStr()
+fn widen(value Int) -> Any = Any(value)
+fn describe(value Int) -> Str = match value {
     case -1 => "missing"
     case 0 => "zero"
     case _ as other => other.toStr()
 }
-fn optionValue(value Int?) Int = match value {
+fn optionValue(value Int?) -> Int = match value {
     case Some { value as item } => item
     case None => 0
 }
-fn petName(value Pet) Str = match value {
+fn petName(value Pet) -> Str = match value {
     case Cat { name } => name
     case Dog { name } => name
 }
@@ -6623,12 +6623,12 @@ fn petName(value Pet) Str = match value {
             r#"
 module demo/extract
 
-fn length(maybe Option[Str]) Int {
+fn length(maybe Option[Str]) -> Int {
     let Some { value as text } = maybe else return 0
     text.size
 }
 
-fn keepUnit(result Result[Unit, Str]) Result[Unit, Str] {
+fn keepUnit(result Result[Unit, Str]) -> Result[Unit, Str] {
     let Ok { value } = result else return result
     Ok(value)
 }
@@ -6759,7 +6759,7 @@ class Event {
     duration JDuration
 }
 
-fn main() Unit {
+fn main() -> Unit {
 }
 "#,
         )
@@ -6793,9 +6793,9 @@ module demo/builder
 
 use java/lang/StringBuilder
 
-fn text() Str = "value"
+fn text() -> Str = "value"
 
-fn main() Unit {
+fn main() -> Unit {
     builder StringBuilder = StringBuilder()
     builder.append(text())
     println(builder.toStr())
@@ -6846,7 +6846,7 @@ class Holder {
     list ArrayList[Str]
 }
 
-fn main() Unit {
+fn main() -> Unit {
 }
 "#,
         )
@@ -6921,7 +6921,7 @@ module demo/javasigs
 
 use third/party/{Widget, GenericBox}
 
-fn main() Unit {
+fn main() -> Unit {
     widget Widget = Widget("Ada", 7)
     label Str = widget.label()
     count Int = widget.count()
@@ -7005,7 +7005,7 @@ fn main() Unit {
 module demo/lib
 
 public interface Binder {
-    fn queryRow(sql Str, values [Any] vararg) Int
+    fn queryRow(sql Str, values [Any] vararg) -> Int
 }
 "#,
         )
@@ -7044,7 +7044,7 @@ use demo/lib/{Binder}
 class Client {
     binder Binder
 
-    fn run(sub Str) Int {
+    fn run(sub Str) -> Int {
         this.binder.queryRow("select ?", sub)
     }
 }
@@ -7103,7 +7103,7 @@ module demo/javainherit
 
 use third/party/Router
 
-fn main() Unit {
+fn main() -> Unit {
     router Router = Router()
     again Router = router.ping()
 }
@@ -7171,7 +7171,7 @@ module demo/javamismatch
 
 use third/party/Widget
 
-fn main() Unit {
+fn main() -> Unit {
     widget Widget = Widget(5, "bad")
 }
 "#,
@@ -7233,7 +7233,7 @@ fn main() Unit {
                     r#"
 module demo/stubchecking
 use third/party/{{Widget, GenericBox}}
-fn main() Unit {{
+fn main() -> Unit {{
     widget Widget = Widget("Ada", 7)
     boxed GenericBox[Str] = GenericBox("hello")
     {statement}
@@ -7281,7 +7281,7 @@ module demo/javamissingmethod
 
 use third/party/Widget
 
-fn main() Unit {
+fn main() -> Unit {
     widget Widget = Widget("Ada", 7)
     widget.nope()
 }
@@ -7331,7 +7331,7 @@ class Holder {
     missing Missing
 }
 
-fn main() Unit {
+fn main() -> Unit {
 }
 "#,
         )
@@ -7376,24 +7376,24 @@ module demo/typenarrowing
 class Worker {
     name Str
 
-    fn label() Str = this.name
+    fn label() -> Str = this.name
 }
 
-fn workerLabel(value Any) Str {
+fn workerLabel(value Any) -> Str {
     if value is not Worker {
         return "other"
     }
     value.label()
 }
 
-fn directWorkerLabel(value Any) Str {
+fn directWorkerLabel(value Any) -> Str {
     if value is Worker {
         return value.label()
     }
     "other"
 }
 
-fn main() Unit {
+fn main() -> Unit {
     println(workerLabel(Worker("Ada")))
     println(workerLabel("text"))
     println(directWorkerLabel(Worker("Bob")))
@@ -7469,7 +7469,7 @@ type Payload =
     class Item { value Int }
     | object Empty {}
 
-fn describe(value Any) Str = match value {
+fn describe(value Any) -> Str = match value {
     case User {
         location as home
         age: 18
@@ -7478,60 +7478,60 @@ fn describe(value Any) Str = match value {
     case _ => "other"
 }
 
-fn describeSingleton(value Any) Str = match value {
+fn describeSingleton(value Any) -> Str = match value {
     case Ready => "ready"
     case _ as other => "other " + other.toStr()
 }
 
-fn describeReview(value ReviewState) Str = match value {
+fn describeReview(value ReviewState) -> Str = match value {
     case Approved { label } => label
     case Rejected { label } => label
 }
 
-fn describeMaybe(value Option[Int]) Str = match value {
+fn describeMaybe(value Option[Int]) -> Str = match value {
     case Some { value as item } as some => some.value.toStr() + " " + item.toStr()
     case None => "none"
 }
 
-fn describeNoneAlias(value Option[Int]) Str = match value {
+fn describeNoneAlias(value Option[Int]) -> Str = match value {
     case Some { value: _ } => "error"
     case None as none => none.toStr()
 }
 
-fn describePayload(value Payload) Str = match value {
+fn describePayload(value Payload) -> Str = match value {
     case Payload.Item { value as item } as whole => whole.value.toStr() + " " + item.toStr()
     case Payload.Empty => "empty"
 }
 
-fn describeList(values [Int]) Str = match values {
+fn describeList(values [Int]) -> Str = match values {
     case [first, second, ...rest] as list =>
         first.toStr() + " " + second.toStr() + " " + rest.size.toStr() + " " + list.size.toStr()
     case _ => "short"
 }
 
-fn describeArray(values Array[Int]) Str = match values {
+fn describeArray(values Array[Int]) -> Str = match values {
     case [first, second, ...rest] =>
         "array " + first + " " + second + " " + rest.size + " " + values[2]
     case _ => "short"
 }
 
-fn leadingPair(values [Int]) Int {
+fn leadingPair(values [Int]) -> Int {
     let [first, second, ...] = values else return -1
     first + second
 }
 
-fn leadingArrayPair(values Array[Int]) Int {
+fn leadingArrayPair(values Array[Int]) -> Int {
     let [first, second, ...] = values else return -1
     first + second
 }
 
-fn arrayTail(values Array[Int]) [Int] {
+fn arrayTail(values Array[Int]) -> [Int] {
     let [_, ...rest] = values else return []
     rest.add(99)
     rest
 }
 
-fn main() Unit {
+fn main() -> Unit {
     println(describe(User { name: "Ada", location: Location { city: "Tampa" }, age: 18 }))
     println(describe(User { name: "Bob", location: Location { city: "Miami" }, age: 19 }))
     println(describe("not a user"))
@@ -7628,10 +7628,10 @@ module demo/equality
 class Box with Eq[Box] {
     value Int
 
-    fn equals(other Box) Bool = this.value == other.value
+    fn equals(other Box) -> Bool = this.value == other.value
 }
 
-fn main() Unit {
+fn main() -> Unit {
     first = Box(1)
     alias = first
     separate = Box(1)
@@ -7847,23 +7847,23 @@ class Bird {
 type Companion = Pet
 type Pet = Cat | Dog
 type Names = [Str]
-type Labeler = fn(Str) Str
+type Labeler = fn(Str) -> Str
 shape Span {
     start Int
     end Int
 }
 
-fn describe(value Companion) Str = match value {
+fn describe(value Companion) -> Str = match value {
     case Cat { name } => "cat " + name
     case Dog { name } => "dog " + name
 }
 
-fn widen(value Pet) Bird | Dog | Cat = value
+fn widen(value Pet) -> Bird | Dog | Cat = value
 
-fn view() { name Str } = { name: "Milo" }
-fn copyView(value { name Str }) { name Str } = value
+fn view() -> { name Str } = { name: "Milo" }
+fn copyView(value { name Str }) -> { name Str } = value
 
-fn main() Unit {
+fn main() -> Unit {
     pet Companion = Cat("Milo")
     reordered Dog | Cat = pet
     widened Bird | Dog | Cat = reordered
@@ -7944,14 +7944,14 @@ type Outcome =
     | object Cancelled {}
 
 ext Outcome {
-    fn result() Str = match this {
+    fn result() -> Str = match this {
         case Success { value } => value
         case Failure { message } => "Failed: " + message
         case Cancelled => "Cancelled"
     }
 }
 
-fn main() Unit {
+fn main() -> Unit {
     success Outcome = Success { value: "Great" }
     failure Outcome = Failure { message: "nope" }
     cancelled Outcome = Cancelled
@@ -8031,32 +8031,32 @@ shape ReorderedPoint {
 class StableReference with Hashed[StableReference] {
     value Int
 
-    fn equals(other StableReference) Bool = this.value == other.value
-    fn hash() Int = this.value
+    fn equals(other StableReference) -> Bool = this.value == other.value
+    fn hash() -> Int = this.value
 }
 
 class Account with Eq[Account] {
     id Int
 
-    fn equals(other Account) Bool = this.id == other.id
+    fn equals(other Account) -> Bool = this.id == other.id
 }
 
 interface Identified with Eq[Identified] {
-    fn code() Int
+    fn code() -> Int
 }
 
 class Entry with Identified {
     value Int
 
-    fn code() Int = this.value
-    fn equals(other Identified) Bool = this.value == other.code()
+    fn code() -> Int = this.value
+    fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
 class AlternateEntry with Identified {
     value Int
 
-    fn code() Int = this.value
-    fn equals(other Identified) Bool = this.value == other.code()
+    fn code() -> Int = this.value
+    fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
 shape Box[T] {
@@ -8067,7 +8067,7 @@ shape PrivateEntry with Eq[PrivateEntry] {
     id Int
     private note Str = "hidden"
 
-    fn equals(other PrivateEntry) Bool = this.id == other.id
+    fn equals(other PrivateEntry) -> Bool = this.id == other.id
 }
 
 shape PrivateHashKey with Hashed[PrivateHashKey] {
@@ -8075,11 +8075,11 @@ shape PrivateHashKey with Hashed[PrivateHashKey] {
     note Str
     private marker Int = 0
 
-    fn equals(other PrivateHashKey) Bool = this.id == other.id
-    fn hash() Int = this.id
+    fn equals(other PrivateHashKey) -> Bool = this.id == other.id
+    fn hash() -> Int = this.id
 }
 
-fn main() Unit {
+fn main() -> Unit {
     x = 1
     label = "one"
     first = Point { x, label }
@@ -8232,7 +8232,7 @@ type LookupKey =
     class Number { value Int }
     | object Default {}
 
-fn main() Unit {
+fn main() -> Unit {
     positions [[Int, Int]: Str] = [(10, 20): "start"]
     println(positions[(10, 20)]!)
 
@@ -8299,7 +8299,7 @@ fn main() Unit {
             r#"
 module demo/runarray
 
-fn main() Int {
+fn main() -> Int {
     nul Char = "\0".charAt(0)!
     characters Array[Char] = Array.fill(2, nul)
     0
@@ -8357,12 +8357,12 @@ fn main() Int {
             r#"
 module demo/body
 
-fn add(left Int, right Int) Int {
+fn add(left Int, right Int) -> Int {
     result Int = left + right
     result
 }
 
-fn choose(flag Bool) Int {
+fn choose(flag Bool) -> Int {
     if flag {
         10
     } else {
@@ -8370,7 +8370,7 @@ fn choose(flag Bool) Int {
     }
 }
 
-fn main() Unit {
+fn main() -> Unit {
     value Int = add(2, 3)
     println(value)
 }
@@ -8406,11 +8406,11 @@ fn main() Unit {
             r#"
 module demo/tail_if_let_lambda
 
-fn applyMaybe(work fn(Option[Int]) Result[Int, Str]) Result[Int, Str] {
+fn applyMaybe(work fn(Option[Int]) -> Result[Int, Str]) -> Result[Int, Str] {
     work(Some(5))
 }
 
-fn main() Unit {
+fn main() -> Unit {
     result Result[Int, Str] = applyMaybe((existing Option[Int]) => {
         if let None = existing {
             Ok(0)
@@ -8466,13 +8466,13 @@ type Status =
     object Pending {}
     | object Complete {}
 
-fn ok() Result[HttpResponse, HttpError] =
+fn ok() -> Result[HttpResponse, HttpError] =
     Ok({ body: "ok" })
 
-fn err() Result[HttpResponse, HttpError] =
+fn err() -> Result[HttpResponse, HttpError] =
     Err({ status: 400, body: "bad" })
 
-fn pending() Option[Status] =
+fn pending() -> Option[Status] =
     Some(Status.Pending)
 "#,
         )
@@ -8506,22 +8506,22 @@ module demo/object_reified
 
 object Cache {
 
-    fn label(targetType Type[_]) Str =
+    fn label(targetType Type[_]) -> Str =
         targetType.name ?? "?"
 
-    fn reifiedLabel[T]() Str =
+    fn reifiedLabel[T]() -> Str =
         typeOf[T].name ?? "?"
 }
 
 
 class Reader {
 
-    fn read[T]() Str {
+    fn read[T]() -> Str {
         Cache.label(typeOf[T])
     }
 }
 
-fn concrete() Str = Cache.reifiedLabel[Int]()
+fn concrete() -> Str = Cache.reifiedLabel[Int]()
 
 "#,
         )
@@ -8561,7 +8561,7 @@ module demo/object_field_init
 object Cache {
     private var values Map[Str, Str] = Map()
 
-    fn remember(key Str, value Str) Unit {
+    fn remember(key Str, value Str) -> Unit {
         updated Map[Str, Str] = this.values.put(key, value)
         this.values := updated
     }
@@ -8602,7 +8602,7 @@ module demo/callbacks
 
 class Runner {
 
-    fn call(value Int, mapper fn(Int) Result[Int, Str]) Result[Int, Str] {
+    fn call(value Int, mapper fn(Int) -> Result[Int, Str]) -> Result[Int, Str] {
         mapped Result[Int, Str] = mapper(value)
         match mapped {
             case Ok { value as item } => Ok(item)
@@ -8610,7 +8610,7 @@ class Runner {
         }
     }
 
-    fn maybe(flag Bool) Result[Option[Int], Str] {
+    fn maybe(flag Bool) -> Result[Option[Int], Str] {
         if flag {
             Ok(Some(5))
         } else {
@@ -8658,10 +8658,10 @@ class Runner {
 module demo/constructors
 
 class Greeter {
-    fn hello() Str = "hi"
+    fn hello() -> Str = "hi"
 }
 
-fn main() Unit {
+fn main() -> Unit {
     greeter Greeter = Greeter()
     println(greeter.hello())
 }
@@ -8696,7 +8696,7 @@ module demo/nested
 class Namespace {
     shape Point { x Int }
     class Worker { name Str }
-    interface Reader { fn read() Str }
+    interface Reader { fn read() -> Str }
     object Defaults { prefix Str = "worker:" }
     annotation Label { value Str }
     type Name = Str
@@ -8704,16 +8704,16 @@ class Namespace {
         class Present { value Name }
         | object Missing {}
 
-    fn worker(name Str) Worker = Worker(name)
-    fn outcome(name Name) Outcome = Outcome.Present(name)
+    fn worker(name Str) -> Worker = Worker(name)
+    fn outcome(name Name) -> Outcome = Outcome.Present(name)
 }
 
 class TextReader with Namespace.Reader {
-    fn read() Str = "!"
+    fn read() -> Str = "!"
 }
 
 @Namespace.Label { value: "entry" }
-fn run() Str {
+fn run() -> Str {
     namespace = Namespace()
     worker Namespace.Worker = namespace.worker("Ada")
     point Namespace.Point = Namespace.Point(7)
@@ -8764,9 +8764,9 @@ public shape Pair {
 }
 public class Counter {
     base Int
-    fn sum(extra Int) Int = this.base + extra
+    fn sum(extra Int) -> Int = this.base + extra
 }
-fn main() Unit {
+fn main() -> Unit {
     pairType = typeOf[Pair].asShape()!
     pair Pair = pairType.construct(2, 3)!
     println(pair.left + pair.right)
@@ -8833,7 +8833,7 @@ type Status =
     object Pending {}
     | class Done { label Str }
 
-fn main() Unit {
+fn main() -> Unit {
     user User = User("Ada", 42)
 
     declared Type[User] = typeOf[User]
@@ -8931,7 +8931,7 @@ class Box[T] {
     }
 }
 
-fn main() Unit {
+fn main() -> Unit {
     set Set[Str] = new()
     map Map[Str, Int] = Map[Str, Int]()
     inferred = Box("hello")
@@ -9008,7 +9008,7 @@ fn main() Unit {
             r#"
 module demo/collectionflatmap
 
-fn main() Unit {
+fn main() -> Unit {
     vector [Int] = [1, 2].flatMap(value => Some(value))
     setSource Set[Int] = Set()
     setSource.add(1)
@@ -9086,21 +9086,21 @@ shape Rollup {
     label Str
 }
 
-fn source() StoredRollup? = Some(StoredRollup {
+fn source() -> StoredRollup? = Some(StoredRollup {
     total: 7
     label: "week"
     internalId: 99
 })
 
-fn named() Rollup? = source().map(r => Rollup { ...r })
-fn bareFields() Rollup? = source().map(r => { ...r })
-fn implicitShape() Rollup? = source().map(r => { ...r })
-fn contextualNew() Rollup? = source().map(r => { ...r })
-fn namedMembers() Rollup? = source().map(r => Rollup { total: r.total, label: r.label })
-fn bareFieldMembers() Rollup? = source().map(r => { total: r.total, label: r.label })
-fn contextualNewMembers() Rollup? = source().map(r => { total: r.total, label: r.label })
+fn named() -> Rollup? = source().map(r => Rollup { ...r })
+fn bareFields() -> Rollup? = source().map(r => { ...r })
+fn implicitShape() -> Rollup? = source().map(r => { ...r })
+fn contextualNew() -> Rollup? = source().map(r => { ...r })
+fn namedMembers() -> Rollup? = source().map(r => Rollup { total: r.total, label: r.label })
+fn bareFieldMembers() -> Rollup? = source().map(r => { total: r.total, label: r.label })
+fn contextualNewMembers() -> Rollup? = source().map(r => { total: r.total, label: r.label })
 
-fn main() Unit {
+fn main() -> Unit {
     println(named()!.total)
     println(bareFields()!.total)
     println(implicitShape()!.total)
@@ -9209,13 +9209,13 @@ shape Label {
     label Str
 }
 
-fn view(point Point) Point = point
-fn project(value Point3D | Label) Point | Label = match value {
+fn view(point Point) -> Point = point
+fn project(value Point3D | Label) -> Point | Label = match value {
     case Point3D { x, y } => Point { x, y }
     case label Label => label
 }
 
-fn main() Unit {
+fn main() -> Unit {
     first3d = Point3D(1, 2, 3)
     second3d = Point3D(1, 2, 99)
     first Point = view(Point { ...first3d })
@@ -9326,7 +9326,7 @@ fn main() Unit {
             r#"
 module demo/genericadd
 
-fn mapItems[T](items [T], mapper fn(T) T) [T] {
+fn mapItems[T](items [T], mapper fn(T) -> T) -> [T] {
     out [T] = []
 
     for item <- items {
@@ -9336,7 +9336,7 @@ fn mapItems[T](items [T], mapper fn(T) T) [T] {
     out
 }
 
-fn main() Unit {
+fn main() -> Unit {
 }
 "#,
         )
@@ -9380,7 +9380,7 @@ fn main() Unit {
             r#"
 module demo/vectorvocabulary
 
-fn main() Unit {
+fn main() -> Unit {
     values = Vector(3, 1, 2)
     mapped = values.map(value => value * 10)
     filtered = values.filter(value => value > 1)
@@ -9448,17 +9448,17 @@ module demo/indexedcall
 class User {}
 
 class HandlerService {
-    stored [fn() Int]
+    stored [fn() -> Int]
 
-    get handlers [fn() Int] = stored
+    get handlers [fn() -> Int] = stored
 
-    fn echo[T](value T) T = value
+    fn echo[T](value T) -> T = value
 }
 
-fn metadata[T]() Type[T] = typeOf[T]
+fn metadata[T]() -> Type[T] = typeOf[T]
 
-fn main() Unit {
-    handlers [fn() Int] = [() => 26]
+fn main() -> Unit {
+    handlers [fn() -> Int] = [() => 26]
     index = 0
     service = HandlerService(handlers)
 
@@ -9527,7 +9527,7 @@ shape User {
     cost Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     users LinkedList[User] = LinkedList {}
     users.add(User { name: "Ada", cost: 3 })
     inserted Unit = users.insertAt(0, User { name: "Bob", cost: 2 }) !
@@ -9635,7 +9635,7 @@ fn main() Unit {
             r##"
 module demo/stringmethods
 
-fn main() Unit {
+fn main() -> Unit {
     literal Vector[Str] = "a.b".split(".")
     parts Vector[Str] = "  alpha, beta  ".trim().splitRegex("\s*,\s*")
     parts.add("gamma")
@@ -9838,35 +9838,35 @@ public class RepeatErrors {
             r#"
 module demo/mapassignment
 
-fn emptyMap() [Str: Int] = []
-fn mapSize(values [Str: Int]) Int = values.size
+fn emptyMap() -> [Str: Int] = []
+fn mapSize(values [Str: Int]) -> Int = values.size
 
 class Cache {
     private var values [Str: Int] = []
 
     new() {}
 
-    fn currentValue() Int = 7
+    fn currentValue() -> Int = 7
 
-    fn empty() [Str: Int] = []
+    fn empty() -> [Str: Int] = []
 
-    fn store(key Str) Unit {
+    fn store(key Str) -> Unit {
         values[key] := currentValue()
     }
 
-    fn adjust(key Str) Unit {
+    fn adjust(key Str) -> Unit {
         values[key] += 5
         values[key] -= 2
     }
 
-    fn reset() Unit {
+    fn reset() -> Unit {
         this.values := empty()
     }
 
-    fn lookup(key Str) Int = values[key] ?? -1
+    fn lookup(key Str) -> Int = values[key] ?? -1
 }
 
-fn main() Unit {
+fn main() -> Unit {
     cache = Cache()
     cache.store("answer")
     cache.adjust("answer")
@@ -9928,11 +9928,11 @@ fn main() Unit {
             r#"
 module demo/higharity
 
-fn apply7(f fn(Int, Int, Int, Int, Int, Int, Int) Int) Int {
+fn apply7(f fn(Int, Int, Int, Int, Int, Int, Int) -> Int) -> Int {
     f(1, 2, 3, 4, 5, 6, 7)
 }
 
-fn main() Unit {
+fn main() -> Unit {
     total Int = apply7((a, b, c, d, e, g, h) => a + b + c + d + e + g + h)
     println(total)
 }
@@ -10023,14 +10023,14 @@ class Article {
 }
 
 class Client {
-    fn connect(protocol Str = "https", host Str, port Int = 443) Str =
+    fn connect(protocol Str = "https", host Str, port Int = 443) -> Str =
         protocol + "://" + host + ":" + port.toStr()
 }
 
-fn connect(protocol Str = "https", host Str, port Int = 443) Str =
+fn connect(protocol Str = "https", host Str, port Int = 443) -> Str =
     protocol + "://" + host + ":" + port.toStr()
 
-fn main() Int {
+fn main() -> Int {
     x1 X1 = X1 { b: "one" }
     x2 X2 = X2("two")
     x3 X3 = X3 { a: "three", c: "four" }
@@ -10109,7 +10109,7 @@ module demo/argumentorder
 class Recorder {
     values [Int] = []
 
-    fn mark(value Int) Int {
+    fn mark(value Int) -> Int {
         this.values.add(value)
         value
     }
@@ -10133,12 +10133,12 @@ class ExplicitPair {
 class Service {
     recorder Recorder
 
-    fn send(request Int) Int {
+    fn send(request Int) -> Int {
         this.recorder.mark(3)
         request
     }
 
-    fn combine(first Int, second Int) Int {
+    fn combine(first Int, second Int) -> Int {
         this.recorder.mark(4)
         first * 10 + second
     }
@@ -10147,22 +10147,22 @@ class Service {
 class Harness {
     recorder Recorder
 
-    fn makeService() Service {
+    fn makeService() -> Service {
         this.recorder.mark(1)
         Service(this.recorder)
     }
 
-    fn makeRequest() Int = this.recorder.mark(2)
+    fn makeRequest() -> Int = this.recorder.mark(2)
 }
 
-fn combine(first Int, second Int) Int = first * 10 + second
+fn combine(first Int, second Int) -> Int = first * 10 + second
 
-fn collect(prefix Int, values [Int] vararg) Int =
+fn collect(prefix Int, values [Int] vararg) -> Int =
     prefix + values.fold(0, (sum, value) => sum + value)
 
-fn keep(first Int, second fn() Int) Int = first
+fn keep(first Int, second fn() -> Int) -> Int = first
 
-fn main() Int {
+fn main() -> Int {
     callRecorder = Recorder {}
     combined = combine(
         second = callRecorder.mark(2),
@@ -10287,29 +10287,29 @@ class Holder {
 class Rank with Comparable[Rank] {
     value Int
 
-    fn compareTo(other Rank) Int = value.compareTo(other.value)
+    fn compareTo(other Rank) -> Int = value.compareTo(other.value)
 }
 
 class GuardTracker {
     var calls Int = 0
 
-    fn allowed() Bool {
+    fn allowed() -> Bool {
         this.calls += 1
         false
     }
 }
 
-fn add(left Int, right Int) Int {
+fn add(left Int, right Int) -> Int {
     result Int = left + right
     result
 }
 
-fn choose(tracker GuardTracker) Str = match (0, 0) {
+fn choose(tracker GuardTracker) -> Str = match (0, 0) {
     case (0, _) | (_, 0) if tracker.allowed() => "accepted"
     case _ => "rejected"
 }
 
-fn main() Int {
+fn main() -> Int {
     value Int = add(2, 3)
     println(value)
 

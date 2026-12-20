@@ -9864,14 +9864,14 @@ mod tests {
 
             use lume/json/{Json, JsonValue}
 
-            fn readRichText() Result[Str, Str] {
+            fn readRichText() -> Result[Str, Str] {
                 value JsonValue = try Json.decode[JsonValue](
                     "{\"content\":[{\"value\":\" Rich text \"}]}"
                 )
                 Ok(Json.textContent(value))
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(readRichText()!)
             }
             "#,
@@ -10106,7 +10106,7 @@ mod tests {
                     this.count = count
                 }
 
-                fn bump(delta Int) Int {
+                fn bump(delta Int) -> Int {
                     this.count += delta
                     return this.count
                 }
@@ -10115,7 +10115,7 @@ mod tests {
 
             seed Int = 1
 
-            fn run() Int {
+            fn run() -> Int {
                 c Counter = Counter(seed)
                 return c.bump(2)
             }
@@ -10144,10 +10144,10 @@ mod tests {
                 value Int = 11
             }
 
-            fn noop() Unit {}
+            fn noop() -> Unit {}
             fn noop2() = {}
 
-            fn main() Unit {
+            fn main() -> Unit {
                 counter Counter = new()
                 defaulted Defaulted = new()
                 values Vector[Str] = new()
@@ -10157,7 +10157,7 @@ mod tests {
                 widened Any = nothing
                 positional { x Int, y Int } = new(1, 2)
                 reversed { y Int, x Int } = new(3, 4)
-                callback fn() Unit = () => {}
+                callback fn() -> Unit = () => {}
                 callback()
                 noop()
                 noop2()
@@ -10211,7 +10211,7 @@ mod tests {
                 counts [Str: Int]
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 config Config = {
                     enabled: false
                     retries: RetrySettings()
@@ -10260,11 +10260,11 @@ mod tests {
                 class Worker {
                     name Str
 
-                    fn point(x Int) Point = Point(x)
+                    fn point(x Int) -> Point = Point(x)
                 }
 
                 interface Reader {
-                    fn read() Str
+                    fn read() -> Str
                 }
 
                 object Defaults {
@@ -10275,23 +10275,23 @@ mod tests {
                     value Str
                 }
 
-                fn worker(name Str) Worker = Worker(name)
-                fn point(x Int) Point = Point(x)
-                fn workerName(worker Worker) Str = match worker {
+                fn worker(name Str) -> Worker = Worker(name)
+                fn point(x Int) -> Point = Point(x)
+                fn workerName(worker Worker) -> Str = match worker {
                     case Worker { name } => name
                 }
             }
 
-            fn qualifiedWorkerName(worker Namespace.Worker) Str = match worker {
+            fn qualifiedWorkerName(worker Namespace.Worker) -> Str = match worker {
                 case Namespace.Worker { name } => name
             }
 
             class TextReader with Namespace.Reader {
-                fn read() Str = "!"
+                fn read() -> Str = "!"
             }
 
             @Namespace.Label { value: "entry" }
-            fn run() Str {
+            fn run() -> Str {
                 namespace = Namespace()
                 worker Namespace.Worker = namespace.worker("Ada")
                 point Namespace.Point = worker.point(7)
@@ -10317,10 +10317,10 @@ mod tests {
                     class Parsed { text Text }
                     | object Empty {}
 
-                fn parse(text Text) Outcome = Outcome.Parsed(text)
+                fn parse(text Text) -> Outcome = Outcome.Parsed(text)
             }
 
-            fn run() Str {
+            fn run() -> Str {
                 outcome Parser.Outcome = Parser().parse("ok")
                 return match outcome {
                     case Parsed { text } => text
@@ -10346,7 +10346,7 @@ mod tests {
                 get quadrupled Int = doubled * 2
             }
 
-            fn run() Int {
+            fn run() -> Int {
                 counter Counter = Counter(6)
                 return counter.quadrupled
             }
@@ -10363,11 +10363,11 @@ mod tests {
         let program = lower_inline(
             r#"
             class Factory {
-                get creator fn(Int) Int = (value Int) => value + 1
+                get creator fn(Int) -> Int = (value Int) => value + 1
                 get implicitCall Int = creator(4)
             }
 
-            fn run() Int {
+            fn run() -> Int {
                 factory Factory = Factory()
                 return factory.creator(5) + factory.implicitCall
             }
@@ -10386,10 +10386,10 @@ mod tests {
             class Box with Eq[Box] {
                 value Int
 
-                fn equals(other Box) Bool = this.value == other.value
+                fn equals(other Box) -> Bool = this.value == other.value
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 first = Box(1)
                 alias = first
                 separate = Box(1)
@@ -10436,7 +10436,7 @@ mod tests {
                 x Int
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 point = Point(1, "one")
                 same = ReorderedPoint("one", 1)
                 different = ReorderedPoint("two", 2)
@@ -10472,7 +10472,7 @@ mod tests {
                 id Int
                 note Str
 
-                fn equals(other Key) Bool = this.id == other.id
+                fn equals(other Key) -> Bool = this.id == other.id
             }
 
             shape WrappedKey {
@@ -10483,7 +10483,7 @@ mod tests {
                 id Int
                 private note Str = "hidden"
 
-                fn equals(other PrivateEntry) Bool = this.id == other.id
+                fn equals(other PrivateEntry) -> Bool = this.id == other.id
             }
 
             shape PrivateKey with Hashed[PrivateKey] {
@@ -10491,11 +10491,11 @@ mod tests {
                 note Str
                 private marker Int = 0
 
-                fn equals(other PrivateKey) Bool = this.id == other.id
-                fn hash() Int = this.id
+                fn equals(other PrivateKey) -> Bool = this.id == other.id
+                fn hash() -> Int = this.id
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(WrappedKey(Key(1, "left")) == WrappedKey(Key(1, "right")))
                 println(WrappedKey(Key(1, "left")) == WrappedKey(Key(2, "left")))
                 println(PrivateEntry(1) == PrivateEntry(1))
@@ -10527,28 +10527,28 @@ mod tests {
             class Account with Eq[Account] {
                 id Int
 
-                fn equals(other Account) Bool = this.id == other.id
+                fn equals(other Account) -> Bool = this.id == other.id
             }
 
             interface Identified with Eq[Identified] {
-                fn code() Int
+                fn code() -> Int
             }
 
             class Entry with Identified {
                 value Int
 
-                fn code() Int = this.value
-                fn equals(other Identified) Bool = this.value == other.code()
+                fn code() -> Int = this.value
+                fn equals(other Identified) -> Bool = this.value == other.code()
             }
 
             class AlternateEntry with Identified {
                 value Int
 
-                fn code() Int = this.value
-                fn equals(other Identified) Bool = this.value == other.code()
+                fn code() -> Int = this.value
+                fn equals(other Identified) -> Bool = this.value == other.code()
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(Account(1) == Account(1))
                 println(Account(1) != Account(2))
                 left Identified = Entry(1)
@@ -10582,8 +10582,8 @@ mod tests {
                 id Int
                 note Str
 
-                fn equals(other Key) Bool = this.id == other.id
-                fn hash() Int = this.id
+                fn equals(other Key) -> Bool = this.id == other.id
+                fn hash() -> Int = this.id
             }
 
             shape WrappedKey {
@@ -10594,7 +10594,7 @@ mod tests {
                 shape Chosen { key Key }
                 | object Missing {}
 
-            fn main() Unit {
+            fn main() -> Unit {
                 left = Key(1, "left")
                 right = Key(1, "right")
 
@@ -10644,10 +10644,10 @@ mod tests {
             }
 
             ext User {
-                fn label() Str = this.name + ":" + this.age.toStr()
+                fn label() -> Str = this.name + ":" + this.age.toStr()
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 user = User { name: "Ada", age: 36 }
                 println(user.label())
             }
@@ -10663,10 +10663,10 @@ mod tests {
     fn runs_trailing_block_as_explicit_zero_arg_lambda_argument() {
         let program = lower_inline(
             r#"
-            fn process(f fn() Unit) Unit = f()
-            fn compute(f fn() Int) Int = f()
+            fn process(f fn() -> Unit) -> Unit = f()
+            fn compute(f fn() -> Int) -> Int = f()
 
-            fn main() Unit {
+            fn main() -> Unit {
                 process { () => println("hehe") }
                 println(compute { () => 42 })
             }
@@ -10682,7 +10682,7 @@ mod tests {
     fn runs_range_loops_and_println() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 range IntRange = Range(1, 4)
                 OS.println("bounds", range.start, range.end, range.step)
                 var total Int = 0
@@ -10725,7 +10725,7 @@ mod tests {
     fn rejects_zero_step_ranges() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 for item <- Range(0, 3, 0) {
                     println(item)
                 }
@@ -10759,7 +10759,7 @@ mod tests {
 }
 
 
-            fn main() Unit {
+            fn main() -> Unit {
                 ada User = User("Ada")
                 ben User = User { age: 12, name: "Ben" }
                 OS.println(ada.name, ada.age)
@@ -10789,7 +10789,7 @@ mod tests {
                 }
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 payload = { x: 7 }
 
                 implicitFromValue = Holder(payload)
@@ -10816,8 +10816,8 @@ mod tests {
     fn runs_defaulted_function_and_method_parameters() {
         let program = lower_inline(
             r#"
-            fn increment(value Int, amount Int = 1) Int = value + amount
-            fn isMissing(value Int? = None) Bool = value.isEmpty
+            fn increment(value Int, amount Int = 1) -> Int = value + amount
+            fn isMissing(value Int? = None) -> Bool = value.isEmpty
 
             class Counter {
                 value Int
@@ -10826,10 +10826,10 @@ mod tests {
                     this.value = value
                 }
 
-                fn add(amount Int = 1) Int = this.value + amount
+                fn add(amount Int = 1) -> Int = this.value + amount
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 counter Counter = Counter(10)
                 println(increment(4), increment(4, 3))
                 println(counter.add(), counter.add(5))
@@ -10850,7 +10850,7 @@ mod tests {
             class Recorder {
                 values [Int] = []
 
-                fn mark(value Int) Int {
+                fn mark(value Int) -> Int {
                     this.values.add(value)
                     value
                 }
@@ -10874,12 +10874,12 @@ mod tests {
             class Service {
                 recorder Recorder
 
-                fn send(request Int) Int {
+                fn send(request Int) -> Int {
                     this.recorder.mark(3)
                     request
                 }
 
-                fn combine(first Int, second Int) Int {
+                fn combine(first Int, second Int) -> Int {
                     this.recorder.mark(4)
                     first * 10 + second
                 }
@@ -10888,22 +10888,22 @@ mod tests {
             class Harness {
                 recorder Recorder
 
-                fn makeService() Service {
+                fn makeService() -> Service {
                     this.recorder.mark(1)
                     Service(this.recorder)
                 }
 
-                fn makeRequest() Int = this.recorder.mark(2)
+                fn makeRequest() -> Int = this.recorder.mark(2)
             }
 
-            fn combine(first Int, second Int) Int = first * 10 + second
+            fn combine(first Int, second Int) -> Int = first * 10 + second
 
-            fn collect(prefix Int, values [Int] vararg) Int =
+            fn collect(prefix Int, values [Int] vararg) -> Int =
                 prefix + values.fold(0, (sum, value) => sum + value)
 
-            fn keep(first Int, second fn() Int) Int = first
+            fn keep(first Int, second fn() -> Int) -> Int = first
 
-            fn main() Unit {
+            fn main() -> Unit {
                 callRecorder = Recorder {}
                 combined = combine(
                     second = callRecorder.mark(2),
@@ -11013,14 +11013,14 @@ mod tests {
             }
 
             class Client {
-                fn connect(protocol Str = "https", host Str, port Int = 443) Str =
+                fn connect(protocol Str = "https", host Str, port Int = 443) -> Str =
                     protocol + "://" + host + ":" + port.toStr()
             }
 
-            fn connect(protocol Str = "https", host Str, port Int = 443) Str =
+            fn connect(protocol Str = "https", host Str, port Int = 443) -> Str =
                 protocol + "://" + host + ":" + port.toStr()
 
-            fn main() Unit {
+            fn main() -> Unit {
                 x1 X1 = X1 { b: "one" }
                 x2 X2 = X2("two")
                 x3 X3 = X3 { a: "three", c: "four" }
@@ -11065,13 +11065,13 @@ mod tests {
                     this.segments = segments
                 }
 
-                fn size() Int = this.segments.size
+                fn size() -> Int = this.segments.size
 
-                fn firstOr(value Str) Str = this.segments.at(0) ?? value
+                fn firstOr(value Str) -> Str = this.segments.at(0) ?? value
 }
 
 
-            fn run() Str {
+            fn run() -> Str {
                 empty Path = Path()
                 path Path = Path("usr", "local", "bin")
                 return empty.size() + ":" + path.size() + ":" + path.firstOr("?")
@@ -11096,7 +11096,7 @@ mod tests {
                 }
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 set Set[Str] = new()
                 map Map[Str, Int] = Map[Str, Int]()
                 inferred = Box("hello")
@@ -11123,12 +11123,12 @@ mod tests {
     fn runs_explicit_generic_calls_with_complete_type_arguments() {
         let program = lower_inline(
             r#"
-            fn keepValue[T](value T) T = value
+            fn keepValue[T](value T) -> T = value
 
-            fn main() Unit {
+            fn main() -> Unit {
                 optional Int? = keepValue[Int?](^5)
                 namedOptional Option[Int] = keepValue[Option[Int]](^6)
-                callback fn(Int) Int = keepValue[fn(Int) Int]((value Int) => value + 1)
+                callback fn(Int) -> Int = keepValue[fn(Int) -> Int]((value Int) => value + 1)
 
                 println(optional!, namedOptional!, callback(41))
             }
@@ -11155,21 +11155,21 @@ mod tests {
                 label Str
             }
 
-            fn source() StoredRollup? = Some(StoredRollup {
+            fn source() -> StoredRollup? = Some(StoredRollup {
                 total: 7
                 label: "week"
                 internalId: 99
             })
 
-            fn named() Rollup? = source().map(r => Rollup { ...r })
-            fn bareFields() Rollup? = source().map(r => { ...r })
-            fn implicitShape() Rollup? = source().map(r => { ...r })
-            fn contextualNew() Rollup? = source().map(r => { ...r })
-            fn namedMembers() Rollup? = source().map(r => Rollup { total: r.total, label: r.label })
-            fn bareFieldMembers() Rollup? = source().map(r => { total: r.total, label: r.label })
-            fn contextualNewMembers() Rollup? = source().map(r => { total: r.total, label: r.label })
+            fn named() -> Rollup? = source().map(r => Rollup { ...r })
+            fn bareFields() -> Rollup? = source().map(r => { ...r })
+            fn implicitShape() -> Rollup? = source().map(r => { ...r })
+            fn contextualNew() -> Rollup? = source().map(r => { ...r })
+            fn namedMembers() -> Rollup? = source().map(r => Rollup { total: r.total, label: r.label })
+            fn bareFieldMembers() -> Rollup? = source().map(r => { total: r.total, label: r.label })
+            fn contextualNewMembers() -> Rollup? = source().map(r => { total: r.total, label: r.label })
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(named()!.total)
                 println(bareFields()!.total)
                 println(implicitShape()!.total)
@@ -11221,9 +11221,9 @@ mod tests {
                 y Int = 42
             }
 
-            fn view(point Point) Point = point
+            fn view(point Point) -> Point = point
 
-            fn main() Unit {
+            fn main() -> Unit {
                 first3d = Point3D(1, 2, 3)
                 second3d = Point3D(1, 2, 99)
                 first Point = view(Point { ...first3d })
@@ -11311,19 +11311,19 @@ mod tests {
                 label Str
             }
 
-            fn project(value XYZ | Label) XY | Label = match value {
+            fn project(value XYZ | Label) -> XY | Label = match value {
                 case XYZ { x, y } => XY { x, y }
                 case label Label => label
             }
 
-            fn printSelected(value XY | X) Unit {
+            fn printSelected(value XY | X) -> Unit {
                 match value {
                     case XY { x, y } => println("xy", x, y)
                     case X { x } => println("x", x)
                 }
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 wider = XYZ(1, 2, 3)
                 unique XY | Label = XY { ...wider }
                 exact XY | X = Position(4, 5)
@@ -11359,13 +11359,13 @@ mod tests {
                     this.items = Array(left, right)
                 }
 
-                fn [](index Int) Int = this.items[index]
-                fn +(other Vec) Vec = Vec(this[0] + other[0], this[1] + other[1])
-                fn -() Vec = Vec(-this[0], -this[1])
+                fn [](index Int) -> Int = this.items[index]
+                fn +(other Vec) -> Vec = Vec(this[0] + other[0], this[1] + other[1])
+                fn -() -> Vec = Vec(-this[0], -this[1])
 }
 
 
-            fn main() Unit {
+            fn main() -> Unit {
                 items = Vector(1, 2)
                 items.add(3)
                 items.addAll(Vector(4, 5))
@@ -11407,7 +11407,7 @@ mod tests {
     fn preserves_integer_precision_and_defined_numeric_edge_behavior() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 low Int = 9007199254740992
                 high Int = 9007199254740993
 
@@ -11448,7 +11448,7 @@ mod tests {
         ] {
             let program = lower_inline(&format!(
                 r#"
-                fn main() Unit {{
+                fn main() -> Unit {{
                     println({expression})
                 }}
                 "#
@@ -11521,7 +11521,7 @@ mod tests {
     fn runs_list_remove_first_and_seeded_fold() {
         let program = lower_inline(
             r#"
-            fn main() Int {
+            fn main() -> Int {
                 values = Vector(1, 2, 3)
                 values.removeFirst()
                 return values.fold(0, (acc, value) => acc + value)
@@ -11545,13 +11545,13 @@ mod tests {
                 private queue [Str] = []
 
 
-                fn current() Int = this.currentTick
-                fn queued() Int = this.queue.size
-                fn entries() Int = this.map.size
+                fn current() -> Int = this.currentTick
+                fn queued() -> Int = this.queue.size
+                fn entries() -> Int = this.map.size
 }
 
 
-            fn main() Int {
+            fn main() -> Int {
                 manager = OrderManager {}
                 return manager.current() + manager.queued() + manager.entries()
             }
@@ -11574,11 +11574,11 @@ mod tests {
                 balance Int
                 private cache Int = 7
 
-                fn label() Str = this.owner + ":" + this.region + ":" + this.balance.toStr()
-                fn cacheValue() Int = this.cache
+                fn label() -> Str = this.owner + ":" + this.region + ":" + this.balance.toStr()
+                fn cacheValue() -> Int = this.cache
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 positional = Account("Ada", 10)
                 named = Account { owner: "Ben", balance: 20 }
                 println(positional.label(), positional.cacheValue())
@@ -11600,7 +11600,7 @@ mod tests {
                 quantity Int
             }
 
-            fn main() Int {
+            fn main() -> Int {
                 maybeOrder = Some(
                     Order {
                         quantity: 7
@@ -11622,12 +11622,12 @@ mod tests {
     fn runs_match_for_yield_and_try() {
         let program = lower_inline(
             r#"
-            fn countItems(items [Int]) Option[Int] {
+            fn countItems(items [Int]) -> Option[Int] {
                 count = try Some(items.size)
                 Some(count)
             }
 
-            fn main() Int {
+            fn main() -> Int {
                 items = for item <- [1, 2, 3] yield {
                     item + 1
                 }
@@ -11660,7 +11660,7 @@ mod tests {
     fn runs_nested_imperative_for_loops() {
         let program = lower_inline(
             r#"
-            fn main() Int {
+            fn main() -> Int {
                 var total Int = 0
                 for left <- [1, 2] {
                     for right <- [10, 20] do if left < right {
@@ -11684,13 +11684,13 @@ mod tests {
             class Guard {
                 var calls Int = 0
 
-                fn allowed() Bool {
+                fn allowed() -> Bool {
                     this.calls += 1
                     false
                 }
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 tracker = Guard {}
                 result = match (0, 0) {
                     case (0, _) | (_, 0) if tracker.allowed() => "accepted"
@@ -11714,7 +11714,7 @@ mod tests {
                 value Float
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 intLabel = match -1 {
                     case -1 => "negative int"
                     case 0 => "zero"
@@ -11753,7 +11753,7 @@ mod tests {
 }
 
 
-            fn main() Unit {
+            fn main() -> Unit {
                 users = Vector(
                     SecretUser("Mira", "secret-1", "Portland"),
                     SecretUser("Ada", "secret-2", "London")
@@ -11784,7 +11784,7 @@ mod tests {
     fn runs_option_and_result_methods() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 some = Some(5)
                 none = None
                 ok = Ok(9)
@@ -11806,7 +11806,7 @@ mod tests {
     fn runs_string_interpolation_multiline_strings_and_printf() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 name Str = "world"
                 count Int = 6
                 text Str = """
@@ -11839,7 +11839,7 @@ $name
     fn runs_simple_string_interpolation_identifier_shapes() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 user_name Str = "Ada"
                 _name Str = "hidden"
                 name2 Str = "second"
@@ -11857,7 +11857,7 @@ $name
     fn runs_string_char_access_methods() {
         let program = lower_inline(
             r##"
-            fn main() Unit {
+            fn main() -> Unit {
                 word Str = "apple"
                 first Char = word.charAt(0)!
                 let second <- word.charAt(1) else panic("expected second character")
@@ -11970,7 +11970,7 @@ $name
     fn runs_collection_from_add_and_add_all_methods() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 base = [1, 2]
                 grown = Vector.from(base)
                 grown.add(3)
@@ -12004,7 +12004,7 @@ $name
     fn collection_flat_map_accepts_any_iterable_result() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 vector [Int] = [1, 2].flatMap(value => Some(value))
                 setSource Set[Int] = Set()
                 setSource.add(1)
@@ -12031,7 +12031,7 @@ $name
     fn runs_vector_fill_and_generate_factories() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 filled = Vector.fill(2, 7)
                 filled.add(9)
                 generated = Vector.generate(3, index => index * 2)
@@ -12051,7 +12051,7 @@ $name
     fn runs_linked_list_and_unsafe_extract() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 values LinkedList[Int] = LinkedList {}
                 values.add(5)
                 values.add(8)
@@ -12077,7 +12077,7 @@ $name
     fn unsafe_extract_panics_on_missing_value() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 missing Option[Int] = None
                 println(missing !)
             }
@@ -12104,7 +12104,7 @@ $name
                 age Int
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 user User = User { name: "Mira", location: "Portland", age: 29 }
 
                 let { name, location } = user
@@ -12131,7 +12131,7 @@ $name
     fn runs_trailing_block_lambda_call_syntax() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 empty [Int] = []
                 mappedEmpty = empty.map { value => value + 5 }
 
@@ -12356,7 +12356,7 @@ $name
                 }
 
             ext Color {
-                fn isReddish() Bool = match this {
+                fn isReddish() -> Bool = match this {
                     case Black { temperature } => temperature % 5 == 0
                     case Red { temperature } => temperature % 5 == 0
                 }
@@ -12367,13 +12367,13 @@ $name
                 | class SomeX { value T }
 
             ext OptionX[T] {
-                fn isDefined() Bool = match this {
+                fn isDefined() -> Bool = match this {
                     case SomeX { value: _ } => true
                     case NoneX => false
                 }
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 black = Color.Black()
                 someInt = OptionX.SomeX(5)
                 noneInt = OptionX.NoneX
@@ -12399,7 +12399,7 @@ $name
                 | object Blue {}
 
             ext Color {
-                fn label() Str = match this {
+                fn label() -> Str = match this {
                     case Color.Red => "red"
                     case Color.Blue => "blue"
                 }
@@ -12408,11 +12408,11 @@ $name
             object Color {
 
 
-                fn palette() Str = "palette"
+                fn palette() -> Str = "palette"
 }
 
 
-            fn main() Unit {
+            fn main() -> Unit {
                 color Color = Color.Red
                 OS.println(color.label())
                 OS.println(Color.palette())
@@ -12436,11 +12436,11 @@ $name
             object Box {
 
 
-                fn from(value Int) Box = Box { value: value }
+                fn from(value Int) -> Box = Box { value: value }
 }
 
 
-            fn main() Unit {
+            fn main() -> Unit {
                 box = Box.from(7)
                 OS.println(box.value)
             }
@@ -12456,18 +12456,18 @@ $name
     fn runs_composed_control_flow_expressions_at_block_tail() {
         let program = lower_inline(
             r#"
-            fn ifAnswer(flag Bool) Int {
+            fn ifAnswer(flag Bool) -> Int {
                 if flag { 40 } else { 0 } + 2
             }
 
-            fn matchAnswer(flag Bool) Int {
+            fn matchAnswer(flag Bool) -> Int {
                 match flag {
                     case true => 40
                     case false => 0
                 } + 2
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(ifAnswer(true), ifAnswer(false))
                 println(matchAnswer(true), matchAnswer(false))
             }
@@ -12483,7 +12483,7 @@ $name
     fn runs_multiline_type_tests_in_conditions() {
         let program = lower_inline(
             r#"
-            fn classify(value Any) Int {
+            fn classify(value Any) -> Int {
                 if value is
                     Str {
                     return 1
@@ -12496,7 +12496,7 @@ $name
                 3
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(classify("text"), classify(true), classify(5))
             }
             "#,
@@ -12511,9 +12511,9 @@ $name
     fn runs_unit_lambda_body_after_newline() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
-                sameLine fn() Unit = () => {}
-                nextLine fn() Unit = () =>
+            fn main() -> Unit {
+                sameLine fn() -> Unit = () => {}
+                nextLine fn() -> Unit = () =>
                     {}
 
                 sameLine()
@@ -12532,7 +12532,7 @@ $name
     fn runs_parse_and_list_string_helpers() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 values = ["btc", "usd"]
                 labels = Set("btc", "usd")
                 linked = LinkedList("btc", "usd")
@@ -12570,7 +12570,7 @@ $name
             r#"
 module app
 
-fn main() Unit {
+fn main() -> Unit {
     whole Int = 9
     fraction Float = 2.25
     one Float = 1.0
@@ -12609,7 +12609,7 @@ fn main() Unit {
     fn runs_intrinsic_numeric_limit_members() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 println(Int.MIN)
                 println(Int.MAX)
                 println(Float.MIN < 0.0)
@@ -12631,7 +12631,7 @@ fn main() Unit {
     fn runs_option_when_static_helper() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 someValue = Option.when(true, 7)
                 noValue = Option.when(false, 7)
                 OS.println(someValue !)
@@ -12663,7 +12663,7 @@ fn main() Unit {
                 object NoneX {}
                 | class SomeX { value Int }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 amount Amount = Amount(42, "hello")
                 pair PairBox = PairBox(5, 9)
                 values [MaybeInt] = [MaybeInt.SomeX(1), MaybeInt.NoneX, MaybeInt.SomeX(3)]
@@ -12701,7 +12701,7 @@ fn main() Unit {
                 count Int
 
 
-                fn multiple(other Amount) Amount = Amount {
+                fn multiple(other Amount) -> Amount = Amount {
                     amount: this.amount * other.amount
                     description: this.description + " " + other.description
                     count: 0
@@ -12714,7 +12714,7 @@ fn main() Unit {
             a3 Amount = { ...a2, amount: 101, description: a2.description + " updated" }
             a4 Amount = { ...a3, amount: 102, count: 7 }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 OS.println(a2.amount, a2.description)
                 OS.println(a3.amount, a3.description)
                 OS.println(a4.amount, a4.description)
@@ -12735,7 +12735,7 @@ fn main() Unit {
     fn resolves_shape_spread_collisions_at_runtime() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 point = { x: 1, y: 2 }
                 dot = { x: 3, time: 4 }
                 selected = { ...point, ...dot, x: point.x }
@@ -12768,7 +12768,7 @@ fn main() Unit {
 }
 
 
-            fn main() Unit {
+            fn main() -> Unit {
                 portfolio = Portfolio {}
                 OS.println(portfolio.assets.makeStr("-"))
                 OS.println(portfolio.assetCount)
@@ -12803,7 +12803,7 @@ fn main() Unit {
                 object NoneX {}
                 | class SomeX { value Amount }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 apple = Apple(12)
                 OS.println(match MaybeApple.SomeX(apple) {
                     case MaybeApple.SomeX { value: Apple { size } } => "apple " + size
@@ -12827,18 +12827,18 @@ fn main() Unit {
     fn runs_composed_control_flow_expressions() {
         let program = lower_inline(
             r#"
-            fn answer() Int =
+            fn answer() -> Int =
                 { 40 } + 2
 
-            fn render() Str =
+            fn render() -> Str =
                 { 42 }.toStr()
 
-            fn choose(flag Bool) Int = match flag {
+            fn choose(flag Bool) -> Int = match flag {
                 case true => { 40 } + 2
                 case false => 0
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 ifValue = if true { 10 } else { 20 } - 1
                 matchValue = match false {
                     case true => 10
@@ -12865,7 +12865,7 @@ fn main() Unit {
     fn runs_mixed_boolean_and_let_condition_clauses() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 maybe Int? = Some(4)
 
                 selected = if true && let value <- maybe && value > 3 {
@@ -12902,7 +12902,7 @@ fn main() Unit {
     fn preserves_boolean_precedence_in_control_flow_headers() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 a = true
                 b = false
                 c = false
@@ -12933,7 +12933,7 @@ fn main() Unit {
     fn runs_if_unwrap_bindings() {
         let program = lower_inline(
             r#"
-            fn main() Int {
+            fn main() -> Int {
                 values = [7]
                 if let Some { value } = values.at(0) {
                     OS.println("binding " + value)
@@ -12960,7 +12960,7 @@ fn main() Unit {
                 right Int
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 pair Pair = Pair(5, 9)
                 let Pair { left as item, right as other } = pair
                 OS.println("let", item + other)
@@ -13011,7 +13011,7 @@ fn main() Unit {
     fn runs_let_else_panic_pattern_bindings() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 first Option[Int] = Some(5)
                 let Some { value } = first else panic("expected first value")
                 OS.println("let-panic", value)
@@ -13028,7 +13028,7 @@ fn main() Unit {
     fn runs_assert_runtime_calls() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 split = "BTC-USD-5.0".split("-")
                 assert(split.size == 3)
                 assert(split.size == 3, "split should have 3 parts")
@@ -13047,9 +13047,9 @@ fn main() Unit {
     fn runs_get_as_a_named_argument() {
         let program = lower_inline(
             r#"
-            fn echo(get Int) Int = get
+            fn echo(get Int) -> Int = get
 
-            fn main() Unit {
+            fn main() -> Unit {
                 println(echo(5))
                 println(echo(get = 6))
             }
@@ -13065,7 +13065,7 @@ fn main() Unit {
     fn fails_assert_runtime_call_with_message() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 assert(false, "split must have 3 parts")
             }
             "#,
@@ -13085,7 +13085,7 @@ fn main() Unit {
     fn fails_assert_runtime_call_with_default_message() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 assert(false)
             }
             "#,
@@ -13105,7 +13105,7 @@ fn main() Unit {
     fn runs_regex_string_split() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 literal Vector[Str] = "a.b".split(".")
                 assert(literal.size == 2)
                 assert(literal[0] == "a")
@@ -13132,7 +13132,7 @@ fn main() Unit {
     fn runs_string_empty_checks() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 OS.println("".isEmpty)
                 OS.println("lume".nonEmpty)
                 OS.println("".nonEmpty)
@@ -13150,7 +13150,7 @@ fn main() Unit {
     fn runs_trailing_block_lambda_with_multiline_body() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 items = [1, 2, 3]
                 items.forEach { item =>
                     plusOne = item + 1
@@ -13170,25 +13170,25 @@ fn main() Unit {
         let program = lower_inline(
             r#"
             interface Reader {
-                fn read() Str
+                fn read() -> Str
             }
 
             interface Closer {
-                fn close() Unit
+                fn close() -> Unit
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 handler = object with Reader, Closer {
                     source Str = "x"
 
-                    fn read() Str = source
-                    fn close() Unit = OS.println("closed")
+                    fn read() -> Str = source
+                    fn close() -> Unit = OS.println("closed")
                 }
 
                 soloReader Reader = object with Reader {
                     source Str = "solo"
 
-                    fn read() Str = source
+                    fn read() -> Str = source
                 }
 
                 OS.println(handler.read())
@@ -13228,10 +13228,10 @@ fn main() Unit {
                 label Str
             }
 
-            fn readId(value Identified[Int]) Int = value.id
-            fn readLabel(value Labeled) Str = value.label
+            fn readId(value Identified[Int]) -> Int = value.id
+            fn readLabel(value Labeled) -> Str = value.label
 
-            fn main() Unit {
+            fn main() -> Unit {
                 user Identified[Int] = User(7, "Ada")
                 snapshot Identified[Int] = Snapshot(8)
                 anonymous Identified[Int] = object with Identified[Int] {
@@ -13255,27 +13255,27 @@ fn main() Unit {
         let program = lower_inline(
             r#"
             interface Hopper {
-                fn hop() Str
+                fn hop() -> Str
             }
 
             mixin Hopping with Hopper {
-                fn hop() Str = "hop"
+                fn hop() -> Str = "hop"
             }
 
             interface FirstChoice {
-                fn choose() Str
+                fn choose() -> Str
             }
 
             interface SecondChoice {
-                fn choose() Str
+                fn choose() -> Str
             }
 
             mixin FirstImplementation with FirstChoice {
-                fn choose() Str = "first"
+                fn choose() -> Str = "first"
             }
 
             mixin SecondImplementation with SecondChoice {
-                fn choose() Str = "second"
+                fn choose() -> Str = "second"
             }
 
             class Rabbit with Hopper { mix Hopping }
@@ -13283,10 +13283,10 @@ fn main() Unit {
             class PreferFirst with FirstChoice, SecondChoice {
                 mix FirstImplementation
                 mix SecondImplementation
-                fn choose() Str = "first"
+                fn choose() -> Str = "first"
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 rabbit = Rabbit {}
                 prefer = PreferFirst {}
                 OS.println(rabbit.hop())
@@ -13322,11 +13322,11 @@ fn main() Unit {
     fn runs_mixin_aliases_inside_local_functions() {
         let program = lower_inline(
             r#"
-            mixin Parts { fn process(value Str) Str = "original " + value }
+            mixin Parts { fn process(value Str) -> Str = "original " + value }
             class Pipeline {
                 mix Parts as parts
-                fn process(value Str) Str {
-                    fn invoke(input Str) Str = parts.process(input)
+                fn process(value Str) -> Str {
+                    fn invoke(input Str) -> Str = parts.process(input)
                     invoke(value)
                 }
             }
@@ -13367,18 +13367,18 @@ fn main() Unit {
                 | object Empty {}
 
             ext Outcome {
-                fn tag() Str = match this {
+                fn tag() -> Str = match this {
                     case Left { tag } => tag
                     case Empty => ""
                 }
             }
 
-            fn boom() Bool {
+            fn boom() -> Bool {
                 OS.println("boom")
                 true
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 left = Outcome.Left("bad")
                 if true || boom() {
                     OS.println(left.tag())
@@ -13396,11 +13396,11 @@ fn main() Unit {
     fn runs_defer_at_callable_exit_not_block_exit() {
         let program = lower_inline(
             r#"
-            fn cleanup(label Str) Unit {
+            fn cleanup(label Str) -> Unit {
                 OS.println(label)
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 defer cleanup("outer")
                 {
                     defer cleanup("inner")
@@ -13420,7 +13420,7 @@ fn main() Unit {
     fn runs_defer_before_return_and_freezes_return_value() {
         let program = lower_inline(
             r#"
-            fn compute() Int {
+            fn compute() -> Int {
                 var current Int = 1
                 defer {
                     current := 2
@@ -13429,7 +13429,7 @@ fn main() Unit {
                 return current
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 OS.println(compute())
             }
             "#,
@@ -13444,15 +13444,15 @@ fn main() Unit {
     fn runs_defer_before_propagating_lifted_failure() {
         let program = lower_inline(
             r#"
-            fn fail() Result[Int, Str] = Err("failure")
+            fn fail() -> Result[Int, Str] = Err("failure")
 
-            fn load() Result[Int, Str] {
+            fn load() -> Result[Int, Str] {
                 defer OS.println("cleanup")
                 value = try fail()
                 Ok(value)
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 result Result[Int, Str] = load()
                 OS.println(result is Err)
             }
@@ -13468,7 +13468,7 @@ fn main() Unit {
     fn runs_defer_as_lambda_bound() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 defer OS.println("main")
 
                 run = () => {
@@ -13491,12 +13491,12 @@ fn main() Unit {
     fn runs_all_defers_during_runtime_error_unwinding_and_preserves_primary_error() {
         let program = lower_inline(
             r#"
-            fn failCleanup() Unit {
+            fn failCleanup() -> Unit {
                 OS.println("failing cleanup")
                 panic("cleanup failure")
             }
 
-            fn main() Unit {
+            fn main() -> Unit {
                 defer OS.println("outer cleanup")
                 defer failCleanup()
                 defer OS.println("inner cleanup")
@@ -13524,7 +13524,7 @@ fn main() Unit {
     fn reports_cleanup_failure_after_attempting_remaining_defers() {
         let program = lower_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 defer OS.println("outer cleanup")
                 defer panic("cleanup failure")
                 defer OS.println("inner cleanup")
@@ -13564,12 +13564,12 @@ module storage
 
 BOOT Int = initialize()
 
-fn initialize() Int {
+fn initialize() -> Int {
     println("initialized")
     7
 }
 
-public fn load() Int = BOOT
+public fn load() -> Int = BOOT
 "#,
         )
         .expect("write storage module");
@@ -13625,7 +13625,7 @@ module app
 
 use states/{ConnectionState, ConnectionState.Ready as ConnectionReady}
 
-fn main() Unit {
+fn main() -> Unit {
     value ConnectionState = ConnectionReady
     println(match value {
         case ConnectionReady => "ready"
@@ -13678,17 +13678,17 @@ interface Spec {
 }
 
 class PassingSpec with Spec {
-    fn it() Unit {}
+    fn it() -> Unit {}
 }
 
 class FailingSpec with Spec {
-    fn it() Unit {
+    fn it() -> Unit {
         panic("expected failure")
     }
 }
 
 class LaterSpec with Spec {
-    fn it() Unit {}
+    fn it() -> Unit {}
 }
 "#,
         );

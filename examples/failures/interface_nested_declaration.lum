@@ -7,5 +7,5 @@ interface Reader {
     }
 
     get position Int
-    fn read() Str
+    fn read() -> Str
 }

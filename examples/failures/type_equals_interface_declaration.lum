@@ -2,5 +2,5 @@
 # .*'type Reader = interface \{ \.\.\. \}' does not declare a interface; declare it directly.*
 
 type Reader = interface {
-    fn read() Str
+    fn read() -> Str
 }

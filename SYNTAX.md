@@ -128,8 +128,9 @@ arrow and the type as well: `fn(Int, Bool)` takes two arguments and returns
 the name removed: `fn status -> Str` has type `fn -> Str`,
 `fn add(left Int, right Int) -> Int` has type `fn(Int, Int) -> Int`, and
 `fn log(message Str) {` has type `fn(Str)`. The explicit `fn -> Unit` and
-`fn(Str) -> Unit` are accepted, as are the pre-arrow spellings `fn(Int) Str`,
-`fn Str` and `fn() Str`; `lume fmt` rewrites all of them to the forms above.
+`fn(Str) -> Unit` and the empty list in `fn() -> Str` are accepted, and
+`lume fmt` rewrites them to the forms above. A return type without the arrow,
+as in `fn(Int) Str` or `fn Str`, is an `invalid_function_type` error.
 A file whose leading comment block contains `# FMT_SKIP` on its own line is
 left exactly as written by `lume fmt`. The repository keeps the accepted
 non-canonical spellings under test that way, in
@@ -1576,10 +1577,10 @@ fn greet(name Str) -> Str = "hello, " + name
 
 The return type follows `->` after the parameter list, or directly after the
 name when there are no parameters: `fn status -> Str`. Omitting the arrow and
-the type declares a `Unit` callable. The pre-arrow spelling without `->`, as in
-`fn greet(name Str) Str`, is accepted and `lume fmt` rewrites it to the arrow
-form. Getters are field-like and keep the juxtaposed type: `get size Int`, not
-`get size -> Int`.
+the type declares a `Unit` callable, and `fn run -> Unit` says the same thing
+explicitly. A return type without the arrow, as in `fn greet(name Str) Str`, is
+a `missing_return_arrow` error. Getters are field-like and keep the juxtaposed
+type: `get size Int`, not `get size -> Int`.
 
 Function-valued bindings carry the explicit `fn` type marker, as in
 `mapper fn(Int) -> Int`.
@@ -1630,8 +1631,8 @@ useful value has type `fn` or `fn(Str)`, and `fn -> Unit` is accepted. See the
 Methods use `fn` and getters use `get`. The difference is application: a
 method is always called with parentheses, `point.coordinates()`, while a getter
 is read without them, `point.coordinates`. A declaration lists parameters only
-when it has some; a zero-parameter method is written `fn name Type`, and the
-empty `fn name() Type` form is accepted and formatted to it:
+when it has some; a zero-parameter method is written `fn name -> Type`, and
+the empty `fn name() -> Type` form is accepted and formatted to it:
 
 ```txt
 fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
@@ -2745,7 +2746,7 @@ No forwarding `get id Int = this.id` declaration is required. The interface
 exposes only read access, even when the backing field is mutable. Mutating the
 field through its concrete type is visible through existing interface views.
 Private and internal fields do not satisfy the contract, and an ordinary
-zero-argument method such as `fn id Int` is not a getter implementation.
+zero-argument method such as `fn id -> Int` is not a getter implementation.
 Classes, shapes, and named or anonymous objects may instead compute the value
 with an explicit getter. This choice belongs to the implementation, not the
 interface. A getter or stored field does not implement an ordinary `fn` method.

@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*return types follow '->'; write `fn add\(\.\.\.\) -> Type`.*
+
+# A return type is introduced by `->`. Writing it directly after the
+# parameter list is an error; `fn add(left Int, right Int) -> Int` is the form.
+
+fn add(left Int, right Int) Int = left + right
+
+fn main {
+    println(add(1, 2))
+}

@@ -88,7 +88,7 @@ fn parses_mixin_aliases_and_rejects_old_use_adoption() {
 #[test]
 fn interfaces_are_signatures_only_and_mixins_accept_visibility() {
     let parsed = parse(
-        "private mixin Hidden { fn answer() Int = 42 }\ninternal mixin Shared { get ready Bool = true }\npublic mixin Exported {}",
+        "private mixin Hidden { fn answer() -> Int = 42 }\ninternal mixin Shared { get ready Bool = true }\npublic mixin Exported {}",
     );
     assert!(parsed.diagnostics.is_empty(), "{:#?}", parsed.diagnostics);
     let program = parsed.program.unwrap();
@@ -110,8 +110,8 @@ fn interfaces_are_signatures_only_and_mixins_accept_visibility() {
     );
 
     for source in [
-        "interface I { fn answer() Int = 42 }",
-        "interface I { fn answer() Int { 42 } }",
+        "interface I { fn answer() -> Int = 42 }",
+        "interface I { fn answer() -> Int { 42 } }",
         "interface I { get answer Int = 42 }",
         "interface I { get answer Int { 42 } }",
         "class Outer { interface I { fn run() {} } }",
@@ -133,7 +133,7 @@ fn interfaces_are_signatures_only_and_mixins_accept_visibility() {
 
 #[test]
 fn interfaces_reject_storage_but_allow_getter_and_method_signatures() {
-    let accepted = parse("interface Contract {\nget id Int\nfn read() Str\n}");
+    let accepted = parse("interface Contract {\nget id Int\nfn read() -> Str\n}");
     assert!(
         accepted.diagnostics.is_empty(),
         "{:?}",
@@ -314,7 +314,7 @@ class Hidden {
     value Int
     private secret Int = 0
 
-    fn read() Int = this.value
+    fn read() -> Int = this.value
 }
 
 public class Exposed {}
@@ -361,7 +361,7 @@ fn rejects_non_public_interface_members() {
     let result = parse(
         r#"
 interface Reader {
-    private fn read() Str
+    private fn read() -> Str
     internal get closed Bool
 }
 "#,
@@ -382,7 +382,7 @@ internal seed Int = 1
 
 internal class Counter {
     internal var value Int = 0
-    internal fn increment() Unit = this.value += 1
+    internal fn increment() -> Unit = this.value += 1
 }
 "#,
     );
@@ -462,7 +462,7 @@ println("nope")
 fn parses_function_with_range_loop() {
     let result = parse(
         r#"
-fn run(limit Int) Int {
+fn run(limit Int) -> Int {
     var total Int = 0
     for i <- Range(0, limit) {
         total += i
@@ -493,7 +493,7 @@ fn run(limit Int) Int {
 fn parses_nested_imperative_for_loops() {
     let result = parse(
         r#"
-fn run(leftValues [Int], rightValues [Int]) Int {
+fn run(leftValues [Int], rightValues [Int]) -> Int {
     var total Int = 0
     for left <- leftValues {
         for right <- rightValues {
@@ -526,7 +526,7 @@ fn run(leftValues [Int], rightValues [Int]) Int {
 fn rejects_grouped_for_header() {
     let result = parse(
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for {
         value <- values
     } do {
@@ -551,8 +551,8 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) { if flag then println(1) else if !flag then println(2) else println(3) }",
         "fn run(flag Bool) { if flag then return else println(1) }",
         "fn run(flag Bool) { if flag then\n println(1)\nelse println(2)\nprintln(3) }",
-        "fn run(flag Bool) Int = if flag then 1 else 2",
-        "fn run(flag Bool) Int = if flag then { 40 } + 2 else { x: 0 }.x",
+        "fn run(flag Bool) -> Int = if flag then 1 else 2",
+        "fn run(flag Bool) -> Int = if flag then { 40 } + 2 else { x: 0 }.x",
         "fn run(flag Bool) { rows = [if flag then 1 else 2]\nvalues = [\"key\": if flag then 1 else 2] }",
         "fn run(flag Bool) { if flag then if flag then println(1) else println(2) }",
         "fn run(flag Bool) { while flag do break\nprintln(1) }",
@@ -575,7 +575,7 @@ fn parses_then_and_do_short_bodies() {
 #[test]
 fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
     let result = parse(
-        "fn choose(flag Bool) { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) Int { if flag then { 40 } + 2 else { 0 } + 3 }\nfn member(flag Bool) Int { if flag then { x: 1 }.x else { x: 2 }.x }\n",
+        "fn choose(flag Bool) -> { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) -> Int { if flag then { 40 } + 2 else { 0 } + 3 }\nfn member(flag Bool) -> Int { if flag then { x: 1 }.x else { x: 2 }.x }\n",
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.unwrap();
@@ -695,7 +695,7 @@ fn rejects_wrong_or_missing_short_body_markers() {
         "fn run() { for { x <- [1] } then println(x) }",
         "fn run() { if true then }",
         "fn run() { while true do }",
-        "fn run() Int = if true then 1",
+        "fn run() -> Int = if true then 1",
     ] {
         let result = parse(source);
         assert!(
@@ -716,12 +716,12 @@ fn rejects_wrong_or_missing_short_body_markers() {
 fn parses_single_generator_do_bodies_and_block_shorthand() {
     for source in [
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for value <- values do println(value)
 }
 "#,
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for value <- values do
         if value > 0 {
             println(value)
@@ -729,14 +729,14 @@ fn run(values [Int]) Unit {
 }
 "#,
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for value <- values do {
         println(value)
     }
 }
 "#,
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for value <- values {
         println(value)
     }
@@ -764,12 +764,12 @@ fn run(values [Int]) Unit {
 fn parses_for_with_single_statement_do_body() {
     for source in [
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for value <- values do println(value)
 }
 "#,
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     for value <- values do
         if value > 0 {
             println(value)
@@ -799,7 +799,7 @@ fn run(values [Int]) Unit {
 fn parses_while_let_extraction_condition() {
     let result = parse(
         r#"
-fn consume(start Option[Int]) Unit {
+fn consume(start Option[Int]) -> Unit {
     var current = start
     while let value <- current && value > 0 {
         println(value)
@@ -838,7 +838,7 @@ fn consume(start Option[Int]) Unit {
 fn freely_mixes_boolean_and_let_condition_clauses() {
     let result = parse(
         r#"
-fn choose(ready Bool, maybe Int?) Int {
+fn choose(ready Bool, maybe Int?) -> Int {
     if ready &&
         let first <- maybe &&
         first > 0 {
@@ -939,7 +939,7 @@ fn choose(ready Bool, maybe Int?) Int {
 fn parses_multiline_boolean_condition_after_operators() {
     let result = parse(
         r#"
-fn valid(a Bool, b Bool, c Bool) Bool {
+fn valid(a Bool, b Bool, c Bool) -> Bool {
     if a &&
         b &&
         c {
@@ -956,7 +956,7 @@ fn valid(a Bool, b Bool, c Bool) Bool {
 fn preserves_boolean_precedence_in_control_flow_headers() {
     let result = parse(
         r#"
-fn choose(a Bool, b Bool, c Bool) Int {
+fn choose(a Bool, b Bool, c Bool) -> Int {
     if a || b && c {
         println("statement")
     }
@@ -1028,10 +1028,10 @@ fn choose(a Bool, b Bool, c Bool) Int {
 #[test]
 fn requires_grouped_disjunctions_with_extraction_clauses() {
     let invalid = [
-        "fn run(cached Bool, ready Bool, maybeUser User?) Unit { if cached || ready && let user <- maybeUser { println(user) } }",
-        "fn run(ready Bool, overrideEnabled Bool, maybeUser User?) Unit { if let user <- maybeUser && user.active || overrideEnabled { println(user) } }",
-        "fn run(cached Bool, ready Bool, maybeUser User?) Unit { while cached || ready && let user <- maybeUser { println(user) break } }",
-        "fn run(cached Bool, ready Bool, maybeUser User?) Int = if cached || ready && let user <- maybeUser { 1 } else { 0 }",
+        "fn run(cached Bool, ready Bool, maybeUser User?) -> Unit { if cached || ready && let user <- maybeUser { println(user) } }",
+        "fn run(ready Bool, overrideEnabled Bool, maybeUser User?) -> Unit { if let user <- maybeUser && user.active || overrideEnabled { println(user) } }",
+        "fn run(cached Bool, ready Bool, maybeUser User?) -> Unit { while cached || ready && let user <- maybeUser { println(user) break } }",
+        "fn run(cached Bool, ready Bool, maybeUser User?) -> Int = if cached || ready && let user <- maybeUser { 1 } else { 0 }",
     ];
 
     for source in invalid {
@@ -1048,7 +1048,7 @@ fn requires_grouped_disjunctions_with_extraction_clauses() {
 
     let grouped = parse(
         r#"
-fn run(cached Bool, ready Bool, overrideEnabled Bool, maybeUser User?) Unit {
+fn run(cached Bool, ready Bool, overrideEnabled Bool, maybeUser User?) -> Unit {
     if (cached || ready) && let user <- maybeUser {
         println(user)
     }
@@ -1079,19 +1079,19 @@ fn distinguishes_fn_declarations_from_function_types() {
         r#"
 interface Worker {
     fn start()
-    fn status() Str
-    fn createCallback() fn() Str
-    get callback fn (Int) Int
+    fn status() -> Str
+    fn createCallback() -> fn() -> Str
+    get callback fn (Int) -> Int
     fn finish()
     fn restart()
 }
 
 class Processor {
-    action fn(Int) Int
-    fn run(value Int) Int = action(value)
+    action fn(Int) -> Int
+    fn run(value Int) -> Int = action(value)
 }
 
-fn makeAdder(base Int) fn(Int) Int = value => base + value
+fn makeAdder(base Int) -> fn(Int) -> Int = value => base + value
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
@@ -1136,15 +1136,15 @@ fn rejects_def_as_a_function_declaration_keyword() {
         "public def run() {}",
         "internal def run() {}",
         "@Tag private def run() {}",
-        "def run (value Int) Int = value",
-        "def run[T] (value T) T = value",
+        "def run (value Int) -> Int = value",
+        "def run[T] (value T) -> T = value",
         "class Worker { def run() {} }",
         "shape Worker { value Int\nprivate def run() {} }",
         "object Worker { def run() {} }",
         "mixin Worker { def run() {} }",
         "interface Worker { def run()\nfn stop() }",
         "ext Worker { def run() {} }",
-        "class Worker { def [](index Int) Int = index }",
+        "class Worker { def [](index Int) -> Int = index }",
         "fn main() { def run() {} }",
         "fn main() { worker = object with Worker { def run() {} } }",
     ] {
@@ -1181,11 +1181,11 @@ def Int = 1
 
 class Reader {
     def Str
-    fn read() Str = def
+    fn read() -> Str = def
 }
 
-fn def(value Int) Int = value
-fn apply(def fn(Int) Int) Int = def(5)
+fn def(value Int) -> Int = value
+fn apply(def fn(Int) -> Int) -> Int = def(5)
 
 fn main() {
     def Reader = Reader("value")
@@ -1257,7 +1257,7 @@ fn callable_lookahead_does_not_reclassify_pair_or_function_fields() {
         r#"
 class Holder {
     pair [Int, Int]
-    mapper fn(Int) Int
+    mapper fn(Int) -> Int
 }
 "#,
     );
@@ -1268,7 +1268,7 @@ class Holder {
 fn rejects_for_positional_destructuring_in_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) Unit {
+fn run(rows Vector[[Int, Int]]) -> Unit {
     for (value, idx) <- rows {
         OS.println(value, idx)
     }
@@ -1289,7 +1289,7 @@ fn run(rows Vector[[Int, Int]]) Unit {
 fn parses_for_let_positional_destructuring_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) Unit {
+fn run(rows Vector[[Int, Int]]) -> Unit {
     for let (value, idx) <- rows {
         println(value + idx)
     }
@@ -1322,7 +1322,7 @@ fn run(rows Vector[[Int, Int]]) Unit {
 fn parses_for_let_shape_destructuring_generator() {
     let result = parse(
         r#"
-fn run(users Vector[User]) Unit {
+fn run(users Vector[User]) -> Unit {
     for let { name, age Int } <- users {
         println(name)
         println(age)
@@ -1357,7 +1357,7 @@ fn run(users Vector[User]) Unit {
 fn parses_for_let_refutable_generator_pattern() {
     let result = parse(
         r#"
-fn run(values Vector[Option[Int]]) Unit {
+fn run(values Vector[Option[Int]]) -> Unit {
     for let Some { value } <- values {
         println(value)
     }
@@ -1388,7 +1388,7 @@ fn run(values Vector[Option[Int]]) Unit {
 fn parses_for_ignored_generator() {
     let result = parse(
         r#"
-fn run(events [Str]) Unit {
+fn run(events [Str]) -> Unit {
     for _ <- events {
         println("event")
     }
@@ -1416,7 +1416,7 @@ fn run(events [Str]) Unit {
 fn rejects_for_shape_destructuring_in_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[Row]) Unit {
+fn run(rows Vector[Row]) -> Unit {
     for { value, label } <- rows {
         OS.println(value, label)
     }
@@ -1437,7 +1437,7 @@ fn run(rows Vector[Row]) Unit {
 fn rejects_for_named_shape_destructuring_in_generator() {
     let result = parse(
         r#"
-fn run(users Vector[User]) Unit {
+fn run(users Vector[User]) -> Unit {
     for { name, location Str as loc, country as skipped } <- users {
         OS.println(name, loc)
     }
@@ -1458,7 +1458,7 @@ fn run(users Vector[User]) Unit {
 fn rejects_for_constructor_pattern_in_generator() {
     let result = parse(
         r#"
-fn run(values Vector[Option[Int]]) Unit {
+fn run(values Vector[Option[Int]]) -> Unit {
     for Some(value) <- values {
         OS.println(value)
     }
@@ -1479,7 +1479,7 @@ fn run(values Vector[Option[Int]]) Unit {
 fn rejects_for_positional_destructuring_without_parentheses() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) Unit {
+fn run(rows Vector[[Int, Int]]) -> Unit {
     for value, idx <- rows {
         OS.println(value, idx)
     }
@@ -1499,7 +1499,7 @@ fn run(rows Vector[[Int, Int]]) Unit {
 fn rejects_parenthesized_for_generator_header_with_specific_diagnostic() {
     let result = parse(
         r#"
-fn run(items [Int]) Unit {
+fn run(items [Int]) -> Unit {
     for (item <- items) {
         println(item)
     }
@@ -1522,7 +1522,7 @@ fn run(items [Int]) Unit {
 fn rejects_parenthesized_for_yield_generator_header_with_specific_diagnostic() {
     let result = parse(
         r#"
-fn run(items [Int]) [Int] = for (item <- items) yield {
+fn run(items [Int]) -> [Int] = for (item <- items) yield {
     item + 1
 }
 "#,
@@ -1543,7 +1543,7 @@ fn run(items [Int]) [Int] = for (item <- items) yield {
 fn parses_loop_expression_with_bindings_and_nested_yield() {
     let result = parse(
         r#"
-fn run(pairs Vector[[Int, Int]], users Vector[User]) [Int] {
+fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
     values = for pair <- pairs {
         let (left Int, right Int) = pair
         sum = left + right
@@ -1599,7 +1599,7 @@ fn run(pairs Vector[[Int, Int]], users Vector[User]) [Int] {
 fn parses_loop_expression_with_let_destructuring_generators() {
     let result = parse(
         r#"
-fn run(pairs Vector[[Int, Int]], users Vector[User]) [Int] {
+fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
     values = for let (left, right) <- pairs {
         yield ...for let { age Int } <- users yield left + right + age
     }
@@ -1650,10 +1650,10 @@ fn run(pairs Vector[[Int, Int]], users Vector[User]) [Int] {
 fn parses_short_for_yield_with_let_destructuring_generator() {
     let result = parse(
         r#"
-fn pairSums(pairs [[Int, Int]]) [Int] =
+fn pairSums(pairs [[Int, Int]]) -> [Int] =
     for let (left, right) <- pairs yield left + right
 
-fn ages(users [User]) [Int] =
+fn ages(users [User]) -> [Int] =
     for let { age } <- users yield age
 "#,
     );
@@ -1701,7 +1701,7 @@ shape Point {
     y Int
 }
 
-fn xs(points [Point]) [Int] {
+fn xs(points [Point]) -> [Int] {
     for let { x } <- points yield x
 }
 "#,
@@ -1734,7 +1734,7 @@ fn xs(points [Point]) [Int] {
 fn parses_loop_expression_let_refutable_generator_pattern() {
     let result = parse(
         r#"
-fn run(values Vector[Option[Int]]) [Int] {
+fn run(values Vector[Option[Int]]) -> [Int] {
     mapped = for let Some { value } <- values yield value
     return mapped
 }
@@ -1762,7 +1762,7 @@ fn run(values Vector[Option[Int]]) [Int] {
 fn rejects_for_yield_plain_let_binding_clause() {
     let result = parse(
         r#"
-fn run(items [Int]) [Int] {
+fn run(items [Int]) -> [Int] {
     values = for {
         item <- items
         let doubled = item * 2
@@ -1792,7 +1792,7 @@ class Counter {
         this.count = count
     }
 
-    fn bump(delta Int) Int = this.count + delta
+    fn bump(delta Int) -> Int = this.count + delta
 }
 "#,
     );
@@ -1809,7 +1809,7 @@ fn parses_named_declarations_nested_in_declaration_bodies() {
 class Namespace {
     class Worker {}
     shape Point { x Int }
-    interface Reader { fn read() Str }
+    interface Reader { fn read() -> Str }
     object Defaults { prefix Str = "v" }
     annotation Label { value Str }
     type Key = Str
@@ -1817,7 +1817,7 @@ class Namespace {
         class Parsed { text Str }
         | object Empty {}
 
-    fn worker() Worker = Worker()
+    fn worker() -> Worker = Worker()
 }
 "#,
     );
@@ -1920,7 +1920,7 @@ fn rejects_named_declarations_inside_callable_bodies() {
         "object Local {}",
         "annotation Local {}",
     ] {
-        let result = parse(&format!("fn main() Unit {{\n    {declaration}\n}}"));
+        let result = parse(&format!("fn main() -> Unit {{\n    {declaration}\n}}"));
         assert!(
             result
                 .diagnostics
@@ -1941,7 +1941,7 @@ class User {
 }
 
 ext User {
-    fn label() Str = this.name
+    fn label() -> Str = this.name
 }
 "#,
     );
@@ -1964,7 +1964,7 @@ fn allows_member_order_with_class_field_after_method() {
     let result = parse(
         r#"
 class User {
-    fn label() Str = "user"
+    fn label() -> Str = "user"
     name Str
 }
 "#,
@@ -1993,7 +1993,7 @@ fn allows_member_order_with_inline_constructor_after_class_method() {
     let result = parse(
         r#"
 class User {
-    fn label() Str = "user"
+    fn label() -> Str = "user"
 
     new(name Str) {
         this.name = name
@@ -2015,7 +2015,7 @@ class User {
         this.name = name
     }
 
-    fn label() Str = this.name
+    fn label() -> Str = this.name
 }
 "#,
     );
@@ -2050,7 +2050,7 @@ class User {
 
 #[test]
 fn parses_variadic_function_parameter() {
-    let result = parse("fn collect(values [Str] vararg) Unit = {}");
+    let result = parse("fn collect(values [Str] vararg) -> Unit = {}");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.expect("program");
     let Item::Function(function) = &program.items[0] else {
@@ -2062,7 +2062,7 @@ fn parses_variadic_function_parameter() {
 
 #[test]
 fn parses_defaulted_function_parameter() {
-    let result = parse("fn range(start Int, step Int = 1) Int = start + step");
+    let result = parse("fn range(start Int, step Int = 1) -> Int = start + step");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.expect("program");
     let Item::Function(function) = &program.items[0] else {
@@ -2104,7 +2104,7 @@ class Path {
 fn rejects_prefix_variadic_parameter_marker() {
     let result = parse(
         r#"
-fn bad(vararg values [Str]) Unit = {}
+fn bad(vararg values [Str]) -> Unit = {}
 
 class Path {
     segments [Str]
@@ -2165,16 +2165,16 @@ fn rejects_by_name_parameters_in_every_callable_kind() {
 fn parses_zero_argument_braced_lambdas_in_expression_positions() {
     let result = parse(
         r#"
-fn invoke(work fn() Int) Int = work()
-fn create() fn() Int = { => 5 }
+fn invoke(work fn() -> Int) -> Int = work()
+fn create() -> fn() -> Int = { => 5 }
 fn main() {
-    work fn() Int = { => 1 }
+    work fn() -> Int = { => 1 }
     invoke({ => 2 })
     invoke { => 3 }
     invoke {
         => 4
     }
-    callbacks [fn() Int] = [{ => 5 }, { () => 6 }]
+    callbacks [fn() -> Int] = [{ => 5 }, { () => 6 }]
     record = { work: { => 7 } }
 }
 "#,
@@ -2218,7 +2218,7 @@ fn rejects_unsupported_symbolic_infix_operators_at_lexer() {
     for operator in ["++", "--", ":-", "::"] {
         let source = format!(
             r#"
-fn main() Unit {{
+fn main() -> Unit {{
     left = 1
     right = 2
     value = left {operator} right
@@ -2262,7 +2262,7 @@ fn parses_named_object_with_body_methods() {
 object Counter {
     private value = 0
 
-    fn next() Int = this.value + 1
+    fn next() -> Int = this.value + 1
 }
 
 "#,
@@ -2286,7 +2286,7 @@ annotation Route {
 }
 
 @Route { path: "/health" }
-fn health() Str = "ok"
+fn health() -> Str = "ok"
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -2363,7 +2363,7 @@ fn parses_methods_in_named_object_body() {
 object Counter {
     private value = 0
 
-    fn next() Int = 1
+    fn next() -> Int = 1
 }
 "#,
     );
@@ -2386,7 +2386,7 @@ value = object {
     count Int = 4
     label Str = "items"
 
-    fn describe() Str = this.label + this.count.toStr()
+    fn describe() -> Str = this.label + this.count.toStr()
 }
 "#,
     );
@@ -2409,10 +2409,10 @@ value = object {
 fn anonymous_members_allow_method_overloads_but_reject_other_name_collisions() {
     let overloaded = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     formatter = object {
-        fn format(value Int) Str = value.toStr()
-        fn format(value Str) Str = value
+        fn format(value Int) -> Str = value.toStr()
+        fn format(value Str) -> Str = value
     }
 }
 "#,
@@ -2425,23 +2425,23 @@ fn main() Unit {
 
     for source in [
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = object {
         label Str = "x"
-        fn label() Str = this.label
+        fn label() -> Str = this.label
     }
 }
 "#,
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = object {
         get label Str = "x"
-        fn label() Str = this.label
+        fn label() -> Str = this.label
     }
 }
 "#,
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = object {
         get label Str = "x"
         get label Str = "y"
@@ -2465,11 +2465,11 @@ fn main() Unit {
 fn allows_member_order_with_anonymous_fields_after_methods() {
     for source in [
         r#"object {
-    fn value() Int = this.count
+    fn value() -> Int = this.count
     count Int = 2
 }"#,
         r#"object with Value {
-    fn value() Int = this.count
+    fn value() -> Int = this.count
     count Int = 2
 }"#,
     ] {
@@ -2489,13 +2489,13 @@ fn parses_object_with_fields_and_interface_methods() {
     let result = parse(
         r#"
 interface Greeter {
-    fn greet() Str
+    fn greet() -> Str
 }
 
 greeter Greeter = object with Greeter {
     source Str = "hello"
 
-    fn greet() Str = source
+    fn greet() -> Str = source
 }
 "#,
     );
@@ -2548,19 +2548,19 @@ fn parses_comma_separated_interface_lists() {
     let result = parse(
         r#"
 interface First {
-    fn first() Str
+    fn first() -> Str
 }
 
 interface Second {
-    fn second() Str
+    fn second() -> Str
 }
 
 class Combined with First, Second {
 }
 
 objectValue = object with First, Second {
-    fn first() Str = "first"
-    fn second() Str = "second"
+    fn first() -> Str = "first"
+    fn second() -> Str = "second"
 }
 
 "#,
@@ -2586,19 +2586,19 @@ fn rejects_repeated_with_in_interface_lists() {
     let result = parse(
         r#"
 interface First {
-    fn first() Str
+    fn first() -> Str
 }
 
 interface Second {
-    fn second() Str
+    fn second() -> Str
 }
 
 class Combined with First with Second {
 }
 
 objectValue = object with First with Second {
-    fn first() Str = "first"
-    fn second() Str = "second"
+    fn first() -> Str = "first"
+    fn second() -> Str = "second"
 }
 
 "#,
@@ -2620,20 +2620,20 @@ fn rejects_interface_led_anonymous_implementations() {
     let result = parse(
         r#"
 interface First {
-    fn first() Str
+    fn first() -> Str
 }
 
 interface Second {
-    fn second() Str
+    fn second() -> Str
 }
 
 value = First {
-    fn first() Str = "first"
+    fn first() -> Str = "first"
 }
 
 other = First with Second {
-    fn first() Str = "first"
-    fn second() Str = "second"
+    fn first() -> Str = "first"
+    fn second() -> Str = "second"
 }
 
 marker = First with Second {}
@@ -2656,17 +2656,17 @@ fn parses_comma_separated_interface_list_inside_equals_block_body() {
     let result = parse(
         r#"
 interface First {
-    fn first() Str
+    fn first() -> Str
 }
 
 interface Second {
-    fn second() Str
+    fn second() -> Str
 }
 
-fn main() Unit = {
+fn main() -> Unit = {
     value First = object with First, Second {
-        fn first() Str = "first"
-        fn second() Str = "second"
+        fn first() -> Str = "first"
+        fn second() -> Str = "second"
     }
     println(value.first())
 }
@@ -2714,7 +2714,7 @@ main() Int {
 fn control_flow_headers_do_not_consume_their_body_as_construction() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     new = [3]
     for item <- new {
         println(item)
@@ -2742,7 +2742,7 @@ fn main() Unit {
 fn default_is_an_ordinary_identifier() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     default = [1, 2]
 }
 "#,
@@ -2753,7 +2753,7 @@ fn main() Unit {
 #[test]
 fn do_is_reserved_and_reports_a_keyword_diagnostic() {
     for source in [
-        "fn main() Unit {\n    do = 1\n}\n",
+        "fn main() -> Unit {\n    do = 1\n}\n",
         "fn example(do Int) Unit = {}\n",
         "class Example {\n    do Int\n}\n",
     ] {
@@ -2772,10 +2772,10 @@ fn do_is_reserved_and_reports_a_keyword_diagnostic() {
 fn loop_body_local_function_is_not_misread_as_interface_led_construction() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     values = [1, 2]
     for value <- values {
-        fn twice(input Int) Int = input * 2
+        fn twice(input Int) -> Int = input * 2
         println(twice(value))
     }
 }
@@ -2809,9 +2809,9 @@ fn main() Unit {
 fn keeps_direct_trailing_lambda_calls_as_expressions() {
     let result = parse(
         r#"
-fn run(block fn() Int) Int = block()
+fn run(block fn() -> Int) -> Int = block()
 
-fn main() Int {
+fn main() -> Int {
     run() { () => 5 }
 }
 "#,
@@ -2977,7 +2977,7 @@ fn parses_shape_literal_forms() {
         other => panic!("expected call, got {other:#?}"),
     }
 
-    let file = SourceFile::new("test.lum", r#"fn run() Unit = class(1, "x")"#);
+    let file = SourceFile::new("test.lum", r#"fn run() -> Unit = class(1, "x")"#);
     let lexed = lex(&file);
     assert!(
         lexed.diagnostics.is_empty(),
@@ -3110,11 +3110,11 @@ fn parses_empty_braces_as_unit_even_with_an_expected_type() {
         r#"
 class Empty {}
 
-fn expressionBody() Empty = {}
+fn expressionBody() -> Empty = {}
 fn emptyExpression() = {}
-fn blockBody() Unit {}
+fn blockBody() -> Unit {}
 
-fn lambdas() Unit {
+fn lambdas() -> Unit {
     emptyCallback = () => {}
     shapeCallback = () => { value: 1 }
 }
@@ -3176,9 +3176,9 @@ fn lambdas() Unit {
 fn parses_empty_lambda_braces_as_unit_across_newline_layout() {
     let result = parse(
         r#"
-fn main() Unit {
-    sameLine fn() Unit = () => {}
-    nextLine fn() Unit = () =>
+fn main() -> Unit {
+    sameLine fn() -> Unit = () => {}
+    nextLine fn() -> Unit = () =>
         {}
 }
 "#,
@@ -3209,13 +3209,13 @@ fn main() Unit {
 #[test]
 fn rejects_expression_level_shape_forms() {
     for source in [
-        r#"fn main() Unit = shape { x: 10 }"#,
-        r#"fn main() Unit = shape { x }"#,
-        r#"fn main() Unit = shape {}"#,
-        r#"fn main() Unit = shape with Printable {
+        r#"fn main() -> Unit = shape { x: 10 }"#,
+        r#"fn main() -> Unit = shape { x }"#,
+        r#"fn main() -> Unit = shape {}"#,
+        r#"fn main() -> Unit = shape with Printable {
     x: 10
 
-    fn print() Str = x.toStr()
+    fn print() -> Str = x.toStr()
 }"#,
     ] {
         let result = parse(source);
@@ -3258,25 +3258,25 @@ fn allows_trailing_commas_in_delimited_forms() {
     let cases = [
         "class Box[T,] { value T }",
         "class Box[T when T with Eq[T],] { value T }",
-        "fn identity(value Int,) Int = value",
-        "fn useCallback(callback fn(Int,) Int) Int = callback(1)",
+        "fn identity(value Int,) -> Int = value",
+        "fn useCallback(callback fn(Int,) -> Int) -> Int = callback(1)",
         "type Twin = [Int, Str,]",
-        "class Box[T] { value T }\nfn main() Unit { box Box[Int,] = Box(1) }",
-        "fn consume(left Int, right Int) Unit {}\nfn main() Unit { consume(1, 2,) }",
-        "fn main() Unit { pair = (1, 2,) }",
-        "fn main() Unit { mapper = (left, right,) => left + right }",
-        "fn main() Unit { let (left, right,) = (1, 2) }",
-        "fn main(value Int?) Unit { match value { case Some { value as item, } => println(item) case None => {} } }",
-        "fn main(values [Int]) Unit { match values { case [left, right,] => println(left + right) case _ => {} } }",
-        "class User { name Str age Int }\nfn main(user User) Unit { match user { case User { name, } => println(name) case _ => {} } }",
+        "class Box[T] { value T }\nfn main() -> Unit { box Box[Int,] = Box(1) }",
+        "fn consume(left Int, right Int) -> Unit {}\nfn main() -> Unit { consume(1, 2,) }",
+        "fn main() -> Unit { pair = (1, 2,) }",
+        "fn main() -> Unit { mapper = (left, right,) => left + right }",
+        "fn main() -> Unit { let (left, right,) = (1, 2) }",
+        "fn main(value Int?) -> Unit { match value { case Some { value as item, } => println(item) case None => {} } }",
+        "fn main(values [Int]) -> Unit { match values { case [left, right,] => println(left + right) case _ => {} } }",
+        "class User { name Str age Int }\nfn main(user User) -> Unit { match user { case User { name, } => println(name) case _ => {} } }",
         "use app/models/{User, Account,}",
         "interface First {}\ninterface Second {}\nclass Both with First, Second, {}",
-        "fn main() Unit { value { left Int, right Int, } = { left: 1, right: 2 } }",
+        "fn main() -> Unit { value { left Int, right Int, } = { left: 1, right: 2 } }",
         "class Pair { left Int right Int new(left Int, right Int,) { this.left = left\nthis.right = right } }",
-        "fn main(values [[Int]]) Unit { value = values[0, 1,] }",
-        "fn main() Unit { values = [1, 2,] }",
-        "fn main() Unit { lookup = [\"left\": 1, \"right\": 2,] }",
-        "fn main() Unit { point = { x: 10, y: 20, } }",
+        "fn main(values [[Int]]) -> Unit { value = values[0, 1,] }",
+        "fn main() -> Unit { values = [1, 2,] }",
+        "fn main() -> Unit { lookup = [\"left\": 1, \"right\": 2,] }",
+        "fn main() -> Unit { point = { x: 10, y: 20, } }",
     ];
 
     for source in cases {
@@ -3292,10 +3292,10 @@ fn allows_trailing_commas_in_delimited_forms() {
 #[test]
 fn rejects_singleton_parenthesized_forms() {
     for (source, code) in [
-        ("fn main() Unit { value = (1,) }", "unexpected_token"),
-        ("fn main() Unit { value (Int,) = 1 }", "unexpected_token"),
+        ("fn main() -> Unit { value = (1,) }", "unexpected_token"),
+        ("fn main() -> Unit { value (Int,) = 1 }", "unexpected_token"),
         (
-            "fn main(value Int) Unit { let (item,) = value }",
+            "fn main(value Int) -> Unit { let (item,) = value }",
             "singleton_pattern",
         ),
     ] {
@@ -3313,10 +3313,13 @@ fn rejects_singleton_parenthesized_forms() {
 #[test]
 fn rejects_tuple_types_and_wide_pair_literals() {
     for (source, code) in [
-        ("fn describe(value (Str, Int)) Unit {}", "tuple_type"),
-        ("fn main() Unit { value = (1, 2, 3) }", "pair_literal_arity"),
+        ("fn describe(value (Str, Int)) -> Unit {}", "tuple_type"),
         (
-            "fn main() Unit { value [Int, Str, Bool] = (1, \"x\") }",
+            "fn main() -> Unit { value = (1, 2, 3) }",
+            "pair_literal_arity",
+        ),
+        (
+            "fn main() -> Unit { value [Int, Str, Bool] = (1, \"x\") }",
             "pair_type_arity",
         ),
     ] {
@@ -3478,9 +3481,9 @@ fn rejects_mixed_list_and_map_literal_entries() {
 #[test]
 fn colon_outside_supported_syntax_uses_normal_parser_errors() {
     for source in [
-        r#"fn main() Unit { entries = Map("a": 1) }"#,
-        r#"fn main() Unit { value = "a": 1: true }"#,
-        r#"fn main() Unit { holder = Holder { entry: "a": 1 } }"#,
+        r#"fn main() -> Unit { entries = Map("a": 1) }"#,
+        r#"fn main() -> Unit { value = "a": 1: true }"#,
+        r#"fn main() -> Unit { holder = Holder { entry: "a": 1 } }"#,
     ] {
         let result = parse(source);
         assert!(!result.diagnostics.is_empty(), "{source}");
@@ -3489,7 +3492,7 @@ fn colon_outside_supported_syntax_uses_normal_parser_errors() {
 
 #[test]
 fn rejects_equals_in_named_shape_literal_fields() {
-    let result = parse(r#"fn run() Unit = { name = "Ana", age = 10 }"#);
+    let result = parse(r#"fn run() -> Unit = { name = "Ana", age = 10 }"#);
     assert!(
         !result.diagnostics.is_empty(),
         "expected parser diagnostics for '=' construction fields"
@@ -3523,7 +3526,7 @@ fn rejects_unsupported_merge_operator() {
 
 #[test]
 fn rejects_shape_field_after_parallel_block_binding() {
-    let result = parse(r#"fn run() Unit = { amount = 42, label: "x" }"#);
+    let result = parse(r#"fn run() -> Unit = { amount = 42, label: "x" }"#);
     assert!(!result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }
 
@@ -3535,9 +3538,9 @@ class User {
     name Str
 }
 
-fn describe(user { name Str }) Str = user.name
+fn describe(user { name Str }) -> Str = user.name
 
-fn run() Unit {
+fn run() -> Unit {
     _ = describe({
         name: "Ana"
     })
@@ -3565,7 +3568,7 @@ fn parses_single_expression_braces_as_block_not_shape() {
 fn parses_brace_destructuring_binding() {
     let result = parse(
         r#"
-fn run(box Box) Int {
+fn run(box Box) -> Int {
     let { value Int, label Str } = box
     return value
 }
@@ -3598,7 +3601,7 @@ fn run(box Box) Int {
 fn parses_named_brace_destructuring_binding() {
     let result = parse(
         r#"
-fn run(user User) Str {
+fn run(user User) -> Str {
     let { name, location Str as loc, country as skipped } = user
     return name + loc
 }
@@ -3640,7 +3643,7 @@ fn run(user User) Str {
 fn rejects_at_style_brace_destructuring() {
     let result = parse(
         r#"
-fn run(user User) Unit {
+fn run(user User) -> Unit {
     let { @name } = user
 }
 "#,
@@ -3661,7 +3664,7 @@ fn run(user User) Unit {
 fn rejects_wildcard_brace_destructuring_entry() {
     let result = parse(
         r#"
-fn run(user User) Unit {
+fn run(user User) -> Unit {
     let { _, location } = user
 }
 "#,
@@ -3705,7 +3708,7 @@ fn parses_extract_or_with_return_fallback() {
 
 #[test]
 fn parses_single_expression_function_body() {
-    let result = parse("fn zero() Int = 0\n");
+    let result = parse("fn zero() -> Int = 0\n");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.expect("program");
     match &program.items[0] {
@@ -3721,7 +3724,7 @@ fn parses_single_expression_function_body() {
 fn parses_same_line_if_expression_function_body() {
     let result = parse(
         r#"
-fn pick(flag Bool) Int = if flag { 5 } else { 6 }
+fn pick(flag Bool) -> Int = if flag { 5 } else { 6 }
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -3739,7 +3742,7 @@ fn pick(flag Bool) Int = if flag { 5 } else { 6 }
 fn composes_control_flow_expressions_with_postfix_and_infix_operators() {
     let result = parse(
         r#"
-fn run(flag Bool) Unit {
+fn run(flag Bool) -> Unit {
     ifValue = if flag { 10 } else { 20 } - 1
     matchValue = match flag {
         case true => 10
@@ -3820,18 +3823,18 @@ fn run(flag Bool) Unit {
 fn composes_leading_control_flow_expressions_at_block_tail() {
     let result = parse(
         r#"
-fn ifAnswer(flag Bool) Int {
+fn ifAnswer(flag Bool) -> Int {
     if flag { 40 } else { 0 } + 2
 }
 
-fn matchAnswer(flag Bool) Int {
+fn matchAnswer(flag Bool) -> Int {
     match flag {
         case true => 40
         case false => 0
     } + 2
 }
 
-fn statements(flag Bool) Unit {
+fn statements(flag Bool) -> Unit {
     if flag {
         println("if")
     }
@@ -3889,7 +3892,7 @@ fn statements(flag Bool) Unit {
 fn rejects_same_line_statements_without_separator() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     println("first") println("second")
 }
 "#,
@@ -3908,7 +3911,7 @@ fn main() Unit {
 fn rejects_double_dot_member_access() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = user..name
 }
 "#,
@@ -3927,7 +3930,7 @@ fn main() Unit {
 fn parses_newline_after_equals_before_callable_expression_body() {
     let result = parse(
         r#"
-fn pick(flag Bool) Int =
+fn pick(flag Bool) -> Int =
     if flag { 5 } else { 6 }
 "#,
     );
@@ -3946,7 +3949,7 @@ fn pick(flag Bool) Int =
 fn parses_newline_after_equals_before_binding_value() {
     let result = parse(
         r#"
-fn run() Unit {
+fn run() -> Unit {
     value =
         5
 }
@@ -3959,7 +3962,7 @@ fn run() Unit {
 fn parses_equals_before_block_callable_body() {
     let result = parse(
         r#"
-fn run() Unit = {
+fn run() -> Unit = {
     OS.println("old block form")
 }
 "#,
@@ -3982,7 +3985,7 @@ fn parses_equals_before_assignment_statement_callable_body() {
 class Counter {
     private var value Int = 0
 
-    fn reset() Unit =
+    fn reset() -> Unit =
         this.value := 0
 }
 
@@ -4009,7 +4012,7 @@ class Counter {
 fn allows_equals_before_shape_expression_callable_body() {
     let result = parse(
         r#"
-fn user() { name Str, age Int } = { name: "Ada", age: 10 }
+fn user() -> { name Str, age Int } = { name: "Ada", age: 10 }
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -4034,13 +4037,13 @@ shape Point {
     y Int
 }
 
-fn fromCallable(value Int) Point = {
+fn fromCallable(value Int) -> Point = {
     x: value
     y: 0
 }
 
-fn run(flag Bool, fallback Point, values [Int]) Unit {
-    mapper fn(Int) Point = value => {
+fn run(flag Bool, fallback Point, values [Int]) -> Unit {
+    mapper fn(Int) -> Point = value => {
         x: value
         y: 0
     }
@@ -4115,25 +4118,25 @@ fn run(flag Bool, fallback Point, values [Int]) Unit {
 fn continues_expression_parsing_after_leading_brace_construction() {
     let result = parse(
         r#"
-fn readX() Int =
+fn readX() -> Int =
     { x: 1 }.x
 
-fn invoke() Int =
+fn invoke() -> Int =
     { callback: () => 2 }.callback()
 
-fn extract() Int =
+fn extract() -> Int =
     { value: Some(3) }.value!
 
-fn increment() Int =
+fn increment() -> Int =
     { x: 4 }.x + 1
 
-fn choose(flag Bool) Int = match flag {
+fn choose(flag Bool) -> Int = match flag {
     case true => { x: 5 }.x
     case false => 0
 }
 
-fn run(values [Int]) Unit {
-    mapper fn() Int = () => { x: 6 }.x
+fn run(values [Int]) -> Unit {
+    mapper fn() -> Int = () => { x: 6 }.x
     projected [Int] = for value <- values yield { x: value }.x
 }
 "#,
@@ -4165,13 +4168,13 @@ fn run(values [Int]) Unit {
 fn continues_expression_parsing_after_leading_block_expression() {
     let result = parse(
         r#"
-fn answer() Int =
+fn answer() -> Int =
     { 40 } + 2
 
-fn render() Str =
+fn render() -> Str =
     { 42 }.toStr()
 
-fn choose(flag Bool) Int = match flag {
+fn choose(flag Bool) -> Int = match flag {
     case true => { 40 } + 2
     case false => 0
 }
@@ -4180,8 +4183,8 @@ fn calculation() = {
     40
 }
 
-fn run() Unit {
-    mapper fn() Int = () => { 40 } + 2
+fn run() -> Unit {
+    mapper fn() -> Int = () => { 40 } + 2
     lengths [Int] = for value <- [1] yield { "abc" }.size
 }
 "#,
@@ -4260,7 +4263,7 @@ fn run() Unit {
 fn parses_if_expression_and_calls() {
     let result = parse(
         r#"
-fn run(flag Bool) Int {
+fn run(flag Bool) -> Int {
     value Int = if flag {
         foo(1)
     } else {
@@ -4293,7 +4296,7 @@ fn parses_if_type_pattern_bindings() {
 class Worker {
 }
 
-fn run(value Worker) Unit {
+fn run(value Worker) -> Unit {
     if let item Worker = value {
         OS.println(item)
     }
@@ -4343,7 +4346,7 @@ fn parses_let_else_type_patterns() {
 class Worker {
 }
 
-fn run(value Worker) Int {
+fn run(value Worker) -> Int {
     let item Worker = value else {
         return 1
     }
@@ -4387,7 +4390,7 @@ fn run(value Worker) Int {
 fn parses_inline_let_else_return_body() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Unit {
+fn run(value Option[Int]) -> Unit {
     let Some { value as item } = value else return {}
     OS.println(item)
 }
@@ -4418,7 +4421,7 @@ fn run(value Option[Int]) Unit {
 fn parses_let_else_recoverable_binding() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Unit {
+fn run(value Option[Int]) -> Unit {
     let Some { value as item } = value else return {}
     OS.println(item)
 }
@@ -4436,7 +4439,7 @@ class SomeClass {
     field2 Str
 }
 
-fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) Unit {
+fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) -> Unit {
     let SomeClass { field1, field2 as length } = value else {
         field1: "fallback"
         length: "fallback"
@@ -4513,7 +4516,7 @@ fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) Unit {
 fn parses_option_extract_let_else_shorthand() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Unit {
+fn run(value Option[Int]) -> Unit {
     let item <- value else return {}
     OS.println(item)
 }
@@ -4545,7 +4548,7 @@ fn run(value Option[Int]) Unit {
 fn parses_plain_let_pattern_binding() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Int {
+fn run(value Option[Int]) -> Int {
     let Some { value as item } = value
     return item
 }
@@ -4621,7 +4624,7 @@ fn parses_named_record_patterns_with_aliases_literals_and_nesting() {
 fn parses_refutable_headless_record_pattern_in_let() {
     let result = parse(
         r#"
-fn run(user User) Str {
+fn run(user User) -> Str {
     let { name as matchedName, age: 18 } = user else return "other"
     matchedName
 }
@@ -4650,7 +4653,7 @@ fn run(user User) Str {
 fn distinguishes_headless_record_conditions_from_grouped_let_clauses() {
     let result = parse(
         r#"
-fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) Unit {
+fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
     if let { age: 18 } = user {
         println("eighteen")
     }
@@ -4813,7 +4816,7 @@ fn checker_rejects_parenthesized_unpacking_when_parser_diagnostics_are_ignored()
 fn parses_bare_cases_and_whole_pattern_aliases() {
     let result = parse(
         r#"
-fn run(status Status) Unit {
+fn run(status Status) -> Unit {
     match status {
         case Pending => {}
         case User { name } as user => println(name, user)
@@ -4862,7 +4865,7 @@ class User {
     name Str
 }
 
-fn run(value User) Unit {
+fn run(value User) -> Unit {
     let User { name } as user = value
 }
 "#,
@@ -4871,7 +4874,7 @@ class User {
     name Str
 }
 
-fn run(value User) Unit {
+fn run(value User) -> Unit {
     if let User { name } as user = value {
         println(name)
     }
@@ -4882,7 +4885,7 @@ class User {
     name Str
 }
 
-fn run(value User) Unit {
+fn run(value User) -> Unit {
     while let User { name } as user = value {
         break
     }
@@ -4893,7 +4896,7 @@ class User {
     name Str
 }
 
-fn run(users [User]) Unit {
+fn run(users [User]) -> Unit {
     for let User { name } as user <- users {
         println(name)
     }
@@ -4904,7 +4907,7 @@ class User {
     name Str
 }
 
-fn run(users [User]) [Str] =
+fn run(users [User]) -> [Str] =
     for let User { name } as user <- users yield name
 "#,
     ];
@@ -4919,7 +4922,7 @@ fn run(users [User]) [Str] =
 fn composes_positional_patterns_with_aliases_and_refutable_elements() {
     let result = parse(
         r#"
-fn run(pair [Int?, Str], pairs [[Int, Int]]) [Int] {
+fn run(pair [Int?, Str], pairs [[Int, Int]]) -> [Int] {
     let (left, right) as whole = (10, 20)
     let (Some { value }, label) = pair else return []
     return for let (x, y) as item <- pairs yield x + y + item.first + value + label.size
@@ -4954,7 +4957,7 @@ fn run(pair [Int?, Str], pairs [[Int, Int]]) [Int] {
 fn parses_list_pattern_binding_with_typed_elements_and_rest() {
     let result = parse(
         r#"
-fn run(values [Any]) Unit {
+fn run(values [Any]) -> Unit {
     let [name Str, age Int, ...rest] = values else return {}
 }
 "#,
@@ -4996,7 +4999,7 @@ fn run(values [Any]) Unit {
 fn parses_bare_list_pattern_rest_as_ignored() {
     let result = parse(
         r#"
-fn run(values [Int]) Unit {
+fn run(values [Int]) -> Unit {
     let [first, second, ...] = values else return {}
 }
 "#,
@@ -5026,7 +5029,7 @@ fn run(values [Int]) Unit {
 fn rejects_plain_let_identifier_binding() {
     let result = parse(
         r#"
-fn run() Int {
+fn run() -> Int {
     let value = 5
     return value
 }
@@ -5046,7 +5049,7 @@ fn run() Int {
 fn rejects_plain_let_option_extract_shorthand_without_else() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Int {
+fn run(value Option[Int]) -> Int {
     let item <- value
     return item
 }
@@ -5066,7 +5069,7 @@ fn run(value Option[Int]) Int {
 fn rejects_visibly_successful_let_extract_without_else() {
     let result = parse(
         r#"
-fn run() Int {
+fn run() -> Int {
     let item <- Some(5)
     return item
 }
@@ -5086,7 +5089,7 @@ fn run() Int {
 fn rejects_grouped_plain_let_option_extract_shorthand_without_else() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Int {
+fn run(value Option[Int]) -> Int {
     let {
         item <- value
     }
@@ -5108,7 +5111,7 @@ fn run(value Option[Int]) Int {
 fn parses_defer_call_and_block_statements() {
     let result = parse(
         r#"
-fn run() Unit {
+fn run() -> Unit {
     defer cleanup()
     defer {
         OS.println("later")
@@ -5145,7 +5148,7 @@ fn run() Unit {
 fn rejects_non_call_defer_target() {
     let result = parse(
         r#"
-fn run() Unit {
+fn run() -> Unit {
     value = 1
     defer value
 }
@@ -5166,7 +5169,7 @@ fn run() Unit {
 fn parses_grouped_option_extract_shorthand() {
     let result = parse(
         r#"
-fn run(left Option[Int], right Option[Int]) Int {
+fn run(left Option[Int], right Option[Int]) -> Int {
     let {
         first <- left
         second <- right
@@ -5206,7 +5209,7 @@ fn run(left Option[Int], right Option[Int]) Int {
 fn parses_if_let_option_extract_shorthand() {
     let result = parse(
         r#"
-fn run(value Option[Int]) Unit {
+fn run(value Option[Int]) -> Unit {
     if let item <- value {
         OS.println(item)
     }
@@ -5242,7 +5245,7 @@ fn run(value Option[Int]) Unit {
 fn parses_assert_runtime_call() {
     let result = parse(
         r#"
-fn run(split [Str]) Unit {
+fn run(split [Str]) -> Unit {
     assert(split.size() == 3)
 }
 "#,
@@ -5281,7 +5284,7 @@ fn run(split [Str]) Unit {
 fn rejects_if_expression_without_else() {
     let result = parse(
         r#"
-fn run(flag Bool) Int {
+fn run(flag Bool) -> Int {
     value = if flag {
         1
     }
@@ -5303,7 +5306,7 @@ fn run(flag Bool) Int {
 fn rejects_omitted_match_case_body() {
     let result = parse(
         r#"
-fn run(flag Bool) Unit = match flag {
+fn run(flag Bool) -> Unit = match flag {
     case true =>
     case false => {}
 }
@@ -5328,7 +5331,7 @@ type Size =
     | object Medium {}
     | object Large {}
 
-fn run(size Size) Str = match size {
+fn run(size Size) -> Str = match size {
     case Size.Small | Size.Medium => "common"
     case Size.Large => "large"
 }
@@ -5387,7 +5390,7 @@ shape Reading {
     value Float
 }
 
-fn describe(reading Reading) Str = match reading {
+fn describe(reading Reading) -> Str = match reading {
     case Reading { value: -3.5 } => "negative"
     case _ => "other"
 }
@@ -5429,7 +5432,7 @@ fn parses_option_wrap_pattern_shorthand() {
 fn rejects_non_numeric_negated_patterns() {
     let result = parse(
         r#"
-fn describe(code Int, threshold Int) Str = match code {
+fn describe(code Int, threshold Int) -> Str = match code {
     case -threshold => "threshold"
     case _ => "other"
 }
@@ -5448,7 +5451,7 @@ fn describe(code Int, threshold Int) Str = match code {
 fn parses_match_guards_without_consuming_the_case_arrow() {
     let result = parse(
         r#"
-fn run(value Any, ready Bool, values [Int]) Int = match value {
+fn run(value Any, ready Bool, values [Int]) -> Int = match value {
     case _ if ready => 1
     case _ if value is Int => 2
     case _ if values.exists(item => item > 0) => 3
@@ -5481,7 +5484,7 @@ fn run(value Any, ready Bool, values [Int]) Int = match value {
 fn rejects_match_without_value() {
     let result = parse(
         r#"
-fn run() Int = match {
+fn run() -> Int = match {
     case true => 1
 }
 "#,
@@ -5500,7 +5503,7 @@ fn run() Int = match {
 fn rejects_postfix_match_expression() {
     let result = parse(
         r#"
-fn run(flag Bool) Int {
+fn run(flag Bool) -> Int {
     value = flag match {
         case true => 1
         case false => 0
@@ -5528,14 +5531,14 @@ shape User {
     name Str
 }
 
-fn extract(value Option[Int]) Int = value !
-fn compactName(value Option[User]) Str = value!.name
-fn spacedName(value Option[User]) Str = value !.name
-fn invoke(value Option[fn() Str]) Str = value!()
-fn indexed(value Option[[Int]]) Int = value![0]!
-fn compactIndex(value [Str: Int]) Int = value["first"]!
-fn spacedIndex(value [Str: Int]) Int = value["first"] !
-fn nested(value Option[Option[Int]]) Int = value!!
+fn extract(value Option[Int]) -> Int = value !
+fn compactName(value Option[User]) -> Str = value!.name
+fn spacedName(value Option[User]) -> Str = value !.name
+fn invoke(value Option[fn() -> Str]) -> Str = value!()
+fn indexed(value Option[[Int]]) -> Int = value![0]!
+fn compactIndex(value [Str: Int]) -> Int = value["first"]!
+fn spacedIndex(value [Str: Int]) -> Int = value["first"] !
+fn nested(value Option[Option[Int]]) -> Int = value!!
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -5593,8 +5596,8 @@ fn nested(value Option[Option[Int]]) Int = value!!
 fn parses_option_wrap_as_a_prefix_operator() {
     let result = parse(
         r#"
-fn optionValue() Option[Int] = ^5
-fn nestedValue() Option[Option[Int]] = ^^5
+fn optionValue() -> Option[Int] = ^5
+fn nestedValue() -> Option[Option[Int]] = ^^5
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -5630,7 +5633,7 @@ fn nestedValue() Option[Option[Int]] = ^^5
 fn parses_single_statement_match_case_body_without_braces() {
     let result = parse(
         r#"
-fn run(flag Bool) Unit {
+fn run(flag Bool) -> Unit {
     var total Int = 0
     match flag {
         case true => total += 1
@@ -5662,7 +5665,7 @@ fn run(flag Bool) Unit {
 
 #[test]
 fn parses_lambda_expression() {
-    let result = parse("fn make() Unit = values.map((x, y) => x + y)\n");
+    let result = parse("fn make() -> Unit = values.map((x, y) => x + y)\n");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }
 
@@ -5670,7 +5673,7 @@ fn parses_lambda_expression() {
 fn parses_standalone_lambda_body_as_multiline_expression() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     mapper = (x Int) =>
         x +
             5
@@ -5684,16 +5687,16 @@ fn main() Unit {
 fn lambda_indentation_does_not_extend_its_body() {
     for source in [
         r#"
-fn calculate() Int {
-    mapper fn(Int) Int = value =>
+fn calculate() -> Int {
+    mapper fn(Int) -> Int = value =>
         value + 1
     next = 2
     mapper(next)
 }
 "#,
         r#"
-fn calculate() Int {
-    mapper fn(Int) Int = value =>
+fn calculate() -> Int {
+    mapper fn(Int) -> Int = value =>
         value + 1
         next = 2
     mapper(next)
@@ -5724,7 +5727,7 @@ fn calculate() Int {
 fn parses_supported_lambda_parameter_forms() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     empty = () => 0
     bare = x => x
     bareIgnored = _ => 1
@@ -5745,7 +5748,7 @@ fn main() Unit {
 fn rejects_destructured_lambda_parameter_forms() {
     let pair = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     mapper = let (x Int, y Int) => x + y
 }
 "#,
@@ -5763,7 +5766,7 @@ fn main() Unit {
 
     let shape = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     mapper = let { name, age } => name
 }
 "#,
@@ -5784,7 +5787,7 @@ fn main() Unit {
 fn rejects_parenthesized_let_destructuring_lambda_param() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     mapper = (let (x, y)) => x + y
 }
 "#,
@@ -5806,7 +5809,7 @@ fn main() Unit {
 fn rejects_let_destructuring_inside_multi_parameter_lambdas() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     mapper = (let (x, y), index) => x + y + index
 }
 "#,
@@ -5828,7 +5831,7 @@ fn main() Unit {
 fn parses_trailing_block_lambda_call_syntax() {
     let result = parse(
         r#"
-fn make() Unit = values.map { value => value + 5 }
+fn make() -> Unit = values.map { value => value + 5 }
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -5861,7 +5864,7 @@ fn make() Unit = values.map { value => value + 5 }
 fn parses_trailing_block_lambda_with_multiline_body() {
     let result = parse(
         r#"
-fn make() Unit = values.forEach { value =>
+fn make() -> Unit = values.forEach { value =>
     plusOne = value + 1
     println(plusOne)
 }
@@ -5902,7 +5905,7 @@ fn make() Unit = values.forEach { value =>
 fn parses_pair_unpacking_inside_block_expression() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     result = {
         let (left, right) = (1, 2)
         left + right
@@ -5918,9 +5921,9 @@ fn main() Unit {
 fn parses_pair_unpacking_inside_trailing_lambda() {
     let result = parse(
         r#"
-fn consume(block fn(Int) Int) Int = block(5)
+fn consume(block fn(Int) -> Int) -> Int = block(5)
 
-fn main() Unit {
+fn main() -> Unit {
     result = consume { value =>
         let (left, right) = (1, 2)
         value + left + right
@@ -5996,7 +5999,7 @@ fn rejects_comma_separated_assignments() {
 fn parses_trailing_block_lambda_with_typed_single_param() {
     let result = parse(
         r#"
-fn make() Unit = values.map { (value Int) => value + 5 }
+fn make() -> Unit = values.map { (value Int) => value + 5 }
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6010,10 +6013,10 @@ class Box {
     value Int
 }
 
-fn positive(box Box) Bool = box.value > 0
-fn boxes(box Box) [Box] = [box]
+fn positive(box Box) -> Bool = box.value > 0
+fn boxes(box Box) -> [Box] = [box]
 
-fn main() Unit {
+fn main() -> Unit {
     if positive(Box { value: 1 }) {
         println("if")
     }
@@ -6040,9 +6043,9 @@ fn main() Unit {
 fn parses_grouped_trailing_lambda_inside_if_condition() {
     let result = parse(
         r#"
-fn check(block fn() Bool) Bool = block()
+fn check(block fn() -> Bool) -> Bool = block()
 
-fn main() Unit {
+fn main() -> Unit {
     if (check { () => true }) {
         println("ok")
     }
@@ -6056,7 +6059,7 @@ fn main() Unit {
 fn keeps_trailing_lambda_disabled_at_if_header_depth() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     if check { () => true }
 }
 "#,
@@ -6083,7 +6086,7 @@ fn main() Unit {
 fn parses_trailing_block_lambda_head_on_next_line() {
     let result = parse(
         r#"
-fn make() Unit = values.map {
+fn make() -> Unit = values.map {
     value => value + 5
 }
 "#,
@@ -6095,7 +6098,7 @@ fn make() Unit = values.map {
 fn rejects_headless_trailing_lambda_block() {
     let result = parse(
         r#"
-fn make() Unit = runner.zero {
+fn make() -> Unit = runner.zero {
     26
 }
 "#,
@@ -6116,14 +6119,14 @@ fn make() Unit = runner.zero {
 fn parses_trailing_block_lambda_with_zero_or_multiple_params() {
     let zero = parse(
         r#"
-fn make() Unit = values.map { () => 5 }
+fn make() -> Unit = values.map { () => 5 }
 "#,
     );
     assert!(zero.diagnostics.is_empty(), "{:#?}", zero.diagnostics);
 
     let multi = parse(
         r#"
-fn make() Unit = values.map { (left, right) => left + right }
+fn make() -> Unit = values.map { (left, right) => left + right }
 "#,
     );
     assert!(multi.diagnostics.is_empty(), "{:#?}", multi.diagnostics);
@@ -6133,7 +6136,7 @@ fn make() Unit = values.map { (left, right) => left + right }
 fn parses_trailing_block_lambda_when_parameter_list_starts_on_opening_line() {
     let result = parse(
         r#"
-fn make() Unit = values.map { (left,
+fn make() -> Unit = values.map { (left,
     right) => left + right }
 "#,
     );
@@ -6144,9 +6147,9 @@ fn make() Unit = values.map { (left,
 fn parses_qualified_type_paths_in_all_type_positions() {
     let result = parse(
         r#"
-fn display(user models.User, users Vector[models.User]) models.User | models.Guest = user
+fn display(user models.User, users Vector[models.User]) -> models.User | models.Guest = user
 
-fn isUser(value Any) Bool = value is models.User
+fn isUser(value Any) -> Bool = value is models.User
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6193,7 +6196,7 @@ class Store[T] {
     matrix [[T]]
 }
 
-fn wrap(input Map[Str, [Int]]) [[[[Str, Int]]]] {
+fn wrap(input Map[Str, [Int]]) -> [[[[Str, Int]]]] {
     cache Map[Str, [Int]] = input
     return []
 }
@@ -6283,7 +6286,7 @@ class Store {
     nested [Str: [Int: Bool]]
 }
 
-fn lookup(values [Str: Int], key Str) Option[Int] = values[key]
+fn lookup(values [Str: Int], key Str) -> Option[Int] = values[key]
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6336,8 +6339,8 @@ fn lookup(values [Str: Int], key Str) Option[Int] = values[key]
 fn parses_optional_type_ref_shorthand() {
     let result = parse(
         r#"
-fn convert(value Int?, labels [Str?], lookup [Str: Int?]) Str? = None
-fn nested(value Option[Int?]) Option[Int?] = value
+fn convert(value Int?, labels [Str?], lookup [Str: Int?]) -> Str? = None
+fn nested(value Option[Int?]) -> Option[Int?] = value
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6395,7 +6398,7 @@ fn nested(value Option[Int?]) Option[Int?] = value
 fn rejects_repeated_optional_type_shorthand() {
     let result = parse(
         r#"
-fn invalid(value Int??) Unit = {}
+fn invalid(value Int??) -> Unit = {}
 "#,
     );
     assert!(
@@ -6413,7 +6416,7 @@ fn invalid(value Int??) Unit = {}
 fn parses_wildcard_type_argument() {
     let result = parse(
         r#"
-fn inspect(value Type[_]) Unit {}
+fn inspect(value Type[_]) -> Unit {}
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6438,11 +6441,11 @@ fn parses_fn_function_type_refs() {
     let result = parse(
         r#"
 fn apply(
-    f fn(Int) Int,
-    both fn(Int, Str) Bool,
-    empty fn() Unit,
-    nested fn() fn(Int) Str
-) Unit {}
+    f fn(Int) -> Int,
+    both fn(Int, Str) -> Bool,
+    empty fn() -> Unit,
+    nested fn() -> fn(Int) -> Str
+) -> Unit {}
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6489,7 +6492,7 @@ fn apply(
 fn rejects_named_fields_inside_parenthesized_types() {
     let result = parse(
         r#"
-fn describe(value (name Str, age Int)) Unit {}
+fn describe(value (name Str, age Int)) -> Unit {}
 "#,
     );
     assert!(
@@ -6502,7 +6505,7 @@ fn describe(value (name Str, age Int)) Unit {}
 fn rejects_bare_function_type_refs() {
     let result = parse(
         r#"
-fn apply(f Int => Int) Unit {}
+fn apply(f Int => Int) -> Unit {}
 "#,
     );
     assert!(
@@ -6518,7 +6521,7 @@ fn apply(f Int => Int) Unit {}
 fn rejects_parenthesized_function_type_refs() {
     let result = parse(
         r#"
-fn apply(f (Int) => Int) Unit {}
+fn apply(f (Int) => Int) -> Unit {}
 "#,
     );
     assert!(
@@ -6534,7 +6537,7 @@ fn apply(f (Int) => Int) Unit {}
 fn parses_space_between_fn_and_parameter_types() {
     let result = parse(
         r#"
-fn apply(f fn (Int) Int, empty fn () Unit) Unit {}
+fn apply(f fn (Int) -> Int, empty fn () -> Unit) -> Unit {}
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6562,7 +6565,7 @@ fn apply(f fn (Int) Int, empty fn () Unit) Unit {}
 fn rejects_fat_arrow_in_fn_function_type() {
     let result = parse(
         r#"
-fn apply(f fn(Int) => Int) Unit {}
+fn apply(f fn(Int) => Int) -> Unit {}
 "#,
     );
     assert!(
@@ -6581,7 +6584,7 @@ fn apply(f fn(Int) => Int) Unit {}
 fn rejects_single_param_typed_lambda_without_parens() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = item Int => item + 1
 }
 "#,
@@ -6602,7 +6605,7 @@ fn main() Unit {
 fn rejects_mixed_typed_and_untyped_lambda_params() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = (left Int, right) => left + right
 }
 "#,
@@ -6623,7 +6626,7 @@ fn main() Unit {
 fn rejects_mixed_typed_and_untyped_ignored_lambda_params() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     value = (left Int, _) => left
 }
 "#,
@@ -6644,7 +6647,7 @@ fn main() Unit {
 fn parses_newline_continuation_after_operator_or_postfix_dot() {
     let result = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     sum Int = 1 +
         2
     size Int = "haha".
@@ -6672,7 +6675,7 @@ fn main() Unit {
 fn parses_newline_continuation_after_type_test_keywords_in_conditions() {
     let result = parse(
         r#"
-fn classify(value Any) Int {
+fn classify(value Any) -> Int {
     direct Bool = value is
         Str
     negative Bool = value is not
@@ -6708,7 +6711,7 @@ fn classify(value Any) Int {
 fn anonymous_shape_type_tests_do_not_consume_condition_bodies() {
     let result = parse(
         r#"
-fn classify(value Any) Int {
+fn classify(value Any) -> Int {
     if value is { x Int } {
         return 1
     }
@@ -6740,7 +6743,7 @@ fn classify(value Any) Int {
 fn parses_newline_continuation_after_assignment_and_extraction_operators() {
     let result = parse(
         r#"
-fn run(maybe Int?, values [Int], pairs [[Int, Int]]) Unit {
+fn run(maybe Int?, values [Int], pairs [[Int, Int]]) -> Unit {
     var total = 0
     total :=
         10
@@ -6831,7 +6834,7 @@ fn parses_newline_after_yield_without_extending_body() {
 fn parses_newline_after_expression_else() {
     for fallback in ["2", "{ 2 }", "if other { 2 } else\n3"] {
         let source = format!(
-            "fn pick(flag Bool, other Bool) Int = if flag {{ 1 }} else\n    # body starts after layout\n    {fallback}\n"
+            "fn pick(flag Bool, other Bool) -> Int = if flag {{ 1 }} else\n    # body starts after layout\n    {fallback}\n"
         );
         let result = parse(&source);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -6900,7 +6903,7 @@ fn run(flag Bool, maybe Int?, candidate Any) {
 fn rejects_newline_continuation_before_non_postfix_operators() {
     let leading_operator = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     sum Int = 1
         + 2
 }
@@ -6917,7 +6920,7 @@ fn main() Unit {
 
     let leading_with = parse(
         r#"
-fn main() Unit {
+fn main() -> Unit {
     user = { age: 41 }
     updated = user
         with Printable
@@ -6938,7 +6941,7 @@ fn main() Unit {
 fn parses_string_interpolation_as_binary_concat() {
     let result = parse(
         r#"
-fn run(name Str, count Int) Str {
+fn run(name Str, count Int) -> Str {
     return "hello $name ${count + 1} \$done"
 }
 "#,
@@ -6991,7 +6994,7 @@ fn simple_string_interpolation_uses_identifier_rules() {
 fn parses_multiline_string_interpolation_as_binary_concat() {
     let result = parse(
         r#"
-fn run(name Str) Str {
+fn run(name Str) -> Str {
     return """
 hello
 $name
@@ -7020,7 +7023,7 @@ $name
 fn keeps_raw_strings_as_literals() {
     let result = parse(
         r#"
-fn run() Unit {
+fn run() -> Unit {
     rawSingle = raw"$name\n"
     rawMulti = raw"""
 $name
@@ -7056,7 +7059,7 @@ fn parses_advanced_generic_bound_clauses() {
     let result = parse(
         r#"
 interface Callable {
-    fn call() Unit
+    fn call() -> Unit
 }
 
 fn something[
@@ -7064,7 +7067,7 @@ fn something[
     LocalR
     when GlobalT with Callable,
          LocalR = GlobalR
-](t LocalT, r LocalR) GlobalT = t.call()
+](t LocalT, r LocalR) -> GlobalT = t.call()
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -7128,7 +7131,7 @@ fn keeps_not_contextual_to_runtime_type_tests() {
 
 #[test]
 fn rejects_value_expression_after_is_not() {
-    let result = parse("fn main(value Any) Bool = value is not 5\n");
+    let result = parse("fn main(value Any) -> Bool = value is not 5\n");
     assert!(
         result
             .diagnostics
@@ -7141,7 +7144,7 @@ fn rejects_value_expression_after_is_not() {
 
 #[test]
 fn rejects_chained_runtime_type_tests() {
-    let result = parse("fn test(value Any) Bool = value is Str is Any");
+    let result = parse("fn test(value Any) -> Bool = value is Str is Any");
     assert!(
         result.diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "non_associative_type_test"
@@ -7155,7 +7158,9 @@ fn rejects_chained_runtime_type_tests() {
 #[test]
 fn rejects_chained_comparison_operators() {
     for expression in ["a < b < c", "a <= b > c", "a >= b <= c"] {
-        let result = parse(&format!("fn test(a Int, b Int, c Int) Bool = {expression}"));
+        let result = parse(&format!(
+            "fn test(a Int, b Int, c Int) -> Bool = {expression}"
+        ));
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == "non_associative_comparison"
@@ -7170,7 +7175,9 @@ fn rejects_chained_comparison_operators() {
 #[test]
 fn rejects_chained_equality_operators() {
     for expression in ["a == b == c", "a != b == c"] {
-        let result = parse(&format!("fn test(a Any, b Any, c Any) Bool = {expression}"));
+        let result = parse(&format!(
+            "fn test(a Any, b Any, c Any) -> Bool = {expression}"
+        ));
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == "non_associative_equality"
@@ -7185,9 +7192,9 @@ fn rejects_chained_equality_operators() {
 #[test]
 fn allows_separate_or_explicitly_grouped_comparisons() {
     for source in [
-        "fn ordered(a Int, b Int, c Int) Bool = a < b && b < c",
-        "fn grouped(a Bool, b Bool, c Bool) Bool = (a == b) == c",
-        "fn nested(a Bool, b Bool, c Bool) Bool = a == (b == c)",
+        "fn ordered(a Int, b Int, c Int) -> Bool = a < b && b < c",
+        "fn grouped(a Bool, b Bool, c Bool) -> Bool = (a == b) == c",
+        "fn nested(a Bool, b Bool, c Bool) -> Bool = a == (b == c)",
     ] {
         let result = parse(source);
         assert!(
@@ -7253,8 +7260,8 @@ class Bird {}
 
 type Pet = Cat | Dog
 
-fn widen(value Pet) Bird | Dog | Cat = value
-fn inline(value Cat | Bird) Cat | Bird = value
+fn widen(value Pet) -> Bird | Dog | Cat = value
+fn inline(value Cat | Bird) -> Cat | Bird = value
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -7284,7 +7291,7 @@ shape Entry {
     type Str
 }
 
-fn read(entry Entry) Str {
+fn read(entry Entry) -> Str {
     copied Entry = Entry { type: entry.type }
     let { type as kind } = copied
     match copied {
@@ -7306,7 +7313,7 @@ type Outcome =
     | object Cancelled {}
 
 ext Outcome {
-    fn result() Str = "ok"
+    fn result() -> Str = "ok"
 }
 "#,
     );
@@ -7376,7 +7383,7 @@ type Outcome =
 type Outcome =
     class Success {
         value Str
-        fn text() Str = value
+        fn text() -> Str = value
     }
     | object Cancelled {}
 "#,
@@ -7406,7 +7413,7 @@ fn parses_general_transparent_type_aliases() {
     let result = parse(
         r#"
 type UserId = Int
-type Handler = fn(UserId) Str
+type Handler = fn(UserId) -> Str
 type Users = [Str]
 type Scores = [Str: Int]
 type Pet = Cat | Dog
@@ -7462,7 +7469,7 @@ type Companion = Pet
 #[test]
 fn parses_generic_transparent_type_aliases() {
     let result = parse(
-        "type AppResult[T] = Result[T, Str]\ntype Lookup[K with Hashed[K], V] = Map[K, V]\ntype Transform[A, B] = fn(A) B\n",
+        "type AppResult[T] = Result[T, Str]\ntype Lookup[K with Hashed[K], V] = Map[K, V]\ntype Transform[A, B] = fn(A) -> B\n",
     );
     assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
     let program = result.program.unwrap();
@@ -7480,7 +7487,7 @@ fn parses_generic_transparent_type_aliases() {
 fn parses_anonymous_shape_types_in_inline_positions() {
     let result = parse(
         r#"
-fn project(value { position Str, start Int }) { position Str } =
+fn project(value { position Str, start Int }) -> { position Str } =
     { position: value.position }
 "#,
     );
@@ -7519,7 +7526,7 @@ fn rejects_anonymous_shape_type_alias() {
 fn rejects_shape_prefix_on_anonymous_shape_types() {
     for source in [
         "value shape { x Str } = { x: \"hello\" }",
-        "fn value() shape { x Str } = { x: \"hello\" }",
+        "fn value() -> shape { x Str } = { x: \"hello\" }",
     ] {
         let result = parse(source);
         assert!(
@@ -7537,7 +7544,7 @@ fn rejects_shape_prefix_on_anonymous_shape_types() {
 fn rejects_type_equals_forms_for_named_declaration_kinds() {
     for (source, keyword, name) in [
         ("type A = class { value Int }", "class", "A"),
-        ("type B = interface { fn value() Int }", "interface", "B"),
+        ("type B = interface { fn value() -> Int }", "interface", "B"),
         ("type C = shape { value Int }", "shape", "C"),
         ("type D = object { value Int = 5 }", "object", "D"),
         ("type E = annotation { value Str }", "annotation", "E"),
@@ -7621,7 +7628,7 @@ fn parses_complete_types_as_explicit_generic_call_arguments() {
             && matches!(args.as_slice(), [TypeRef::Named { name, .. }] if name == "Int"))
     ));
 
-    let function = parse_expr_only("keepValue[fn(Int) Int]((value Int) => value)");
+    let function = parse_expr_only("keepValue[fn(Int) -> Int]((value Int) => value)");
     let Expr::Call { callee, .. } = function else {
         panic!("expected function-type generic call");
     };
@@ -7729,12 +7736,12 @@ fn treats_get_as_an_identifier_outside_member_declaration_starts() {
     let result = parse(
         r#"
 class Box {
-    fn get() Int = 1
+    fn get() -> Int = 1
 }
 
-fn identity(get Int) Int = get
+fn identity(get Int) -> Int = get
 
-fn main() Unit {
+fn main() -> Unit {
     get = Box()
     value = get.get()
     positional = identity(5)
@@ -7797,7 +7804,7 @@ interface Accessors {
     get counts [Str: Int]
     get rows [[Int]]
     get optionalValues [Int?]
-    get callbacks [fn(Int) Int]
+    get callbacks [fn(Int) -> Int]
     get position { x Int, y Int }
 }
 
@@ -7805,12 +7812,12 @@ class Values {
     private storedCounts [Str: Int] = []
     private storedRows [[Int]] = []
     private storedOptionalValues [Int?] = []
-    private storedCallbacks [fn(Int) Int] = []
+    private storedCallbacks [fn(Int) -> Int] = []
 
     get counts [Str: Int] = this.storedCounts
     get rows [[Int]] = this.storedRows
     get optionalValues [Int?] = this.storedOptionalValues
-    get callbacks [fn(Int) Int] = this.storedCallbacks
+    get callbacks [fn(Int) -> Int] = this.storedCallbacks
     get position { x Int, y Int } = { x: 1, y: 2 }
 }
 "#,
@@ -7870,11 +7877,11 @@ class Values {
 fn anonymous_shape_signatures_end_before_following_interface_members() {
     for (callable, getter) in [
         ("get position { x Int, y Int }", true),
-        ("fn position() { x Int, y Int }", false),
+        ("fn position() -> { x Int, y Int }", false),
     ] {
         for (following, description, expected_error) in [
             ("get label Str", "getter", None),
-            ("fn label() Str", "method", None),
+            ("fn label() -> Str", "method", None),
             (
                 "shape Metadata { value Str }",
                 "nested declaration",
@@ -7952,12 +7959,12 @@ interface Positioned {
 }
 
 class Accessors {
-    fn coordinates() [Int, Int] = (1, 2)
+    fn coordinates() -> [Int, Int] = (1, 2)
     get coordinateValue [Int, Int] = (1, 2)
-    fn values() [Int] = [1]
+    fn values() -> [Int] = [1]
     get valueList [Int] = [1]
-    fn callback() fn() Int = () => 41
-    get callbackValue fn() Int = () => 42
+    fn callback() -> fn() -> Int = () => 41
+    get callbackValue fn() -> Int = () => 42
 }
 "#,
     );
@@ -8000,16 +8007,16 @@ class Accessors {
 fn allows_whitespace_before_function_and_method_parameter_lists() {
     let result = parse(
         r#"
-fn calculate (input Int) Int = input
-fn identity[T] (input T) T = input
+fn calculate (input Int) -> Int = input
+fn identity[T] (input T) -> T = input
 
 class Calculator {
-    fn calculate (input Int) Int = input
-    fn convert[T] () T = panic("missing")
+    fn calculate (input Int) -> Int = input
+    fn convert[T] () -> T = panic("missing")
 }
 
-fn main() Unit {
-    fn local (input Int) Int = input
+fn main() -> Unit {
+    fn local (input Int) -> Int = input
     calculator = Calculator()
     println(calculate(1), identity[Int](2), calculator.calculate(3), local(4))
 }
@@ -8069,20 +8076,20 @@ class Invalid {
 fn parses_zero_parameter_declarations_without_parens() {
     let result = parse(
         r#"
-fn status Str = "ok"
-fn names [Str] = []
-fn empty[T] [T] = []
+fn status -> Str = "ok"
+fn names -> [Str] = []
+fn empty[T] -> [T] = []
 fn run { println(status()) }
 
 class Holder {
-    fn label Str = "holder"
+    fn label -> Str = "holder"
     fn reset { println(1) }
-    fn make[T] [T] = []
+    fn make[T] -> [T] = []
     get size Int = 0
 }
 
 interface Labeled {
-    fn label Str
+    fn label -> Str
     get size Int
 }
 "#,
@@ -8135,7 +8142,7 @@ fn reports_named_parameters_in_function_typed_bindings() {
     let result = parse(
         r#"
 fn main {
-    printQ fn(q Quote) Unit = println(q.amount)
+    printQ fn(q Quote) -> Unit = println(q.amount)
 }
 "#,
     );
@@ -8174,7 +8181,7 @@ class Button {
 }
 interface Hooks {
     fn onDone -> fn
-    fn legacy fn()
+    fn legacy -> fn()
 }
 fn main {
     printQ fn(Quote) = q => println(q.amount)
@@ -8215,7 +8222,7 @@ fn main {
 fn reports_named_parameters_in_function_type_parameters() {
     let result = parse(
         r#"
-fn apply(f fn(q Int) Int) Int = f(1)
+fn apply(f fn(q Int) -> Int) -> Int = f(1)
 "#,
     );
     assert!(
@@ -8233,19 +8240,19 @@ fn parses_zero_parameter_function_types_without_parens() {
         r#"
 interface Factory {
     fn start
-    fn status Str
-    fn createCallback fn Str
-    fn legacy fn() Int
+    fn status -> Str
+    fn createCallback -> fn -> Str
+    fn legacy -> fn() -> Int
 }
-fn invoke(work fn Int) Int = work()
-fn create fn Int = { => 5 }
-fn nested fn fn(Int) Str = { => (n Int) => "n" }
+fn invoke(work fn -> Int) -> Int = work()
+fn create -> fn -> Int = { => 5 }
+fn nested -> fn -> fn(Int) -> Str = { => (n Int) => "n" }
 fn main {
-    work fn Int = { => 9 }
-    callbacks [fn Int] = [work]
-    maybe Option[fn Str] = None
-    list fn [Int] = { => [1] }
-    legacy fn() Str = { => "legacy" }
+    work fn -> Int = { => 9 }
+    callbacks [fn -> Int] = [work]
+    maybe Option[fn -> Str] = None
+    list fn -> [Int] = { => [1] }
+    legacy fn() -> Str = { => "legacy" }
 }
 "#,
     );
@@ -8273,11 +8280,65 @@ interface Worker {
 }
 fn main {
     mapper fn(Int) -> Int = x => x + 1
-    legacy fn(Int) Int = x => x + 1
+    legacy fn(Int) -> Int = x => x + 1
     thunk fn -> Int = { => 1 }
 }
 "#,
     );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+}
+
+#[test]
+fn reports_return_types_without_arrow() {
+    for (source, snippet) in [
+        (
+            "fn add(left Int, right Int) Int = left + right\n",
+            "fn add(...) -> Type",
+        ),
+        ("fn zero Str = \"zero\"\n", "fn zero -> Type"),
+        ("fn run() Unit {}\n", "fn run -> Type"),
+        (
+            "class Box {\n    fn label(prefix Str) Str = prefix\n}\n",
+            "fn label(...) -> Type",
+        ),
+        (
+            "interface Factory {\n    fn status Str\n}\n",
+            "fn status -> Type",
+        ),
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.iter().any(|diag| {
+                diag.code == "missing_return_arrow" && diag.message.contains(snippet)
+            }),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
+        assert!(
+            result.program.is_some(),
+            "{source} should still produce a program"
+        );
+    }
+    for source in [
+        "fn apply(f fn(Int) Int) -> Int = f(1)\n",
+        "fn main {\n    work fn Str = { => \"x\" }\n}\n",
+        "fn main {\n    legacy fn() Str = { => \"x\" }\n}\n",
+        "fn make -> fn fn(Int) Str = { => (n Int) => \"n\" }\n",
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.iter().any(|diag| {
+                diag.code == "invalid_function_type"
+                    && diag
+                        .message
+                        .contains("function types use '->' before the return type")
+            }),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
+    }
+    // Getters keep the juxtaposed type.
+    let result = parse("class Box {\n    value Int\n    get doubled Int = value * 2\n}\n");
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }
 
@@ -8323,8 +8384,8 @@ fn interface_signature_before_fn_on_next_line_has_no_return_type() {
         r#"
 interface Factory {
     fn start
-    fn status Str
-    fn callback fn Str
+    fn status -> Str
+    fn callback -> fn -> Str
     fn other
 }
 "#,

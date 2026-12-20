@@ -1,0 +1,12 @@
+# FAIL_REGEX:
+# .*function types use '->' before the return type; write 'fn\(Int\) -> Str' or 'fn -> Str'.*
+
+# A function type names its return type after `->`; `fn(Int) -> Int` is the
+# form. Without the arrow the type is read as returning Unit, so a return
+# type written directly after the parameter list is an error.
+
+fn apply(value Int, transform fn(Int) Int) -> Int = transform(value)
+
+fn main {
+    println(apply(5, n => n * 2))
+}
