@@ -3,7 +3,7 @@
 
 class Runner {
 
-    fn zero(f fn() Int) Int = f()
+    fn zero(f fn() -> Int) -> Int = f()
 }
 
 

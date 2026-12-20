@@ -6,6 +6,6 @@ shape Quote {
 }
 
 fn main {
-    printQ fn(q Quote) Unit = println(q.amount)
+    printQ fn(q Quote) -> Unit = println(q.amount)
     printQ(Quote(1))
 }

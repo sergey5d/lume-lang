@@ -4656,7 +4656,7 @@ mod tests {
     fn ambient_descriptors_preserve_type_arity_with_companion_objects() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values Vector[Int] = Vector.fill(2, 1)
     array Array[Int] = Array.generate(2, index => index)
     selected Option[Int] = Option.when(true, 1)
@@ -4678,7 +4678,7 @@ fn main() Unit {
         let path = temp.join("main.lum");
         fs::write(
             &path,
-            "fn main() Unit { println(Vector.fill(2, 1).size) }\n",
+            "fn main() -> Unit { println(Vector.fill(2, 1).size) }\n",
         )
         .expect("write source");
         let result = crate::typecheck::check_path(&path).expect("load without stdlib source");
@@ -4689,13 +4689,13 @@ fn main() Unit {
     #[test]
     fn resolves_generic_transparent_alias_parameters_and_arity() {
         let valid = parse_inline(
-            "type Transform[A, B] = fn(A) B\nfn useAlias(value Transform[Int, Str]) {}\n",
+            "type Transform[A, B] = fn(A) -> B\nfn useAlias(value Transform[Int, Str]) {}\n",
         );
         let result = resolve_program(&valid);
         assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
         for arguments in ["", "[Int]", "[Int, Str, Bool]"] {
             let source = format!(
-                "type Transform[A, B] = fn(A) B\nfn bad(value Transform{arguments}) {{}}\n"
+                "type Transform[A, B] = fn(A) -> B\nfn bad(value Transform{arguments}) {{}}\n"
             );
             let result = resolve_program(&parse_inline(&source));
             assert!(
@@ -4713,7 +4713,7 @@ fn main() Unit {
     fn reports_undefined_local_name() {
         let program = parse_inline(
             r#"
-fn main() Int {
+fn main() -> Int {
     value = missing + 1
     return 0
 }
@@ -4735,9 +4735,9 @@ fn main() Int {
         let program = parse_inline(
             r#"
 class Tracker {
-    fn rollups() [Str] = []
+    fn rollups() -> [Str] = []
 
-    fn allRollups() [Str] {
+    fn allRollups() -> [Str] {
         rollups = rollups()
         rollups
     }
@@ -4759,9 +4759,9 @@ class Tracker {
         let program = parse_inline(
             r#"
 class Tracker {
-    fn rollups() [Str] = []
+    fn rollups() -> [Str] = []
 
-    fn allRollups() [Str] {
+    fn allRollups() -> [Str] {
         rollups = this.rollups()
         rollups
     }
@@ -4779,10 +4779,10 @@ class Tracker {
 class Namespace {
     shape Point { x Int }
 
-    fn point(x Int) Point = Point(x)
+    fn point(x Int) -> Point = Point(x)
 }
 
-fn main() Namespace.Point = Namespace.Point(1)
+fn main() -> Namespace.Point = Namespace.Point(1)
 "#,
         );
         let result = resolve_program(&program);
@@ -4799,10 +4799,10 @@ class Parser {
         class Parsed { text Key }
         | object Empty {}
 
-    fn parse(text Key) Outcome = Outcome.Parsed(text)
+    fn parse(text Key) -> Outcome = Outcome.Parsed(text)
 }
 
-fn main() Parser.Outcome = Parser().parse("ok")
+fn main() -> Parser.Outcome = Parser().parse("ok")
 "#,
         );
         let result = resolve_program(&program);
@@ -4811,11 +4811,11 @@ fn main() Parser.Outcome = Parser().parse("ok")
 
     #[test]
     fn char_replaces_the_legacy_rune_primitive() {
-        let program = parse_inline("fn identity(value Char) Char = value");
+        let program = parse_inline("fn identity(value Char) -> Char = value");
         let result = resolve_program(&program);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 
-        let program = parse_inline("fn identity(value Rune) Rune = value");
+        let program = parse_inline("fn identity(value Rune) -> Rune = value");
         let result = resolve_program(&program);
         assert!(
             result.diagnostics.iter().any(|diagnostic| {
@@ -4881,7 +4881,7 @@ object Config {
     score: 1 + 2,
     nested: { name: Config.path, value: 1 }
 }
-fn main() Unit {}
+fn main() -> Unit {}
 "#,
         );
         let result = resolve_program(&program);
@@ -4900,11 +4900,11 @@ object Config {
     var path Str = "/config"
 }
 
-fn makePath() Str = "/runtime"
+fn makePath() -> Str = "/runtime"
 
 @Route { path: Config.path }
 @Route { path: makePath() }
-fn main() Unit {}
+fn main() -> Unit {}
 "#,
         );
         let result = resolve_program(&program);
@@ -4934,7 +4934,7 @@ fn main() Unit {}
 public type ConnectionState = object Ready {} | object Closed {}
 public type JobState = object Ready {} | object Running {}
 
-fn main() Unit {
+fn main() -> Unit {
     value = Ready
 }
 "#,
@@ -4974,7 +4974,7 @@ public type JobState = object Ready {} | object Running {}
 module app
 use states/{ConnectionState}
 
-fn main() Unit {
+fn main() -> Unit {
     value ConnectionState = Ready
 }
 "#,
@@ -4997,7 +4997,7 @@ fn main() Unit {
 module app
 use states/{ConnectionState, ConnectionState.Ready as ConnectionReady}
 
-fn main() ConnectionState = ConnectionReady
+fn main() -> ConnectionState = ConnectionReady
 "#,
         )
         .expect("write explicit source");
@@ -5028,7 +5028,7 @@ private type SecretState = object Hidden {} | object Revealed {}
 module app
 use states/{SecretState.Hidden as Hidden}
 
-fn main() Unit {
+fn main() -> Unit {
     value = Hidden
 }
 "#,
@@ -5055,7 +5055,7 @@ fn main() Unit {
             r#"
 use lib/math/{Adder}
 
-fn main() Unit {
+fn main() -> Unit {
     value Adder = Adder(1)
 }
 "#,
@@ -5105,8 +5105,8 @@ public class Adder {
 use lib/nested
 use lib/nested/{Namespace}
 
-fn selected() Namespace.Point = Namespace.Point(1)
-fn qualified() nested.Namespace.Point = nested.Namespace.Point(2)
+fn selected() -> Namespace.Point = Namespace.Point(1)
+fn qualified() -> nested.Namespace.Point = nested.Namespace.Point(2)
 "#,
         )
         .expect("write source");
@@ -5166,7 +5166,7 @@ private class PrivateContainer {
 module app
 use support
 
-fn expose(value support.PrivateContainer.Public) support.PrivateContainer.Alias = "value"
+fn expose(value support.PrivateContainer.Public) -> support.PrivateContainer.Alias = "value"
 "#,
         )
         .expect("write consumer module");
@@ -5192,7 +5192,7 @@ fn expose(value support.PrivateContainer.Public) support.PrivateContainer.Alias 
             r#"
 module shared
 
-internal fn answer() Int = 42
+internal fn answer() -> Int = 42
 "#,
         )
         .expect("write support");
@@ -5203,7 +5203,7 @@ internal fn answer() Int = 42
             r#"
 module shared
 use support/{answer}
-fn main() Int = answer()
+fn main() -> Int = answer()
 "#,
         )
         .expect("write same-module source");
@@ -5216,7 +5216,7 @@ fn main() Int = answer()
             r#"
 module app
 use support/{answer}
-fn main() Int = answer()
+fn main() -> Int = answer()
 "#,
         )
         .expect("write cross-module source");
@@ -5238,9 +5238,9 @@ fn main() Int = answer()
             temp.join("support.lum"),
             r#"
 module support
-private mixin Hidden { fn answer() Int = 1 }
-internal mixin Shared { fn answer() Int = 2 }
-public mixin Exported { fn answer() Int = 3 }
+private mixin Hidden { fn answer() -> Int = 1 }
+internal mixin Shared { fn answer() -> Int = 2 }
+public mixin Exported { fn answer() -> Int = 3 }
 private class Container { public mixin Nested {} }
 public class Box { mix Hidden }
 "#,
@@ -5333,8 +5333,8 @@ public class Box { mix Hidden }
             r#"
 module support
 
-fn hidden() Int = 1
-public fn exposed() Int = 2
+fn hidden() -> Int = 1
+public fn exposed() -> Int = 2
 
 shape HiddenValue {
     value Int
@@ -5354,7 +5354,7 @@ public shape ExposedValue {
 module app
 use support/{exposed, ExposedValue}
 
-fn main() Int = exposed() + ExposedValue(1).value
+fn main() -> Int = exposed() + ExposedValue(1).value
 "#,
         )
         .expect("write visible consumer");
@@ -5368,7 +5368,7 @@ fn main() Int = exposed() + ExposedValue(1).value
 module app
 use support/{hidden, HiddenValue}
 
-fn main() Int = hidden() + HiddenValue(1).value
+fn main() -> Int = hidden() + HiddenValue(1).value
 "#,
         )
         .expect("write hidden consumer");
@@ -5390,7 +5390,7 @@ fn main() Int = hidden() + HiddenValue(1).value
             r#"
 module app
 
-fn consume(value VectorApi[Int]) Unit {}
+fn consume(value VectorApi[Int]) -> Unit {}
 "#,
         )
         .expect("write source");

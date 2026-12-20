@@ -297,7 +297,7 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
             }
         }
         TypeRef::Function { params, ret, span } => {
-            collect_function_type_arrow(tokens, *span, params.is_empty(), ret, rewrites);
+            collect_function_type_unit_and_parens(tokens, *span, params.is_empty(), ret, rewrites);
             for param in params {
                 collect_type_rewrites(param, tokens, rewrites);
             }
@@ -312,11 +312,10 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
     }
 }
 
-/// Writes a function type with `->` before its return type, without an
-/// empty parameter list and without a `Unit` result: `fn(Int) Str`, `fn Str`,
-/// `fn() Str`, `fn() -> Str`, `fn(Int) -> Unit` and `fn -> Unit` are
-/// accepted; `fn(Int) -> Str`, `fn -> Str`, `fn(Int)` and `fn` are canonical.
-fn collect_function_type_arrow(
+/// Writes a function type without an empty parameter list and without a
+/// `Unit` result: `fn() -> Str`, `fn()`, `fn(Int) -> Unit` and `fn -> Unit`
+/// are accepted; `fn -> Str`, `fn`, `fn(Int)` and `fn` are canonical.
+fn collect_function_type_unit_and_parens(
     tokens: &[Token],
     span: Span,
     no_params: bool,
@@ -350,7 +349,7 @@ fn collect_function_type_arrow(
         return;
     };
     if written_unit {
-        // `fn -> Unit`, `fn() -> Unit` and `fn Unit` become `fn`;
+        // `fn -> Unit` and `fn() -> Unit` become `fn`;
         // `fn(Int) -> Unit` becomes `fn(Int)`.
         let start = if no_params {
             keyword.span.end
@@ -363,19 +362,9 @@ fn collect_function_type_arrow(
         rewrites.replace(start, ret.span().end, "");
         return;
     }
-    if previous.kind == TokenKind::Arrow {
-        if no_params {
-            collect_empty_function_type_parameter_list(tokens, span, rewrites);
-        }
-        return;
+    if previous.kind == TokenKind::Arrow && no_params {
+        collect_empty_function_type_parameter_list(tokens, span, rewrites);
     }
-    let start = if no_params {
-        // Covers `fn Str` and `fn() Str` alike.
-        keyword.span.end
-    } else {
-        previous.span.end
-    };
-    rewrites.replace(start, ret.span().start, " -> ");
 }
 
 /// Removes the empty `()` of a zero-parameter function type: `fn() -> Str` is
@@ -677,7 +666,6 @@ fn collect_function_rewrites(
         collect_type_rewrites(ty, tokens, rewrites);
     }
     collect_explicit_unit_return(&function.return_type, tokens, rewrites);
-    collect_return_type_arrow(&function.return_type, tokens, rewrites);
     if function.params.is_empty() {
         collect_empty_parameter_list(tokens, function.span.start, rewrites);
     }
@@ -714,7 +702,6 @@ fn collect_method_rewrites(
     collect_redundant_visibility(tokens, method.span.start, Keyword::Public, rewrites);
     if !method.getter {
         collect_explicit_unit_return(&method.return_type, tokens, rewrites);
-        collect_return_type_arrow(&method.return_type, tokens, rewrites);
         if method.params.is_empty() {
             collect_empty_parameter_list(tokens, method.span.start, rewrites);
         }
@@ -783,8 +770,7 @@ fn collect_empty_parameter_list(
 }
 
 /// Removes an explicit `Unit` return type from a declaration, together with
-/// the `->` in front of it: `fn run -> Unit {` and `fn run Unit {` are both
-/// written `fn run {`.
+/// the `->` in front of it: `fn run -> Unit {` is written `fn run {`.
 fn collect_explicit_unit_return(
     return_type: &Option<TypeRef>,
     tokens: &[Token],
@@ -800,28 +786,6 @@ fn collect_explicit_unit_return(
         };
         rewrites.replace(start, span.end, "");
     }
-}
-
-/// Inserts the `->` before a declaration's return type: `fn name(...) T` is
-/// accepted, `fn name(...) -> T` is canonical. `Unit` is removed instead.
-fn collect_return_type_arrow(
-    return_type: &Option<TypeRef>,
-    tokens: &[Token],
-    rewrites: &mut SourceRewrites<'_>,
-) {
-    let Some(ty) = return_type else {
-        return;
-    };
-    if matches!(ty, TypeRef::Named { name, args, .. } if name == "Unit" && args.is_empty()) {
-        return;
-    }
-    let Some(previous) = token_immediately_before(tokens, ty.span().start) else {
-        return;
-    };
-    if previous.kind == TokenKind::Arrow {
-        return;
-    }
-    rewrites.replace(previous.span.end, ty.span().start, " -> ");
 }
 
 fn collect_callable_body_rewrites(
@@ -2057,8 +2021,8 @@ mod tests {
     }
 
     #[test]
-    fn inserts_return_type_arrows_on_declarations_and_function_types() {
-        let source = "fn add(left Int, right Int) Int = left + right\nfn zero Str = \"zero\"\nfn run Unit { println(\"run\") }\nfn run2 -> Unit { println(\"run2\") }\nfn callback fn() Str = { => \"cb\" }\nfn callback2 fn Str = { => \"cb2\" }\nfn callback3 fn() -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled Int = value * 2\n    fn describe(prefix Str) Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status Str\n}\nfn main {\n    mapper fn(Int) Int = x => x + 1\n    thunks [fn Int] = [{ => 1 }]\n    optional (fn(Int) Str)? = None\n}\n";
+    fn strips_unit_and_empty_parameter_lists_from_declarations_and_function_types() {
+        let source = "fn add(left Int, right Int) -> Int = left + right\nfn zero -> Str = \"zero\"\nfn run -> Unit { println(\"run\") }\nfn run2 -> Unit { println(\"run2\") }\nfn callback -> fn() -> Str = { => \"cb\" }\nfn callback2 -> fn -> Str = { => \"cb2\" }\nfn callback3 -> fn() -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled Int = value * 2\n    fn describe(prefix Str) -> Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status -> Str\n}\nfn main {\n    mapper fn(Int) -> Int = x => x + 1\n    thunks [fn -> Int] = [{ => 1 }]\n    optional (fn(Int) -> Str)? = None\n}\n";
         let expected = "fn add(left Int, right Int) -> Int = left + right\nfn zero -> Str = \"zero\"\nfn run { println(\"run\") }\nfn run2 { println(\"run2\") }\nfn callback -> fn -> Str = { => \"cb\" }\nfn callback2 -> fn -> Str = { => \"cb2\" }\nfn callback3 -> fn -> Str = { => \"cb3\" }\nclass Box {\n    value Int\n    get doubled Int = value * 2\n    fn describe(prefix Str) -> Str = prefix\n}\ninterface Worker {\n    fn start\n    fn status -> Str\n}\nfn main {\n    mapper fn(Int) -> Int = x => x + 1\n    thunks [fn -> Int] = [{ => 1 }]\n    optional (fn(Int) -> Str)? = None\n}\n";
         assert_formatted(source, expected);
         assert_formatted(expected, expected);
@@ -2067,7 +2031,7 @@ mod tests {
     #[test]
     fn normalizes_empty_parameter_lists_on_declarations() {
         assert_formatted(
-            "fn status() -> Str = \"ok\"\nfn empty[T]() -> [T] = []\nfn run() {\nprintln(status())\n}\nclass Vec {\nx Int\nfn -() Vec = Vec(-this.x)\nfn label() -> Str = \"vec\"\nfn make[T]() -> [T] = []\nget size Int = 1\n}\ninterface Labeled {\nfn label() -> Str\n}\n",
+            "fn status() -> Str = \"ok\"\nfn empty[T]() -> [T] = []\nfn run() {\nprintln(status())\n}\nclass Vec {\nx Int\nfn -() -> Vec = Vec(-this.x)\nfn label() -> Str = \"vec\"\nfn make[T]() -> [T] = []\nget size Int = 1\n}\ninterface Labeled {\nfn label() -> Str\n}\n",
             "fn status -> Str = \"ok\"\nfn empty[T] -> [T] = []\nfn run {\n    println(status())\n}\nclass Vec {\n    x Int\n    fn -() -> Vec = Vec(-this.x)\n    fn label -> Str = \"vec\"\n    fn make[T] -> [T] = []\n    get size Int = 1\n}\ninterface Labeled {\n    fn label -> Str\n}\n",
         );
     }
@@ -2075,7 +2039,7 @@ mod tests {
     #[test]
     fn normalizes_empty_parameter_lists_on_function_types() {
         assert_formatted(
-            "fn invoke(work fn() -> Int) -> Int = work()\ninterface Factory {\nfn create() -> fn() -> Str\n}\nfn main {\nwork fn() -> Int = { => 1 }\ncallbacks [fn() -> Int] = [work]\ntight fn()Str = { => \"x\" }\nnested fn() -> fn() -> Int = { => work }\n}\n",
+            "fn invoke(work fn() -> Int) -> Int = work()\ninterface Factory {\nfn create() -> fn() -> Str\n}\nfn main {\nwork fn() -> Int = { => 1 }\ncallbacks [fn() -> Int] = [work]\ntight fn() -> Str = { => \"x\" }\nnested fn() -> fn() -> Int = { => work }\n}\n",
             "fn invoke(work fn -> Int) -> Int = work()\ninterface Factory {\n    fn create -> fn -> Str\n}\nfn main {\n    work fn -> Int = { => 1 }\n    callbacks [fn -> Int] = [work]\n    tight fn -> Str = { => \"x\" }\n    nested fn -> fn -> Int = { => work }\n}\n",
         );
     }
@@ -2252,7 +2216,7 @@ fn main {
     #[test]
     fn canonicalizes_spaces_before_callable_parameter_lists() {
         let result = format(
-            "fn calculate (input Int) Int = input\nfn identity[T] (input T) T = input\nclass Calculator {\nfn calculate (input Int) Int = input\nfn convert[T] () T = panic(\"missing\")\n}\n",
+            "fn calculate (input Int) -> Int = input\nfn identity[T] (input T) -> T = input\nclass Calculator {\nfn calculate (input Int) -> Int = input\nfn convert[T] () -> T = panic(\"missing\")\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
@@ -2274,7 +2238,7 @@ fn main {
     #[test]
     fn formats_fn_declarations_and_function_types() {
         assert_formatted(
-            "interface Worker {\nfn start\nfn status -> Str\nfn callback -> fn () -> Str\n}\nfn normalize (value Str) Str=value.trim()\nfn main {\ncallback fn (Str) -> Str=normalize\n}\n",
+            "interface Worker {\nfn start\nfn status -> Str\nfn callback -> fn () -> Str\n}\nfn normalize (value Str) -> Str=value.trim()\nfn main {\ncallback fn (Str) -> Str=normalize\n}\n",
             "interface Worker {\n    fn start\n    fn status -> Str\n    fn callback -> fn -> Str\n}\nfn normalize(value Str) -> Str = value.trim()\nfn main {\n    callback fn(Str) -> Str = normalize\n}\n",
         );
     }
@@ -2696,7 +2660,7 @@ fn main {
 
     #[test]
     fn fmt_skip_header_leaves_the_file_as_written() {
-        let source = "# FMT_SKIP\n# EXPECT:\n# ok\n\nfn status() Str = \"ok\"\nfn main() Unit {\n  println(status())\n}\n";
+        let source = "# FMT_SKIP\n# EXPECT:\n# ok\n\nfn status() -> Str = \"ok\"\nfn main() -> Unit {\n  println(status())\n}\n";
         let result = format(source);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(result.text, source);
@@ -2767,7 +2731,7 @@ fn main {
 
     #[test]
     fn removes_unit_results_from_function_types() {
-        let source = "fn invoke(work fn -> Unit) = work()\nfn say(log fn(Str) -> Unit, n Int) = log(\"\")\nfn legacy(a fn Unit, b fn() Unit, c fn(Int) Unit, d fn() -> Unit, e fn()) {}\nfn make -> fn(Int) -> Unit = (n Int) => {}\nclass Button {\n    onClick fn -> Unit\n    onKey (fn(Str) -> Unit)?\n}\nfn main {\n    work fn -> Unit = { => println(\"x\") }\n    handlers [fn(Int, Str) -> Unit] = []\n    work()\n}\n";
+        let source = "fn invoke(work fn -> Unit) = work()\nfn say(log fn(Str) -> Unit, n Int) = log(\"\")\nfn legacy(a fn -> Unit, b fn() -> Unit, c fn(Int) -> Unit, d fn() -> Unit, e fn()) {}\nfn make -> fn(Int) -> Unit = (n Int) => {}\nclass Button {\n    onClick fn -> Unit\n    onKey (fn(Str) -> Unit)?\n}\nfn main {\n    work fn -> Unit = { => println(\"x\") }\n    handlers [fn(Int, Str) -> Unit] = []\n    work()\n}\n";
         let expected = "fn invoke(work fn) = work()\nfn say(log fn(Str), n Int) = log(\"\")\nfn legacy(a fn, b fn, c fn(Int), d fn, e fn) {}\nfn make -> fn(Int) = (n Int) => {}\nclass Button {\n    onClick fn\n    onKey (fn(Str))?\n}\nfn main {\n    work fn = { => println(\"x\") }\n    handlers [fn(Int, Str)] = []\n    work()\n}\n";
         assert_formatted(source, expected);
         assert_formatted(expected, expected);

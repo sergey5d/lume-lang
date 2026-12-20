@@ -1,7 +1,7 @@
 # FAIL_REGEX:
 # .*if expression requires 'else'; use 'if condition then statement' or 'if condition \{ \.\.\. \}' when no value is needed.*
 
-fn main(flag Bool) Int {
+fn main(flag Bool) -> Int {
     value = if flag {
         1
     }

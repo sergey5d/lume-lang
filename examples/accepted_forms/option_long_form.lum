@@ -7,7 +7,7 @@
 # Deliberately not in canonical form: `Option[T]` spelled out is accepted,
 # and `lume fmt` would rewrite it to `T?`.
 
-fn find(values [Int], wanted Int) Option[Int] {
+fn find(values [Int], wanted Int) -> Option[Int] {
     for value <- values do
         if value == wanted then return Some(value)
     None

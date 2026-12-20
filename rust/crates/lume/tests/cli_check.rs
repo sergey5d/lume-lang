@@ -48,7 +48,7 @@ fn def_declarations_report_the_keyword_rename() {
 fn check_reports_unused_mutability_without_failing() {
     let path = temp_source(
         "unused-mutability",
-        "fn main() Unit {\n    var count = 1\n    println(count)\n}\n",
+        "fn main() -> Unit {\n    var count = 1\n    println(count)\n}\n",
     );
     let output = Command::new(env!("CARGO_BIN_EXE_lume"))
         .arg("check")
@@ -91,8 +91,8 @@ fn check_reports_unused_mutability_without_failing() {
 #[test]
 fn interface_methods_and_getters_cannot_have_bodies() {
     for member in [
-        "fn answer() Int = 42",
-        "fn answer() Int { 42 }",
+        "fn answer() -> Int = 42",
+        "fn answer() -> Int { 42 }",
         "get answer Int = 42",
         "get answer Int { 42 }",
     ] {

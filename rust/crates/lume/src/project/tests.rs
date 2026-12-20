@@ -16,14 +16,14 @@ fn virtual_modules_preserve_imports_visibility_and_aliases() {
     let mut project = project("use lib/math as math\nfn main() { println(math.double(21)) }");
     project.files.insert(
         "lib/math.lum".into(),
-        "module lib/math\npublic fn double(value Int) Int = value * 2".into(),
+        "module lib/math\npublic fn double(value Int) -> Int = value * 2".into(),
     );
     let result = run_browser_project(&project, None, RunOptions::browser());
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     assert_eq!(result.output, "42\n");
     project.files.insert(
         "lib/math.lum".into(),
-        "module lib/math\nfn double(value Int) Int = value * 2".into(),
+        "module lib/math\nfn double(value Int) -> Int = value * 2".into(),
     );
     assert!(!check_browser_project(&project).diagnostics.is_empty());
 }
@@ -33,7 +33,7 @@ fn virtual_project_errors_are_structured_and_isolated() {
     let mut project = project("use lib/math/{double}\nfn main() { println(double(21)) }");
     project.files.insert(
         "lib/math.lum".into(),
-        "module lib/math\npublic fn double(value Int) Int = unknown".into(),
+        "module lib/math\npublic fn double(value Int) -> Int = unknown".into(),
     );
     let result = check_browser_project(&project);
     assert!(
@@ -109,7 +109,7 @@ fn browser_rejects_file_access_before_side_effects_but_not_source_names() {
         "{result:#?}"
     );
     let result = run(
-        "object File { fn readText(path Str) Str = path }\nfn main() { println(File.readText(\"local\")) }",
+        "object File { fn readText(path Str) -> Str = path }\nfn main() { println(File.readText(\"local\")) }",
     );
     assert!(result.diagnostics.is_empty(), "{result:#?}");
     assert_eq!(result.output, "local\n");

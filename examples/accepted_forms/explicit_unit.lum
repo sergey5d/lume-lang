@@ -14,7 +14,7 @@ interface Ticker {
 }
 
 class Clock with Ticker {
-    fn tick() Unit {
+    fn tick() -> Unit {
         println("tick")
     }
 }
@@ -30,7 +30,7 @@ fn say(log fn(Str) -> Unit, message Str) -> Unit = log(message)
 fn main -> Unit {
     run()
     invoke { => Clock().tick() }
-    logger fn(Str) Unit = message => println("log: " + message)
+    logger fn(Str) -> Unit = message => println("log: " + message)
     say(logger, "hello")
     finish fn() -> Unit = { => println("done") }
     finish()

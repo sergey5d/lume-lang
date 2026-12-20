@@ -11861,9 +11861,9 @@ mod tests {
     fn lowers_top_level_functions_and_entry() {
         let program = parse_inline(
             r#"
-            fn add(a Int, b Int) Int = a + b
+            fn add(a Int, b Int) -> Int = a + b
 
-            fn main() Int {
+            fn main() -> Int {
                 value Int = add(1, 2)
                 return value
             }
@@ -11884,7 +11884,7 @@ mod tests {
     fn reports_out_of_range_integer_if_lowering_receives_unchecked_source() {
         let program = parse_inline(
             r#"
-            fn main() Int = 9223372036854775808
+            fn main() -> Int = 9223372036854775808
             "#,
         );
 
@@ -11904,7 +11904,7 @@ mod tests {
         let mut program = parse_inline(
             r#"
             mixin Contract {
-                fn answer() Int = 42
+                fn answer() -> Int = 42
                 get ready Bool = true
             }
             class Consumer with Contract {}
@@ -11983,14 +11983,14 @@ mod tests {
     fn interface_extensions_remain_separate_from_contract_bodies() {
         let program = parse_inline(
             r#"
-            interface Contract { fn answer() Int }
+            interface Contract { fn answer() -> Int }
             ext Contract {
                 get ready Bool = this.answer() > 0
             }
             class Consumer with Contract {
-                fn answer() Int = 42
+                fn answer() -> Int = 42
             }
-            fn main() Bool {
+            fn main() -> Bool {
                 consumer Contract = Consumer()
                 consumer.ready
             }
@@ -12033,7 +12033,7 @@ mod tests {
     fn lowers_anonymous_shape_literal_as_record() {
         let program = parse_inline(
             r#"
-            fn main() Int {
+            fn main() -> Int {
                 session { start Int, end Int } = { start: 10, end: 30 }
                 return session.end - session.start
             }
@@ -12066,9 +12066,9 @@ mod tests {
             r#"
             type Identity[T] = T
             type Values[T] = [T]
-            type Transform[A, B] = fn(A) B
+            type Transform[A, B] = fn(A) -> B
             shape Box[T] { values Values[T] }
-            fn echo[X](value Identity[X]) Identity[X] = value
+            fn echo[X](value Identity[X]) -> Identity[X] = value
             fn main() {
                 values Values[Int] = [1]
                 transform Transform[Int, Str] = value => value.toStr()
@@ -12118,7 +12118,7 @@ mod tests {
             r#"
             type UserId = Int
             type Names = [Str]
-            type Labeler = fn(UserId) Str
+            type Labeler = fn(UserId) -> Str
 
             class Holder {
                 id UserId
@@ -12127,7 +12127,7 @@ mod tests {
 
             current UserId = 1
 
-            fn main() Unit {
+            fn main() -> Unit {
                 id UserId = current
                 names Names = ["Ada"]
                 label Labeler = value => value.toStr()
@@ -12183,7 +12183,7 @@ mod tests {
                 class Item { value Int }
                 | object Empty {}
 
-            fn read(payload Payload) Int = match payload {
+            fn read(payload Payload) -> Int = match payload {
                 case Payload.Item { value as item } as whole => whole.value + item
             }
             "#,
@@ -12215,7 +12215,7 @@ mod tests {
     fn lowers_if_and_while_into_cfg_blocks() {
         let program = parse_inline(
             r#"
-            fn main() Int {
+            fn main() -> Int {
                 var total Int = 0
                 if total < 1 {
                     total += 2
@@ -12250,7 +12250,7 @@ mod tests {
             class Row {
             }
 
-            fn unwrap(maybe Option[Row]) Int {
+            fn unwrap(maybe Option[Row]) -> Int {
                 let row <- maybe else return 0
                 1
             }
@@ -12282,7 +12282,7 @@ mod tests {
                 value Int
 
 
-                fn bump(delta Int) Int = this.value + delta
+                fn bump(delta Int) -> Int = this.value + delta
 }
 
             "#,
@@ -12306,8 +12306,8 @@ mod tests {
                 value Int
 
 
-                fn add(delta Int) Int = this.value + delta
-                fn twice(delta Int) Int = add(delta) + add(delta)
+                fn add(delta Int) -> Int = this.value + delta
+                fn twice(delta Int) -> Int = add(delta) + add(delta)
 }
 
             "#,
@@ -12402,12 +12402,12 @@ mod tests {
 
             class Runner {
 
-                fn exec(sql Str) Exec = Exec()
-                fn exec(sql Str, first Any, rest [Any] vararg) Result[Int, Str] = Ok(1)
+                fn exec(sql Str) -> Exec = Exec()
+                fn exec(sql Str, first Any, rest [Any] vararg) -> Result[Int, Str] = Ok(1)
 }
 
 
-            fn main(r Runner) Unit {
+            fn main(r Runner) -> Unit {
                 staged = r.exec("update users")
                 direct = r.exec("update users", true, 1)
             }
@@ -12444,10 +12444,10 @@ mod tests {
         let program = parse_inline(
             r#"
             interface Runner {
-                fn perform[T](work fn(Int) Result[T, Str]) Result[T, Str]
+                fn perform[T](work fn(Int) -> Result[T, Str]) -> Result[T, Str]
             }
 
-            fn run(runner Runner) Result[Unit, Str] {
+            fn run(runner Runner) -> Result[Unit, Str] {
                 try runner.perform { (value Int) => Ok({}) }
                 Ok({})
             }
@@ -12478,7 +12478,7 @@ mod tests {
             ("type Byte = Str", ir::Type::named("Str")),
         ] {
             let program = parse_inline(&format!(
-                "{declaration}\nfn bytes(values [Byte]) [Byte] = values"
+                "{declaration}\nfn bytes(values [Byte]) -> [Byte] = values"
             ));
             let lowered = lower_program(&program);
             assert!(lowered.diagnostics.is_empty(), "{:#?}", lowered.diagnostics);
@@ -12500,7 +12500,7 @@ mod tests {
     fn infers_stdlib_contract_generics_without_signature_tables() {
         let program = parse_inline(
             r#"
-fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
+fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) -> Unit {
     mapped = values.map(value => value.toStr())
     total = values.fold(0, (sum, value) => sum + value)
     flattened = [values].flatten()
@@ -12568,7 +12568,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
                 value Int
             }
 
-            fn main(entries Vector[Entry]) Unit {
+            fn main(entries Vector[Entry]) -> Unit {
                 selected = entries.filter { entry => entry.value > 0 }
                 total = selected.fold(0, (sum, entry) => sum + entry.value)
                 labels = selected.map { entry => entry.value.toStr() }
@@ -12603,7 +12603,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
     fn lowers_match_try_and_for_forms() {
         let program = parse_inline(
             r#"
-            fn main() Int {
+            fn main() -> Int {
                 total Int = 0
                 item = try Some(3)
                 total = match item {
@@ -12666,12 +12666,12 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
                 description Str
             }
 
-            fn main() Int {
+            fn main() -> Int {
                 base = 10
-                inc fn(Int) Int = value => value + 1
+                inc fn(Int) -> Int = value => value + 1
                 plus = (value Int) => value + base
 
-                fn add(value Int) Int = plus(value)
+                fn add(value Int) -> Int = plus(value)
 
                 current = Amount(1, "a")
                 updated Amount = { ...current, amount: add(inc(1)) }
@@ -12716,7 +12716,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
                 position Point
             }
 
-            fn main() Int {
+            fn main() -> Int {
                 original = Batch([1, 2], Point(3, 4))
                 updated Batch = {
                     ...original
@@ -12737,12 +12737,12 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
         let program = parse_inline(
             r#"
             class Tracker {
-                fn min(left Int, right Int) Int = if left <= right { left } else { right }
+                fn min(left Int, right Int) -> Int = if left <= right { left } else { right }
 
-                fn matching(position Int, groups [[Int]]) [[Int]] =
+                fn matching(position Int, groups [[Int]]) -> [[Int]] =
                     groups.map(group => group.filter(value => value == position))
 
-                fn cappedTotal(values [Int], limit Int) Int =
+                fn cappedTotal(values [Int], limit Int) -> Int =
                     values.fold(0, (acc, value) => acc + min(value, limit))
             }
             "#,
@@ -12764,7 +12764,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
     fn lowers_map_literal_without_binary_operator_errors() {
         let program = parse_inline(
             r#"
-            fn main() Unit {
+            fn main() -> Unit {
                 entries = ["a": 1, "bbb": 2]
                 OS.println(entries)
             }
@@ -12792,7 +12792,7 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
     fn retains_core_bodies_by_stable_function_id() {
         let program = parse_inline(
             r#"
-            fn choose(flag Bool) Int = if flag {
+            fn choose(flag Bool) -> Int = if flag {
                 1
             } else {
                 2
@@ -12819,11 +12819,11 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
         let program = parse_inline(
             r#"
             class Box[T] {
-                callback fn(T) T
-                new(callback fn(T) T) { this.callback = callback }
+                callback fn(T) -> T
+                new(callback fn(T) -> T) { this.callback = callback }
             }
             class CallbackField[T] {
-                callback fn(T) T
+                callback fn(T) -> T
             }
             fn main() {
                 positional Box[Int] = Box[Int](v => v + 1)
@@ -12874,8 +12874,8 @@ fn main(values Vector[Int], pairs Map[Str, Int], optional Option[Int]) Unit {
     fn retains_resolved_call_metadata_for_source_backends() {
         let program = parse_inline(
             r#"
-            fn add(left Int, right Int) Int = left + right
-            fn main() Int = add(1, 2)
+            fn add(left Int, right Int) -> Int = left + right
+            fn main() -> Int = add(1, 2)
             "#,
         );
 

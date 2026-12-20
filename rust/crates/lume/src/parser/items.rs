@@ -604,7 +604,7 @@ impl<'a> Parser<'a> {
         } else if self.callable_body_starts_here(false, false) {
             None
         } else {
-            self.parse_optional_return_type()
+            self.parse_return_type_without_arrow(&name, !params.is_empty())
         };
         let body = self.parse_callable_body()?;
         let end = body.span();
@@ -1297,8 +1297,10 @@ impl<'a> Parser<'a> {
             Some(self.parse_arrow_return_type()?)
         } else if self.callable_body_starts_here(signature_only, getter) {
             None
-        } else {
+        } else if getter {
             self.parse_optional_return_type()
+        } else {
+            self.parse_return_type_without_arrow(&name, has_parameter_list)
         };
         if getter && return_type.is_none() {
             if name.chars().next().is_some_and(char::is_uppercase) {

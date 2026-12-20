@@ -16043,8 +16043,8 @@ mod tests {
     fn generic_collection_construction_prefers_type_over_companion() {
         let program = parse_inline(
             r#"
-fn iterator[T]() Iterator[T] = Vector[T]().iterator()
-fn main() Unit {
+fn iterator[T]() -> Iterator[T] = Vector[T]().iterator()
+fn main() -> Unit {
     values = Vector[Int]()
     selected = Set[Int]()
     println(values.size, selected.size)
@@ -16062,9 +16062,9 @@ fn main() Unit {
 interface Parent[T] {}
 interface Child[T] with Parent[T] {}
 class Concrete with Child[Int] {}
-fn convert[T](value Parent[T]) Vector[T] = Vector[T]()
-fn dependent[S, T when S with Parent[T]](value S) Vector[T] = Vector[T]()
-fn main() Unit {}
+fn convert[T](value Parent[T]) -> Vector[T] = Vector[T]()
+fn dependent[S, T when S with Parent[T]](value S) -> Vector[T] = Vector[T]()
+fn main() -> Unit {}
 "#,
         );
         let world = World::from_program(&program);
@@ -16113,8 +16113,8 @@ fn main() Unit {}
     fn ordinary_stdlib_factories_preserve_context_and_named_arguments() {
         let program = parse_inline(
             r#"
-fn consume(values [[Int]]) Unit = {}
-fn main() Unit {
+fn consume(values [[Int]]) -> Unit = {}
+fn main() -> Unit {
     nested [[Int]] = Vector.fill(value = [], length = 2)
     generated Array[[Int]] = Array.generate(generator = (index => []), length = 2)
     conditional [Int]? = Option.when(value = [], condition = true)
@@ -16132,12 +16132,12 @@ fn main() Unit {
     #[test]
     fn ordinary_stdlib_calls_validate_names_counts_and_types() {
         for source in [
-            "fn main() Unit { Vector.fill(misspelled = 1, value = 2) }",
-            "fn main() Unit { Vector.generate(1) }",
-            "fn main() Unit { Vector.fill(\"bad\", 2) }",
-            "fn main() Unit { Option.when(1, 2) }",
-            "fn main() Unit { panic(misspelled = 1) }",
-            "fn main() Unit { println(misspelled = 1) }",
+            "fn main() -> Unit { Vector.fill(misspelled = 1, value = 2) }",
+            "fn main() -> Unit { Vector.generate(1) }",
+            "fn main() -> Unit { Vector.fill(\"bad\", 2) }",
+            "fn main() -> Unit { Option.when(1, 2) }",
+            "fn main() -> Unit { panic(misspelled = 1) }",
+            "fn main() -> Unit { println(misspelled = 1) }",
         ] {
             let checked = check_program(&parse_inline(source));
             assert!(
@@ -16155,9 +16155,9 @@ fn main() Unit {
     fn checks_simple_function_program() {
         let program = parse_inline(
             r#"
-fn add(left Int, right Int) Int = left + right
+fn add(left Int, right Int) -> Int = left + right
 
-fn main() Int {
+fn main() -> Int {
     value Int = add(1, 2)
     return value
 }
@@ -16186,7 +16186,7 @@ fn main() Int {
             ),
             (
                 "mixin_member_kind_mismatch",
-                "mixin A { get value Int = 1 }\nclass C { mix A\nfn value() Int = 2 }",
+                "mixin A { get value Int = 1 }\nclass C { mix A\nfn value() -> Int = 2 }",
             ),
             (
                 "mixin_member_kind_mismatch",
@@ -16217,7 +16217,7 @@ fn main() Int {
             ),
             (
                 "incompatible_mixin_requirement",
-                "interface Readable { fn read() Str }\nmixin A with Readable { fn text() Str = this.read() }\nclass C with Readable { mix A\nfn read() Int = 1 }",
+                "interface Readable { fn read() -> Str }\nmixin A with Readable { fn text() -> Str = this.read() }\nclass C with Readable { mix A\nfn read() -> Int = 1 }",
             ),
             (
                 "assign_immutable",
@@ -16229,7 +16229,7 @@ fn main() Int {
             ),
             (
                 "mixin_not_a_value",
-                "mixin A { fn value() Int = 1 }\nfn main() { value = A.value() }",
+                "mixin A { fn value() -> Int = 1 }\nfn main() { value = A.value() }",
             ),
         ];
         for (code, source) in cases {
@@ -16273,19 +16273,19 @@ fn main() Int {
             ),
             (
                 "unknown_member",
-                "mixin A {}\nclass C { mix A as parts\nfn f() Int = parts.missing() }",
+                "mixin A {}\nclass C { mix A as parts\nfn f() -> Int = parts.missing() }",
             ),
             (
                 "invalid_mixin_alias_value",
-                "mixin A {}\nclass C { mix A as parts\nfn f() Any = parts }",
+                "mixin A {}\nclass C { mix A as parts\nfn f() -> Any = parts }",
             ),
             (
                 "unknown_member",
-                "mixin A {}\nclass C { mix A as parts }\nfn f(value C) Any = value.parts",
+                "mixin A {}\nclass C { mix A as parts }\nfn f(value C) -> Any = value.parts",
             ),
             (
                 "mixin_member_conflict",
-                "mixin A { fn f() Int = 1 }\nmixin B { fn f() Int = 2 }\nclass C { mix A as a\nmix B as b }",
+                "mixin A { fn f() -> Int = 1 }\nmixin B { fn f() -> Int = 2 }\nclass C { mix A as a\nmix B as b }",
             ),
         ] {
             let result = check_program(&parse_inline(source));
@@ -16323,10 +16323,10 @@ fn main() Int {
     #[test]
     fn mixin_aliases_are_not_values_in_ambiguous_bracket_expressions() {
         for source in [
-            "mixin Parts {}\nclass Host {\nmix Parts as Int\nfn run() Int = [42][Int]\n}",
+            "mixin Parts {}\nclass Host {\nmix Parts as Int\nfn run() -> Int = [42][Int]\n}",
             "mixin Parts {}\nclass Host {\nmix Parts as T\nfn run() {\nvalues = [42]\nvalues[T] := 0\n}\n}",
-            "mixin Parts {}\nclass Host {\nmix Parts as Int\nfn run() Int {\nhandlers [fn() Int] = [{ => 42 }]\nhandlers[Int]()\n}\n}",
-            "mixin Parts { fn identity[T](value T) T = value }\nclass Host {\nmix Parts as Int\nfn run() Int = Int.identity[Int](Int)\n}",
+            "mixin Parts {}\nclass Host {\nmix Parts as Int\nfn run() -> Int {\nhandlers [fn() -> Int] = [{ => 42 }]\nhandlers[Int]()\n}\n}",
+            "mixin Parts { fn identity[T](value T) -> T = value }\nclass Host {\nmix Parts as Int\nfn run() -> Int = Int.identity[Int](Int)\n}",
         ] {
             let result = check_program(&parse_inline(source));
             let diagnostic = result
@@ -16356,15 +16356,15 @@ fn main() Int {
         );
 
         for source in [
-            "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() Int {\nobj = object {\np Int = 40\ncopy Int = p + 2\nfn read() Int = copy\n}\nobj.read()\n}\n}",
-            "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object {\np Int = 1\nfn read() Int {\nnested = object {\np Int = 42\nfn read() Int = p\n}\nnested.read()\n}\n}\n}\n}",
+            "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() -> Int {\nobj = object {\np Int = 40\ncopy Int = p + 2\nfn read() -> Int = copy\n}\nobj.read()\n}\n}",
+            "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object {\np Int = 1\nfn read() -> Int {\nnested = object {\np Int = 42\nfn read() -> Int = p\n}\nnested.read()\n}\n}\n}\n}",
         ] {
             let result = check_program(&parse_inline(source));
             assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         }
 
         for source in [
-            "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object { fn read() Any = p }\n}\n}",
+            "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object { fn read() -> Any = p }\n}\n}",
             "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object { p Int = p }\n}\n}",
             "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object {\ncopy Int = p\np Int = 42\n}\n}\n}",
             "mixin Parts {}\nclass Host {\nmix Parts as p\nfn run() {\nobj = object { p Int = 42 }\nvalue = p\n}\n}",
@@ -16463,7 +16463,7 @@ fn main() Int {
 type ConnectionState = object Ready {} | object Closed {}
 type JobState = object Ready {} | object Running {}
 
-fn main() Unit {
+fn main() -> Unit {
     value ConnectionState = ConnectionState.Ready
     other = Ready
     match value {
@@ -16486,7 +16486,7 @@ fn main() Unit {
 type ConnectionState = object Ready {} | object Closed {}
 type JobState = object Ready {} | object Running {}
 
-fn main() Unit {
+fn main() -> Unit {
     connection ConnectionState = ConnectionState.Ready
     job JobState = JobState.Ready
     match connection {
@@ -16504,7 +16504,7 @@ fn main() Unit {
     fn rejects_invalid_known_addition_operands_without_cascading_unknowns() {
         let invalid = parse_inline(
             r#"
-fn broken() Int = true + false
+fn broken() -> Int = true + false
 "#,
         );
         let invalid_result = check_program(&invalid);
@@ -16526,7 +16526,7 @@ fn broken() Int = true + false
 
         let unknown = parse_inline(
             r#"
-fn broken() Int = missing + false
+fn broken() -> Int = missing + false
 "#,
         );
         let unknown_result = check_program(&unknown);
@@ -16552,8 +16552,8 @@ fn broken() Int = missing + false
     fn checks_complete_signed_integer_literal_boundary() {
         let valid = parse_inline(
             r#"
-fn maximum() Int = 9223372036854775807
-fn minimum() Int = -9223372036854775808
+fn maximum() -> Int = 9223372036854775807
+fn minimum() -> Int = -9223372036854775808
 "#,
         );
         let valid_result = check_program(&valid);
@@ -16565,8 +16565,8 @@ fn minimum() Int = -9223372036854775808
 
         let invalid = parse_inline(
             r#"
-fn tooHigh() Int = 9223372036854775808
-fn tooLow() Int = -9223372036854775809
+fn tooHigh() -> Int = 9223372036854775808
+fn tooLow() -> Int = -9223372036854775809
 "#,
         );
         let invalid_result = check_program(&invalid);
@@ -16600,10 +16600,10 @@ class Pair {
     left Int
     right Int
 
-    fn +(other Pair) Pair = Pair(left + other.left, right + other.right)
+    fn +(other Pair) -> Pair = Pair(left + other.left, right + other.right)
 }
 
-fn combine(left Pair, right Pair) Pair = left + right
+fn combine(left Pair, right Pair) -> Pair = left + right
 "#,
         );
         let result = check_program(&program);
@@ -16614,11 +16614,11 @@ fn combine(left Pair, right Pair) Pair = left + right
     fn function_parameters_are_contravariant_and_returns_are_covariant() {
         let program = parse_inline(
             r#"
-fn ignore(value Any) Str = "ignored"
+fn ignore(value Any) -> Str = "ignored"
 
-fn main() Unit {
-    acceptsAny fn(Any) Str = ignore
-    acceptsStr fn(Str) Any = acceptsAny
+fn main() -> Unit {
+    acceptsAny fn(Any) -> Str = ignore
+    acceptsStr fn(Str) -> Any = acceptsAny
     result Any = acceptsStr("value")
 }
 "#,
@@ -16631,11 +16631,11 @@ fn main() Unit {
     fn rejects_function_assignment_with_a_narrower_actual_parameter() {
         let program = parse_inline(
             r#"
-fn textLength(value Str) Int = value.size
+fn textLength(value Str) -> Int = value.size
 
-fn main() Unit {
-    onlyText fn(Str) Int = textLength
-    anyValue fn(Any) Int = onlyText
+fn main() -> Unit {
+    onlyText fn(Str) -> Int = textLength
+    anyValue fn(Any) -> Int = onlyText
     println(anyValue(123))
 }
 "#,
@@ -16657,11 +16657,11 @@ fn main() Unit {
     fn rejects_unsafe_function_parameter_variance_inside_a_collection() {
         let program = parse_inline(
             r#"
-fn textLength(value Str) Int = value.size
+fn textLength(value Str) -> Int = value.size
 
-fn main() Unit {
-    onlyText [fn(Str) Int] = [textLength]
-    anyValue [fn(Any) Int] = onlyText
+fn main() -> Unit {
+    onlyText [fn(Str) -> Int] = [textLength]
+    anyValue [fn(Any) -> Int] = onlyText
 }
 "#,
         );
@@ -16686,7 +16686,7 @@ class Cell[T] {
     var value T
 }
 
-fn main() Unit {
+fn main() -> Unit {
     integers [Int] = [1]
     arbitrary [Any] = integers
 
@@ -16725,7 +16725,7 @@ class Cell[T] {
     var value T
 }
 
-fn main() Unit {
+fn main() -> Unit {
     arbitrary [Any] = [1]
     arbitrary.add("valid")
 
@@ -16753,9 +16753,9 @@ internal class ModuleDetails {
     value Int
 }
 
-public fn inspect(value ModuleDetails) FileDetails = FileDetails(value.value)
-internal fn share(value ModuleDetails) ModuleDetails = value
-internal fn leak(value FileDetails) FileDetails = value
+public fn inspect(value ModuleDetails) -> FileDetails = FileDetails(value.value)
+internal fn share(value ModuleDetails) -> ModuleDetails = value
+internal fn leak(value FileDetails) -> FileDetails = value
 
 public type ExposedDetails = FileDetails
 
@@ -16763,12 +16763,12 @@ public class Api {
     details ModuleDetails
     private cached FileDetails = FileDetails(0)
 
-    fn read(value ModuleDetails) ModuleDetails = value
-    private fn helper(value FileDetails) FileDetails = value
+    fn read(value ModuleDetails) -> ModuleDetails = value
+    private fn helper(value FileDetails) -> FileDetails = value
 }
 
 class LocalApi {
-    fn read(value FileDetails) FileDetails = value
+    fn read(value FileDetails) -> FileDetails = value
 }
 "#,
         );
@@ -16834,7 +16834,7 @@ shape Point {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     grouped [Str] = ([])
     groupedPoint Point = (new(1, 2))
     configuration [[Str], Bool] = ([], false)
@@ -16856,28 +16856,28 @@ fn main() Unit {
     fn rejects_local_functions_inside_nested_executable_blocks() {
         let program = parse_inline(
             r#"
-fn main(flag Bool) Unit {
-    fn direct(value Int) Int = value
+fn main(flag Bool) -> Unit {
+    fn direct(value Int) -> Int = value
 
     if flag {
-        fn inIf(value Int) Int = value
+        fn inIf(value Int) -> Int = value
         println(inIf(1))
     }
 
     while flag {
-        fn inWhile(value Int) Int = value
+        fn inWhile(value Int) -> Int = value
         println(inWhile(1))
         break
     }
 
     for value <- [1] {
-        fn inFor(input Int) Int = input
+        fn inFor(input Int) -> Int = input
         println(inFor(value))
     }
 
     match flag {
         case true => {
-            fn inMatch(value Int) Int = value
+            fn inMatch(value Int) -> Int = value
             println(inMatch(1))
         }
         case false => {}
@@ -16907,35 +16907,35 @@ fn main(flag Bool) Unit {
 class Box with Eq[Box] {
     value Int
 
-    fn equals(other Box) Bool = this.value == other.value
+    fn equals(other Box) -> Bool = this.value == other.value
 }
 
 object Shared {
 }
 
 interface Identified with Eq[Identified] {
-    fn code() Int
+    fn code() -> Int
 }
 
 class Entry with Identified {
     value Int
 
-    fn code() Int = this.value
-    fn equals(other Identified) Bool = this.value == other.code()
+    fn code() -> Int = this.value
+    fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
 class AlternateEntry with Identified {
     value Int
 
-    fn code() Int = this.value
-    fn equals(other Identified) Bool = this.value == other.code()
+    fn code() -> Int = this.value
+    fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
 shape Point {
     x Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     first = Box(1)
     alias = first
     sameValue = first == Box(1)
@@ -16970,19 +16970,19 @@ class Box {
 }
 
 interface Named {
-    fn name() Str
+    fn name() -> Str
 }
 
 class Person with Named {
     label Str
-    fn name() Str = this.label
+    fn name() -> Str = this.label
 }
 
 shape Point {
     x Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     missingClassContract = Box(1) == Box(1)
     left Named = Person("Ada")
     right Named = left
@@ -17028,14 +17028,14 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 class FirstBox with Eq[FirstBox] {
-    fn equals(other FirstBox) Bool = true
+    fn equals(other FirstBox) -> Bool = true
 }
 
 class SecondBox with Eq[SecondBox] {
-    fn equals(other SecondBox) Bool = true
+    fn equals(other SecondBox) -> Bool = true
 }
 
-fn main() Unit {
+fn main() -> Unit {
     same = FirstBox {} == SecondBox {}
 }
 "#,
@@ -17065,7 +17065,7 @@ shape ReorderedPoint {
     x Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     left = Point(1, "one")
     right = ReorderedPoint("one", 1)
     same = left == right
@@ -17095,7 +17095,7 @@ shape DifferentType {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     missing = Point(1, "one") == MissingField(1)
     wrongType = Point(1, "one") == DifferentType(1, 1)
     nonShape = Point(1, "one") == 1
@@ -17123,7 +17123,7 @@ class Account {
     id Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     unknown Any = 1
     dynamic = unknown == 1
     classValue = Account(1) == Account(1)
@@ -17158,9 +17158,9 @@ shape Point {
     y Int
 }
 
-fn consume(value Any) Unit = {}
+fn consume(value Any) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     number Any = Any(42)
     text Any = Any("hello")
     point Any = Any(Point(1, 2))
@@ -17179,7 +17179,7 @@ fn main() Unit {
     fn rejects_invalid_explicit_any_widening_forms() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     missing = Any()
     multiple = Any(1, 2)
     braced = Any { value: 1 }
@@ -17220,28 +17220,28 @@ fn main() Unit {
 class Account with Eq[Account] {
     id Int
 
-    fn equals(other Account) Bool = this.id == other.id
+    fn equals(other Account) -> Bool = this.id == other.id
 }
 
 interface Identified with Eq[Identified] {
-    fn code() Int
+    fn code() -> Int
 }
 
 class Entry with Identified {
     value Int
 
-    fn code() Int = this.value
-    fn equals(other Identified) Bool = this.value == other.code()
+    fn code() -> Int = this.value
+    fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
 class AlternateEntry with Identified {
     value Int
 
-    fn code() Int = this.value
-    fn equals(other Identified) Bool = this.value == other.code()
+    fn code() -> Int = this.value
+    fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
-fn main() Unit {
+fn main() -> Unit {
     same = Account(1) == Account(1)
     different = Account(1) != Account(2)
     left Identified = Entry(1)
@@ -17268,8 +17268,8 @@ object Marker {
 class StableReference with Hashed[StableReference] {
     id Int
 
-    fn equals(other StableReference) Bool = this.id == other.id
-    fn hash() Int = this.id
+    fn equals(other StableReference) -> Bool = this.id == other.id
+    fn hash() -> Int = this.id
 }
 
 shape Coordinate {
@@ -17284,10 +17284,10 @@ shape CacheKey {
     reference StableReference
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = {}
-fn requireHash[T with Hashed[T]](value T) Unit = {}
+fn requireEq[T with Eq[T]](value T) -> Unit = {}
+fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     key = CacheKey(Coordinate(1, 2), State.Ready, Marker, StableReference(3))
     requireEq(key)
     requireHash(key)
@@ -17328,9 +17328,9 @@ shape InternalEntry {
     internal marker Int = 0
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = {}
+fn requireEq[T with Eq[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     entry = Entry(Token(1))
     nested = Nested(entry)
     privateEntry = PrivateEntry(1)
@@ -17378,13 +17378,13 @@ shape Entry with Eq[Entry] {
     token Token
     private marker Int = 0
 
-    fn equals(other Entry) Bool =
+    fn equals(other Entry) -> Bool =
         this.token.referenceId == other.token.referenceId
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = {}
+fn requireEq[T with Eq[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     token = Token(1)
     first = Entry(token)
     alias = Entry(token)
@@ -17417,20 +17417,20 @@ shape CustomEquality with Eq[CustomEquality] {
     id Int
     note Str
 
-    fn equals(other CustomEquality) Bool = this.id == other.id
+    fn equals(other CustomEquality) -> Bool = this.id == other.id
 }
 
 shape ExplicitKey with Hashed[ExplicitKey] {
     id Int
     private marker Int = 0
 
-    fn equals(other ExplicitKey) Bool = this.id == other.id
-    fn hash() Int = this.id
+    fn equals(other ExplicitKey) -> Bool = this.id == other.id
+    fn hash() -> Int = this.id
 }
 
-fn requireHash[T with Hashed[T]](value T) Unit = {}
+fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     requireHash(PublicKey(1))
     requireHash(PrivateKey(1))
     requireHash(CustomEquality(1, "one"))
@@ -17459,10 +17459,10 @@ type LookupKey =
     class Number { value Int }
     | object Default {}
 
-fn requireEq[T with Eq[T]](value T) Unit = {}
-fn requireHash[T with Hashed[T]](value T) Unit = {}
+fn requireEq[T with Eq[T]](value T) -> Unit = {}
+fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     pair = (10, "ten")
     requireEq(pair)
     requireHash(pair)
@@ -17491,9 +17491,9 @@ type UnsafeKey =
     class Wrapped { value MutableReference }
     | object Missing {}
 
-fn requireHash[T with Hashed[T]](value T) Unit = {}
+fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     pair = (MutableReference(1), 2)
     _ = pair == (MutableReference(1), 2)
     requireHash(pair)
@@ -17532,10 +17532,10 @@ shape Snapshot {
     reference MutableReference
 }
 
-fn requireEq[T with Eq[T]](value T) Unit = {}
-fn requireHash[T with Hashed[T]](value T) Unit = {}
+fn requireEq[T with Eq[T]](value T) -> Unit = {}
+fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     snapshot = Snapshot(MutableReference(1))
     requireEq(snapshot)
     requireHash(snapshot)
@@ -17570,7 +17570,7 @@ class MutableKey {
     id Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     values = [MutableKey(1): "one"]
 }
 "#,
@@ -17594,7 +17594,7 @@ class MutableKey {
     id Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     values [MutableKey: Str] = []
 }
 "#,
@@ -17617,7 +17617,7 @@ fn main() Unit {
 class IncompleteKey with Hashed[IncompleteKey] {
     id Int
 
-    fn equals(other IncompleteKey) Bool = this.id == other.id
+    fn equals(other IncompleteKey) -> Bool = this.id == other.id
 }
 "#,
         );
@@ -17636,19 +17636,19 @@ class IncompleteKey with Hashed[IncompleteKey] {
         let program = parse_inline(
             r#"
 interface Reader {
-    fn read() Str
+    fn read() -> Str
 }
 
 class PrivateReader with Reader {
-    private fn read() Str = "private"
+    private fn read() -> Str = "private"
 }
 
 class InternalReader with Reader {
-    internal fn read() Str = "internal"
+    internal fn read() -> Str = "internal"
 }
 
 class PublicReader with Reader {
-    fn read() Str = "public"
+    fn read() -> Str = "public"
 }
 "#,
         );
@@ -17684,7 +17684,7 @@ shape UserSnapshot with Identified[Int] {
     id Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     user Identified[Int] = User(7, "Ada")
     mutable Identified[Int] = MutableUser(8)
     snapshot Identified[Int] = UserSnapshot(9)
@@ -17739,9 +17739,17 @@ fn main() Unit {
                     "internal get id Int = 1",
                     "missing_interface_member",
                 ),
-                ("get id Int", "fn id() Int = 1", "missing_interface_member"),
-                ("fn id() Int", "get id Int = 1", "missing_interface_member"),
-                ("fn id() Int", "id Int = 1", "missing_interface_member"),
+                (
+                    "get id Int",
+                    "fn id() -> Int = 1",
+                    "missing_interface_member",
+                ),
+                (
+                    "fn id() -> Int",
+                    "get id Int = 1",
+                    "missing_interface_member",
+                ),
+                ("fn id() -> Int", "id Int = 1", "missing_interface_member"),
             ] {
                 let field = if owner == "shape" { "value Int\n" } else { "" };
                 let source = format!(
@@ -17777,7 +17785,7 @@ class WrongId with Identified {
 }
 
 class MethodId with Identified {
-    fn id() Int = 1
+    fn id() -> Int = 1
 }
 "#,
         );
@@ -17827,7 +17835,7 @@ class MethodId with Identified {
     fn checks_shape_argument_spread_precedence() {
         let program = parse_inline(
             r#"
-fn consume(first Int, second Str = "default") Int = first
+fn consume(first Int, second Str = "default") -> Int = first
 fn main() {
     options = { first: "ignored", second: "spread" }
     consume(1, ...options)
@@ -17898,7 +17906,7 @@ fn main() {
         for source in [
             "fn consume(value Int) {}\nfn bad(options Any) { consume(...options) }",
             "fn consume(value Int) {}\nfn bad(options { value Int } | { other Int }) { consume(...options) }",
-            "fn bad(consume fn(Int) Int) Int = consume(...{ value: 1 })",
+            "fn bad(consume fn(Int) -> Int) -> Int = consume(...{ value: 1 })",
         ] {
             let checked = check_program(&parse_inline(source));
             assert!(
@@ -17916,9 +17924,9 @@ fn main() {
     fn reports_argument_mismatch() {
         let program = parse_inline(
             r#"
-fn add(left Int, right Int) Int = left + right
+fn add(left Int, right Int) -> Int = left + right
 
-fn main() Int {
+fn main() -> Int {
     return add(1)
 }
 "#,
@@ -17987,7 +17995,7 @@ class Box[T] {
     value T
 }
 
-fn main() Unit {
+fn main() -> Unit {
     x = 1
     y = 2
     value = 3
@@ -18025,7 +18033,7 @@ public class Parser {
         class Parsed { text Text }
         | object Empty {}
 
-    fn parse(text Text) Outcome = Outcome.Parsed(text)
+    fn parse(text Text) -> Outcome = Outcome.Parsed(text)
 }
 "#,
         )
@@ -18038,7 +18046,7 @@ module app
 
 use model/{Parser}
 
-fn main() Str {
+fn main() -> Str {
     outcome Parser.Outcome = Parser().parse("ok")
     return match outcome {
         case Parser.Outcome.Parsed { text } => text
@@ -18077,12 +18085,12 @@ module app
 
 use states/{ConnectionState, ConnectionState.Ready as ConnectionReady}
 
-fn isReady(value ConnectionState) Bool = match value {
+fn isReady(value ConnectionState) -> Bool = match value {
     case ConnectionReady => true
     case ConnectionState.Closed => false
 }
 
-fn main() Bool {
+fn main() -> Bool {
     value ConnectionState = ConnectionReady
     isReady(value)
 }
@@ -18108,10 +18116,10 @@ module shared
 internal class Box {
     internal var value Int = 1
 
-    internal fn increment() Unit = this.value += 1
+    internal fn increment() -> Unit = this.value += 1
 }
 
-internal fn moduleValue() Int = 7
+internal fn moduleValue() -> Int = 7
 "#,
         )
         .expect("write support");
@@ -18123,7 +18131,7 @@ module shared
 
 use support/{Box, moduleValue}
 
-fn main() Int {
+fn main() -> Int {
     box = Box {}
     box.increment()
     box.value := box.value + moduleValue()
@@ -18151,7 +18159,7 @@ module model
 public class Box {
     internal var value Int = 1
 
-    internal fn increment() Unit = this.value += 1
+    internal fn increment() -> Unit = this.value += 1
 }
 "#,
         )
@@ -18164,7 +18172,7 @@ module app
 
 use model/{Box}
 
-fn main() Unit {
+fn main() -> Unit {
     box = Box {}
     box.increment()
     box.value := 3
@@ -18200,7 +18208,7 @@ public class Account {
     private cache Int = 0
 }
 
-public fn localAccount() Account = Account("local", 1)
+public fn localAccount() -> Account = Account("local", 1)
 "#,
         )
         .expect("write model");
@@ -18212,7 +18220,7 @@ module app
 
 use model/{Account, localAccount}
 
-fn main() Unit {
+fn main() -> Unit {
     _ Account = localAccount()
     _ Account = Account("external", 2)
     _ Account = Account { owner: "named", balance: 3 }
@@ -18248,7 +18256,7 @@ object Tools {
 }
 
 ext Tools {
-    fn label() Str = "tools"
+    fn label() -> Str = "tools"
 }
 "#,
         );
@@ -18272,7 +18280,7 @@ annotation Route {
 }
 
 ext Route {
-    fn label() Str = this.path
+    fn label() -> Str = this.path
 }
 "#,
         );
@@ -18297,7 +18305,7 @@ class User {
 }
 
 ext User {
-    fn reveal() Str = this.token
+    fn reveal() -> Str = this.token
 }
 "#,
         );
@@ -18319,11 +18327,11 @@ ext User {
 class User {
     name Str
 
-    private fn secret() Str = this.name
+    private fn secret() -> Str = this.name
 }
 
 ext User {
-    fn reveal() Str = this.secret()
+    fn reveal() -> Str = this.secret()
 }
 "#,
         );
@@ -18343,11 +18351,11 @@ ext User {
         let program = parse_inline(
             r#"
 class RecordAggregator {
-    private fn get_rollup(key Str, range Int?) Int = 2
-    fn get_rollup(key Str) Int = 1
+    private fn get_rollup(key Str, range Int?) -> Int = 2
+    fn get_rollup(key Str) -> Int = 1
 }
 
-fn main() Int {
+fn main() -> Int {
     aggregator = RecordAggregator {}
     aggregator.get_rollup("alice")
 }
@@ -18365,7 +18373,7 @@ class User {
     name Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ User = User("Ada")
 }
 "#,
@@ -18384,7 +18392,7 @@ class OrderManager {
     private queue [Str] = []
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ OrderManager = OrderManager {}
 }
 "#,
@@ -18434,7 +18442,7 @@ class SecretUser {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ SecretUser = SecretUser { name: "Ada" }
 }
 "#,
@@ -18479,11 +18487,11 @@ class User {
     city Str = "NYC"
     private score Int = 5
 
-    fn scoreValue() Int = this.score
+    fn scoreValue() -> Int = this.score
 }
 
 
-fn main() Int {
+fn main() -> Int {
     user User = User("Ada", 10)
     return user.scoreValue()
 }
@@ -18524,7 +18532,7 @@ type Outcome =
     }
     | object Cancelled {}
 
-fn main() Unit {
+fn main() -> Unit {
     _ Page = Page("custom body", "Intro")
     _ Page = Page { title: "Intro" }
     _ Article = Article("custom body", "Intro")
@@ -18555,7 +18563,7 @@ class X3 {
     c Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ X1 = X1("b")
     _ X3 = X3("a", "c")
 }
@@ -18576,15 +18584,15 @@ fn main() Unit {
     fn allows_named_callable_arguments_to_omit_intermingled_defaults() {
         let program = parse_inline(
             r#"
-fn connect(protocol Str = "https", host Str, port Int = 443) Str =
+fn connect(protocol Str = "https", host Str, port Int = 443) -> Str =
     protocol + "://" + host + ":" + port.toStr()
 
 class Client {
-    fn connect(protocol Str = "https", host Str, port Int = 443) Str =
+    fn connect(protocol Str = "https", host Str, port Int = 443) -> Str =
         protocol + "://" + host + ":" + port.toStr()
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ Str = connect("http", "example.com")
     _ Str = connect(host = "example.com")
     client = Client {}
@@ -18601,13 +18609,13 @@ fn main() Unit {
     fn rejects_positional_callable_prefix_that_leaves_required_parameter_unset() {
         let program = parse_inline(
             r#"
-fn connect(protocol Str = "https", host Str, port Int = 443) Str = host
+fn connect(protocol Str = "https", host Str, port Int = 443) -> Str = host
 
 class Client {
-    fn connect(protocol Str = "https", host Str, port Int = 443) Str = host
+    fn connect(protocol Str = "https", host Str, port Int = 443) -> Str = host
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ Str = connect("example.com")
     client = Client {}
     _ Str = client.connect("example.com")
@@ -18637,7 +18645,7 @@ class Order {
     quantity Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ Order = Order { quantity: "oops" }
 }
 "#,
@@ -18664,7 +18672,7 @@ class Order {
     quantity Int
 }
 
-fn main() Option[Order] {
+fn main() -> Option[Order] {
     Some(
         Order {
             quantity: 7
@@ -18685,7 +18693,7 @@ class Order {
     quantity Int
 }
 
-fn main() Option[Order] {
+fn main() -> Option[Order] {
     Some {
         value: Order {
             quantity: 7
@@ -18702,9 +18710,9 @@ fn main() Option[Order] {
     fn rejects_trailing_brace_call_for_non_lambda_argument() {
         let program = parse_inline(
             r#"
-fn wrap(value Int) Int = value
+fn wrap(value Int) -> Int = value
 
-fn main() Int {
+fn main() -> Int {
     wrap { value: 7 }
 }
 "#,
@@ -18724,7 +18732,7 @@ fn main() Int {
     fn allows_trailing_brace_call_for_lambda_argument() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     items = Vector(1, 2, 3)
     mapped = items.map { item => item + 1 }
     OS.println(mapped.size)
@@ -18739,10 +18747,10 @@ fn main() Unit {
     fn allows_trailing_block_call_for_explicit_zero_arg_lambda_argument() {
         let program = parse_inline(
             r#"
-fn process(f fn() Unit) Unit = f()
-fn compute(f fn() Int) Int = f()
+fn process(f fn() -> Unit) -> Unit = f()
+fn compute(f fn() -> Int) -> Int = f()
 
-fn main() Unit {
+fn main() -> Unit {
     process { () => println("hehe") }
 
     value Int = compute { () => 42 }
@@ -18757,9 +18765,9 @@ fn main() Unit {
     fn infers_generic_result_type_from_trailing_lambda_body() {
         let program = parse_inline(
             r#"
-fn transactionally[T](work fn() Result[T, Str]) Result[T, Str] = work()
+fn transactionally[T](work fn() -> Result[T, Str]) -> Result[T, Str] = work()
 
-fn run() Result[Unit, Str] {
+fn run() -> Result[Unit, Str] {
     try transactionally { () => Ok({}) }
     Ok({})
 }
@@ -18776,12 +18784,12 @@ fn run() Result[Unit, Str] {
 class Counter {
     value Int
 
-    fn add(delta Int) Int = this.value + delta
-    fn twice(delta Int) Int = add(delta) + add(delta)
+    fn add(delta Int) -> Int = this.value + delta
+    fn twice(delta Int) -> Int = add(delta) + add(delta)
 }
 
 
-fn main() Int {
+fn main() -> Int {
     counter Counter = Counter(5)
     return counter.twice(2)
 }
@@ -18800,9 +18808,9 @@ class Cache {
 
     new() {}
 
-    fn currentValue() Int = 7
+    fn currentValue() -> Int = 7
 
-    fn store(key Str) Unit {
+    fn store(key Str) -> Unit {
         values[key] := currentValue()
         values[key] += 5
         values[key] -= 2
@@ -18811,12 +18819,12 @@ class Cache {
         values[key] %= 4
     }
 
-    fn reset() Unit {
+    fn reset() -> Unit {
         this.values := []
     }
 }
 
-fn main() Unit {
+fn main() -> Unit {
     cache = Cache()
     cache.store("answer")
     cache.reset()
@@ -18838,17 +18846,17 @@ class Counter {
         this.count = initial
     }
 
-    fn value() Int = count
+    fn value() -> Int = count
 
-    fn bump() Unit {
+    fn bump() -> Unit {
         count := count + 1
     }
 
-    fn shadow(count Int) Int = this.count + count
+    fn shadow(count Int) -> Int = this.count + count
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     counter = Counter(5)
     counter.bump()
 }
@@ -18862,9 +18870,9 @@ fn main() Unit {
     fn allows_option_when_static_helper() {
         let program = parse_inline(
             r#"
-fn consume(value [Int]?) Unit = {}
+fn consume(value [Int]?) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     number Option[Int] = Option.when(true, 7)
     optional [Int]? = Option.when(true, [])
     consume(Option.when(true, []))
@@ -18879,7 +18887,7 @@ fn main() Unit {
     fn allows_int_and_float_parse_static_helpers() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     whole Option[Int] = Int.parse("7")
     decimal Option[Float] = Float.parse("1.2")
 }
@@ -18916,7 +18924,7 @@ fn main() Unit {
     fn allows_intrinsic_numeric_limit_members() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     smallestInt Int = Int.MIN
     largestInt Int = Int.MAX
     mostNegativeFloat Float = Float.MIN
@@ -18932,9 +18940,9 @@ fn main() Unit {
     fn allows_get_as_a_contextual_local_name() {
         let program = parse_inline(
             r#"
-fn identity(get Int) Int = get
+fn identity(get Int) -> Int = get
 
-fn main() Unit {
+fn main() -> Unit {
     get = identity(41)
     named Int = identity(get = 42)
     println(get)
@@ -18955,9 +18963,9 @@ interface FakeStr with Str {}
 object FakeBool with Bool {}
 annotation FakeChar with Char {}
 
-fn invalid[T with Int](value T) Unit = {}
+fn invalid[T with Int](value T) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     fake = object with Str {}
 }
 "#,
@@ -18982,7 +18990,7 @@ fn main() Unit {
     fn primitive_constructor_error_recommends_conversion_apis() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     converted = Int(3.7)
     contextual Int = new(3.7)
 }
@@ -19029,7 +19037,7 @@ fn main() Unit {
     fn intrinsic_static_parse_is_not_an_instance_method() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     invalid = (1).parse("2")
 }
 "#,
@@ -19049,7 +19057,7 @@ fn main() Unit {
     fn allows_array_fill_for_primitive_defaults() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     nul Char = "\0".charAt(0)!
     ints Array[Int] = Array.fill(3, 0)
     floats Array[Float] = Array.fill(3, 0.0)
@@ -19067,9 +19075,9 @@ fn main() Unit {
     fn allows_array_fill_static_helper() {
         let program = parse_inline(
             r#"
-fn consume(values Array[[Int]]) Unit = {}
+fn consume(values Array[[Int]]) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     values Array[Int] = Array.fill(3, 7)
     nested Array[[Int]] = Array.fill(2, [])
     consume(Array.fill(2, []))
@@ -19084,7 +19092,7 @@ fn main() Unit {
     fn rejects_builtin_factory_payloads_incompatible_with_expected_types() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     array Array[[Int]] = Array.fill(2, ["wrong"])
     optional [Int]? = Option.when(true, ["wrong"])
 }
@@ -19107,7 +19115,7 @@ fn main() Unit {
     fn allows_array_generate_static_helper() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values Array[Int] = Array.generate(3, idx => idx + 1)
 }
 "#,
@@ -19120,9 +19128,9 @@ fn main() Unit {
     fn allows_vector_fill_and_generate_static_helpers() {
         let program = parse_inline(
             r#"
-fn consume(values [[Int]]) Unit = {}
+fn consume(values [[Int]]) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     filled [Int] = Vector.fill(3, 7)
     generated [Int] = Vector.generate(3, idx => idx + 1)
     nestedFill [[Int]] = Vector.fill(2, [])
@@ -19140,7 +19148,7 @@ fn main() Unit {
     fn allows_assert_runtime_calls() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     assert(1 + 2 == 3)
     assert(true, "still true")
     assert(condition = true)
@@ -19156,7 +19164,7 @@ fn main() Unit {
     fn validates_assert_with_the_ordinary_callable_contract() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     assert(misspelled = true)
     assert(true, "first", "second")
 }
@@ -19192,7 +19200,7 @@ annotation Route {
 }
 
 @Route { path: "/health" }
-fn health() Str = "ok"
+fn health() -> Str = "ok"
 "#,
         );
         let result = check_program(&program);
@@ -19234,7 +19242,7 @@ annotation Route {
     fn allows_single_statement_match_arms_without_braces() {
         let program = parse_inline(
             r#"
-fn main(flag Bool) Unit {
+fn main(flag Bool) -> Unit {
     var total Int = 0
     match flag {
         case true => total += 1
@@ -19251,7 +19259,7 @@ fn main(flag Bool) Unit {
     fn allows_list_remove_first_and_seeded_fold() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values = Vector(1, 2, 3)
     removed Option[Int] = values.removeFirst()
     total Int = values.fold(0, (acc, value) => acc + value)
@@ -19266,7 +19274,7 @@ fn main() Unit {
     fn any_call_context_preserves_generic_argument_inference() {
         let program = parse_inline(
             r#"
-fn same[L, R when L = R](left L, right R) L = right
+fn same[L, R when L = R](left L, right R) -> L = right
 fn consume(value Any) {}
 fn main() {
     println([1, 2, 3].fold(0, (sum, value) => sum + value))
@@ -19284,7 +19292,7 @@ fn main() {
     fn rejects_non_bool_assert_condition() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     assert(1)
 }
 "#,
@@ -19306,7 +19314,7 @@ fn main() Unit {
     fn allows_try_with_same_option_family_and_different_success_type() {
         let program = parse_inline(
             r#"
-fn main(source Option[Int]) Option[Str] {
+fn main(source Option[Int]) -> Option[Str] {
     value = try source
     panic("done")
 }
@@ -19320,7 +19328,7 @@ fn main(source Option[Int]) Option[Str] {
     fn allows_try_with_same_result_family_and_different_success_type() {
         let program = parse_inline(
             r#"
-fn main(source Result[Int, Str]) Result[Str, Str] {
+fn main(source Result[Int, Str]) -> Result[Str, Str] {
     value = try source
     panic("done")
 }
@@ -19334,7 +19342,7 @@ fn main(source Result[Int, Str]) Result[Str, Str] {
     fn rejects_try_with_mismatched_container_family() {
         let program = parse_inline(
             r#"
-fn main(source Result[Int, Str]) Option[Int] {
+fn main(source Result[Int, Str]) -> Option[Int] {
     value = try source
     panic("done")
 }
@@ -19357,7 +19365,7 @@ fn main(source Result[Int, Str]) Option[Int] {
     fn rejects_try_with_mismatched_result_error_type() {
         let program = parse_inline(
             r#"
-fn main(source Result[Int, Int]) Result[Str, Str] {
+fn main(source Result[Int, Int]) -> Result[Str, Str] {
     value = try source
     panic("done")
 }
@@ -19380,7 +19388,7 @@ fn main(source Result[Int, Int]) Result[Str, Str] {
     fn rejects_try_with_mismatched_either_left_type() {
         let program = parse_inline(
             r#"
-fn main(source Either[Int, Int]) Either[Str, Str] {
+fn main(source Either[Int, Int]) -> Either[Str, Str] {
     value = try source
     panic("done")
 }
@@ -19412,7 +19420,7 @@ class User {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ User = User("Ada")
 }
 "#,
@@ -19436,7 +19444,7 @@ class User {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ User = User("Ada")
     _ User = User { age: 12, name: "Ben" }
     _ User = User { name: "Cara" }
@@ -19460,7 +19468,7 @@ class Path {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ Path = Path()
     _ Path = Path("usr", "local", "bin")
     _ Path = Path { segments: ["etc", "hosts"] }
@@ -19484,7 +19492,7 @@ class Path {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ Path = Path()
     _ Path = Path("usr")
     _ Path = Path { segments: ["etc"] }
@@ -19557,7 +19565,7 @@ class Bad {
     fn rejects_multiple_variadic_function_parameters() {
         let program = parse_inline(
             r#"
-fn bad(left [Int] vararg, right [Int] vararg) Unit = {}
+fn bad(left [Int] vararg, right [Int] vararg) -> Unit = {}
 "#,
         );
         let result = check_program(&program);
@@ -19586,7 +19594,7 @@ class Bucket {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ Bucket = Bucket(1, 2, 3)
 }
 "#,
@@ -19635,7 +19643,7 @@ class Path {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ Path = Path { segments: ["usr"] }
 }
 "#,
@@ -19657,11 +19665,11 @@ class User {
 }
 
 object User {
-    fn create(name Str) User = User { name: name }
+    fn create(name Str) -> User = User { name: name }
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     user = User { name: "Ada" }
 }
 "#,
@@ -19699,7 +19707,7 @@ class Counter {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     _ Counter = Counter(1, "Ada")
 }
 "#,
@@ -19743,7 +19751,7 @@ class Holder {
     payload { x Int }
 }
 
-fn main() Unit {
+fn main() -> Unit {
     payload = { x: 7 }
     fromValue Holder = Holder(payload)
     fromLiteral Holder = Holder({ x: 8 })
@@ -19759,7 +19767,7 @@ fn main() Unit {
     fn allows_anonymous_shape_fields_typed_by_context() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     value = "Ada"
     user { name Str, age Int } = {
         name: value
@@ -19788,7 +19796,7 @@ class ClassPoint {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     x = 4
     y = 5
     named Point = Point { x, y }
@@ -19807,7 +19815,7 @@ fn main() Unit {
     fn field_punning_matches_anonymous_shape_fields_by_name() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     x = 4
     y = 5
     point { x Int, z Int } = { x: x, y: y }
@@ -19840,7 +19848,7 @@ shape Rollup {
     total Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     source = StoredRollup { count: 2, total: 7, internalId: 99 }
     named Rollup = Rollup { count: source.count, total: source.total }
     explicit Rollup = { count: source.count, total: source.total }
@@ -19860,7 +19868,7 @@ fn main() Unit {
     fn allows_anonymous_shape_spread_copy_and_extend() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     base = { name: "Ada", age: 10 }
     aged = { ...base, age: 42 }
     updated = { ...aged, city: "Tampa" }
@@ -19882,7 +19890,7 @@ shape Amount {
     value Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     original = Amount(10)
     updated Amount = { ...original, value: 42 }
     value Int = updated.value
@@ -19907,7 +19915,7 @@ shape Batch {
     position Point
 }
 
-fn main() Unit {
+fn main() -> Unit {
     original = Batch([1, 2], Point(3, 4))
     updated Batch = {
         ...original
@@ -19931,7 +19939,7 @@ shape Batch {
     items [Int]
 }
 
-fn main() Unit {
+fn main() -> Unit {
     batch Batch = Batch([1])
     batch.items.add(42)
     batch.items := [3]
@@ -19956,7 +19964,7 @@ fn main() Unit {
     fn explicit_shape_field_resolves_spread_overlap() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     point = { x: 1, y: 2 }
     dot = { x: 3, time: 4 }
     merged = {
@@ -19978,7 +19986,7 @@ fn main() Unit {
     fn rejects_unresolved_shape_spread_overlap() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     point = { x: 1, y: 2 }
     dot = { x: 3, time: 4 }
     merged = { ...point, ...dot }
@@ -20003,7 +20011,7 @@ fn main() Unit {
     fn rejects_non_shape_spread() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     value = { ...10, age: 42 }
 }
 "#,
@@ -20023,7 +20031,7 @@ fn main() Unit {
     fn rejects_duplicate_explicit_shape_fields() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     value = { age: 10, age: 42 }
 }
 "#,
@@ -20050,7 +20058,7 @@ class Account {
     private score Int = 5
 }
 
-fn main() Unit {
+fn main() -> Unit {
     _ Account = Account("Ada", 10)
     _ Account = Account { name: "Ada", age: 10 }
 }
@@ -20067,7 +20075,7 @@ fn main() Unit {
 class AssetPrices {
     assets [Str] = this.makeAssets()
 
-    fn makeAssets() [Str] = []
+    fn makeAssets() -> [Str] = []
 }
 
 "#,
@@ -20117,7 +20125,7 @@ class Box {
     label Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     let (a, b) = Box(1, "x")
     println(a + 1, b.size)
 }
@@ -20131,11 +20139,11 @@ fn main() Unit {
     fn rejects_positional_pattern_arity_and_non_shape_values() {
         for (source, message) in [
             (
-                "class Box {\n    value Int\n    label Str\n}\nfn main() Unit {\n    let (a, b, c) = Box(1, \"x\")\n}",
+                "class Box {\n    value Int\n    label Str\n}\nfn main() -> Unit {\n    let (a, b, c) = Box(1, \"x\")\n}",
                 "positional pattern binds 3 values, but 'Box' has 2 visible fields",
             ),
             (
-                "fn main() Unit {\n    let (a, b) = 5\n}",
+                "fn main() -> Unit {\n    let (a, b) = 5\n}",
                 "positional pattern requires a shape or class value, got 'Int'",
             ),
         ] {
@@ -20161,7 +20169,7 @@ class User {
     age Int
 }
 
-fn main() Str {
+fn main() -> Str {
     user User = User { name: "Mira", location: "Portland", age: 29 }
     let { location Str as loc, name } = user
     return name + " from " + loc
@@ -20181,7 +20189,7 @@ class User {
     location Str
 }
 
-fn main() Str {
+fn main() -> Str {
     user User = User { name: "Mira", location: "Portland" }
     let { location, name } = user
     return name + " from " + location
@@ -20209,7 +20217,7 @@ class SecretUser {
 }
 
 
-fn main() Str {
+fn main() -> Str {
     let { location, name } = SecretUser("Mira", "secret", "Portland")
     return name + " from " + location
 }
@@ -20228,7 +20236,7 @@ class User {
     location Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     user User = User { name: "Mira", location: "Portland" }
     let { missing } = user
 }
@@ -20254,7 +20262,7 @@ class User {
     location Str
 }
 
-fn main() Str {
+fn main() -> Str {
     user User = User { name: "Mira", location: "Portland" }
     let { location } = user
     return location
@@ -20274,7 +20282,7 @@ class Box {
     label Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     pair [Int, Str] = Box(1, "x")
 }
 "#,
@@ -20296,7 +20304,7 @@ fn main() Unit {
     fn allows_named_anonymous_shape_assignment() {
         let program = parse_inline(
             r#"
-fn main() Int {
+fn main() -> Int {
     point { x Int, y Int } = { x: 4, y: 5 }
     point.x + point.y
 }
@@ -20315,7 +20323,7 @@ shape Point {
     y Int
 }
 
-fn main() Int {
+fn main() -> Int {
     point Point = Point(4, 5)
     point.x + point.y
 }
@@ -20329,7 +20337,7 @@ fn main() Int {
     fn rejects_pair_to_anonymous_shape_assignment() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     point { x Int, y Int } = (4, 5)
 }
 "#,
@@ -20356,7 +20364,7 @@ shape Point {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     point Point = new(4, 5)
     anonymous { x Int, y Int } = new(4, 5)
     reversed { y Int, x Int } = new(4, 5)
@@ -20383,7 +20391,7 @@ shape Point {
 
 type Position = Point
 
-fn main() Unit {
+fn main() -> Unit {
     worker Worker = new("Ada", 42)
     point Position = { x: 4, y: 5 }
 }
@@ -20429,7 +20437,7 @@ shape Settings {
     counts [Str: Int]
 }
 
-fn main() Unit {
+fn main() -> Unit {
     settings Settings = {
         enabled: false
         retries: RetrySettings()
@@ -20463,7 +20471,7 @@ shape State {
     files [Str]
 }
 
-fn main() Unit {
+fn main() -> Unit {
     state State = new()
 }
 "#,
@@ -20501,14 +20509,14 @@ class Holder {
 
 globalInstance EmptyClass = new()
 
-fn noop() Unit {}
+fn noop() -> Unit {}
 fn noop2() = {}
 
-fn makeEmpty() EmptyClass = EmptyClass {}
+fn makeEmpty() -> EmptyClass = EmptyClass {}
 
-fn accept(value EmptyClass) Unit = {}
+fn accept(value EmptyClass) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     instance EmptyClass = new()
     defaulted DefaultedClass = new()
     explicit = ExplicitEmpty()
@@ -20520,7 +20528,7 @@ fn main() Unit {
     accept(EmptyClass {})
     result Unit = noop2()
     methodResult Unit = defaulted.noop()
-    callback fn() Unit = () => {}
+    callback fn() -> Unit = () => {}
 }
 "#,
         );
@@ -20535,18 +20543,18 @@ fn main() Unit {
 class Legacy {
     new() = {}
 
-    fn method() Unit = {}
+    fn method() -> Unit = {}
 }
 
 fn inferred() = {}
-fn explicit() Unit = {}
-fn returned() Unit {
+fn explicit() -> Unit = {}
+fn returned() -> Unit {
     return {}
 }
 
-fn main() Unit {
+fn main() -> Unit {
     nothing Unit = {}
-    callback fn() Unit = () => {}
+    callback fn() -> Unit = () => {}
     explicit()
     returned()
     callback()
@@ -20563,7 +20571,7 @@ fn main() Unit {
             r#"
 interface Marker {}
 
-fn main() Unit {
+fn main() -> Unit {
     untyped = {}
     widened Any = {}
     abstract Marker = {}
@@ -20591,7 +20599,7 @@ fn main() Unit {
             r#"
 fn noop() {}
 
-fn main() Unit {
+fn main() -> Unit {
     value = noop()
     explicit Unit = noop()
     println(explicit)
@@ -20615,8 +20623,8 @@ interface Marker {}
 type Choice = class Left {} | object Right {}
 class Cache { value Int = 7 }
 
-fn generic[T]() T = new()
-fn invalidReturn() Cache = new()
+fn generic[T]() -> T = new()
+fn invalidReturn() -> Cache = new()
 
 fn main() {
     unknown = new()
@@ -20659,9 +20667,9 @@ shape Settings {
     retries Int = 3
 }
 
-fn returnedClass() Defaulted = {}
-fn returnedShape() Settings = {}
-fn body() Defaulted {}
+fn returnedClass() -> Defaulted = {}
+fn returnedShape() -> Settings = {}
+fn body() -> Defaulted {}
 
 fn main() {
     instance Defaulted = ({})
@@ -20717,14 +20725,14 @@ shape Rollup {
     total Int
 }
 
-fn makePoint(x Int, y Int) Point = {
+fn makePoint(x Int, y Int) -> Point = {
     x: x
     y: y
 }
 
-fn save(user User) Unit = {}
+fn save(user User) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     x = 4
     y = 5
     name = "Ada"
@@ -20761,7 +20769,7 @@ shape UserData {
     name Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     fresh User = { name: "Ada" }
     data = UserData { name: "Grace" }
     explicit User = User { ...data }
@@ -20795,7 +20803,7 @@ shape Point {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     larger = { x: 1, y: 2, yy: 3 }
     projected Point = { ...larger }
     forcedProjection Point = { ...larger }
@@ -20824,7 +20832,7 @@ fn main() Unit {
     fn anonymous_shape_targets_reject_extra_explicit_fields_but_allow_projection() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     wider = { x: 1, y: 2, z: 3 }
     assigned { x Int, y Int } = { ...wider }
     spread { x Int, y Int } = { ...wider }
@@ -20862,8 +20870,8 @@ shape Point3D {
     z Int
 }
 shape Label { label Str }
-fn consume(value Point) Int = value.x
-fn consumeAnonymous(value { x Int, y Int }) Int = value.x
+fn consume(value Point) -> Int = value.x
+fn consumeAnonymous(value { x Int, y Int }) -> Int = value.x
 "#;
         for source in [
             "fn main() { original = Point3D(1, 2, 3)\npoint Point = original }",
@@ -20874,8 +20882,8 @@ fn consumeAnonymous(value { x Int, y Int }) Int = value.x
             "fn main() { original = Point3D(1, 2, 3)\nvar point = Point(0, 0)\npoint := original }",
             "fn main() { consume(Point3D(1, 2, 3)) }",
             "fn main() { consumeAnonymous(Point3D(1, 2, 3)) }",
-            "fn project(value Point3D) Point = value",
-            "fn project(value Point3D) { x Int, y Int } = value",
+            "fn project(value Point3D) -> Point = value",
+            "fn project(value Point3D) -> { x Int, y Int } = value",
             "fn main() { points [Point] = [Point3D(1, 2, 3)] }",
             "fn main() { points Set[Point] = Set()\npoints.add(Point3D(1, 2, 3)) }",
             "fn main() { values [Point: Str] = []\nvalues[Point3D(1, 2, 3)] := \"invalid\" }",
@@ -20902,10 +20910,10 @@ shape Position {{
     x Int
 }}
 class Consumer {{
-    fn consume(value Str) Int = 0
-    fn consume(value Point) Int = value.x
+    fn consume(value Str) -> Int = 0
+    fn consume(value Point) -> Int = value.x
 }}
-fn project(value Point3D) Point = {{ ...value }}
+fn project(value Point3D) -> Point = {{ ...value }}
 fn main() {{
     original = Point3D(1, 2, 3)
     named = Point {{ ...original }}
@@ -20946,7 +20954,7 @@ shape Full {
     y Int = 42
 }
 
-fn main() Unit {
+fn main() -> Unit {
     source = Small(1)
     invalid Full = source
     constructed Full = Full { ...source }
@@ -20984,7 +20992,7 @@ class User {
     name Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     point Point = { x: 1, y: 2 }
     explicitPoint Point = { x: 3, y: 4 }
     user User = User { name: "Ada" }
@@ -21007,8 +21015,8 @@ fn main() Unit {
             accepted.diagnostics
         );
         for body in [
-            "fn build() User = new(\"Ada\")",
-            "fn build() User = { name: \"Ada\" }",
+            "fn build() -> User = new(\"Ada\")",
+            "fn build() -> User = { name: \"Ada\" }",
             "fn main() { accept(new(\"Ada\")) }",
             "fn main() { accept(({ name: \"Ada\" })) }",
             "fn main() { team Team = { leader: new(\"Ada\") } }",
@@ -21051,11 +21059,11 @@ class Team {
     leader User
 }
 
-fn makeInvalid() User = { name: "Return" }
+fn makeInvalid() -> User = { name: "Return" }
 
-fn accept(user User) Unit = {}
+fn accept(user User) -> Unit = {}
 
-fn main() Unit {
+fn main() -> Unit {
     profile Profile = { name: "Ada" }
     contextual User = { name: "Ada" }
     explicit User = User { name: "Ada" }
@@ -21088,15 +21096,15 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 interface Reader {
-    fn read() Str
+    fn read() -> Str
 }
 
 class Success {}
 class Failure {}
 
-fn generic[T]() T = new()
+fn generic[T]() -> T = new()
 
-fn main() Unit {
+fn main() -> Unit {
     reader Reader = new()
     anything Any = new()
     outcome Success | Failure = new()
@@ -21130,7 +21138,7 @@ interface Named {
 class Success { message Str }
 class Failure { message Str }
 
-fn main() Unit {
+fn main() -> Unit {
     value Named = { name: "Ada" }
     result Success | Failure = { message: "no target" }
 }
@@ -21157,11 +21165,11 @@ shape User { name Str }
 shape Admin { name Str }
 
 class Saver {
-    fn save(user User) Unit = {}
-    fn save(admin Admin) Unit = {}
+    fn save(user User) -> Unit = {}
+    fn save(admin Admin) -> Unit = {}
 }
 
-fn main(ready Bool) Unit {
+fn main(ready Bool) -> Unit {
     saver = Saver()
     saver.save({ name: "Ada" })
     saver.save(({ name: "Grace" }))
@@ -21199,11 +21207,11 @@ class User { name Str }
 class Admin { name Str }
 
 class Saver {
-    fn save(user User) Unit = {}
-    fn save(admin Admin) Unit = {}
+    fn save(user User) -> Unit = {}
+    fn save(admin Admin) -> Unit = {}
 }
 
-fn main(ready Bool) Unit {
+fn main(ready Bool) -> Unit {
     saver = Saver()
     saver.save(User { name: "Ada" })
     saver.save(User("Grace"))
@@ -21223,7 +21231,7 @@ fn main(ready Bool) Unit {
     fn rejects_contextual_new_without_expected_type() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     point = new(4, 5)
 }
 "#,
@@ -21255,7 +21263,7 @@ shape HttpError {
     contentType Str = "application/json"
 }
 
-fn route() Result[HttpResponse, HttpError] {
+fn route() -> Result[HttpResponse, HttpError] {
     Err({ status: 400, body: "bad request" })
 }
 "#,
@@ -21278,7 +21286,7 @@ shape Point {
     y Int
 }
 
-fn main() Int {
+fn main() -> Int {
     pixel Pixel = Pixel(4, 5)
     implicit Point = pixel
     explicit Point = { ...pixel }
@@ -21309,14 +21317,14 @@ fn main() Int {
         let program = parse_inline(
             r#"
 interface Named {
-    fn label() Str
+    fn label() -> Str
 }
 
 shape PointView with Named {
     x Int
     y Int
 
-    fn label() Str = this.x + "," + this.y
+    fn label() -> Str = this.x + "," + this.y
 }
 
 
@@ -21325,7 +21333,7 @@ class Pixel {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     pixel Pixel = Pixel(4, 5)
     view PointView = { ...pixel }
     named Named = view
@@ -21342,14 +21350,14 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 interface Named {
-    fn label() Str
+    fn label() -> Str
 }
 
 shape PointView with Named {
     x Int
     y Int
 
-    fn label() Str = this.x + "," + this.y
+    fn label() -> Str = this.x + "," + this.y
 }
 
 
@@ -21358,7 +21366,7 @@ class Pixel {
     y Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     pixel Pixel = Pixel(4, 5)
     named Named = pixel
 }
@@ -21384,7 +21392,7 @@ class User {
     age Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     user User = ("Ada", 42)
 }
 "#,
@@ -21411,7 +21419,7 @@ shape Point {
     y Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     point Point = { x: 4, y: 5 }
 }
 "#,
@@ -21436,7 +21444,7 @@ class Box {
     label Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     box Box = Box(1, "x")
     match box {
         case (a, b) => OS.println(a, b)
@@ -21452,7 +21460,7 @@ fn main() Unit {
     fn rejects_irrefutable_if_let_positional_pattern() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     pair [Int, Str] = (1, "x")
     if let (left, right) = pair {
         OS.println(left, right)
@@ -21480,7 +21488,7 @@ fn main() Unit {
 class Worker {
 }
 
-fn main() Unit {
+fn main() -> Unit {
     worker Worker = Worker {}
     if let item Worker = worker {
         OS.println(item)
@@ -21505,7 +21513,7 @@ fn main() Unit {
     fn rejects_incompatible_let_else_fallback() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     value Option[Int] = Some(1)
     let Some { value as item } = value else {
         {}
@@ -21536,7 +21544,7 @@ class User {
     value Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     maybePair Option[[Int, Int]] = None
     let Some { value as pair } = maybePair else (1, 2)
 
@@ -21564,7 +21572,7 @@ class User {
     value Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     candidate Any = 0
     let User { name, value } = candidate else ("fallback", 22)
     OS.println(name, value)
@@ -21592,7 +21600,7 @@ class User {
     name Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     candidate Any = 0
     let User { name } as user = candidate else {
         name: "Unknown"
@@ -21623,12 +21631,12 @@ class User {
     name Str
 }
 
-fn read(candidate Any) Str {
+fn read(candidate Any) -> Str {
     let User { name } as user = candidate else return "missing"
     name + user.name
 }
 
-fn readWrapped(candidate User?) Str {
+fn readWrapped(candidate User?) -> Str {
     let Some { value: User { name } } = candidate else return "Unknown"
     name
 }
@@ -21757,7 +21765,7 @@ fn read(candidate Any, maybe Int?, items [Any]) {
         let program = parse_inline(
             r#"
 class User { name Str }
-fn stop() Never = panic("missing")
+fn stop() -> Never = panic("missing")
 
 fn read(candidate User?, flag Bool) {
     let Some { value: User { name } } = candidate else if flag { stop() } else { stop() }
@@ -21772,7 +21780,7 @@ fn read(candidate User?, flag Bool) {
     fn rejects_placeholder_lambda_shorthand() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     items = Vector(1, 2, 3)
     mapped = items.map(_ + 1)
 }
@@ -21793,11 +21801,11 @@ fn main() Unit {
     fn allows_ignored_lambda_parameter_slots() {
         let program = parse_inline(
             r#"
-fn consumeOne(f fn(Int) Int) Int = f(10)
+fn consumeOne(f fn(Int) -> Int) -> Int = f(10)
 
-fn consumeTwo(f fn(Int, Int) Int) Int = f(20, 3)
+fn consumeTwo(f fn(Int, Int) -> Int) -> Int = f(20, 3)
 
-fn main() Unit {
+fn main() -> Unit {
     one = consumeOne((_) => 1)
     bare = consumeOne(_ => 1)
     left = consumeTwo((x, _) => x)
@@ -21815,9 +21823,9 @@ fn main() Unit {
     fn rejects_reading_ignored_lambda_parameter_slot() {
         let program = parse_inline(
             r#"
-fn consumeTwo(f fn(Int, Int) Int) Int = f(20, 3)
+fn consumeTwo(f fn(Int, Int) -> Int) -> Int = f(20, 3)
 
-fn main() Unit {
+fn main() -> Unit {
     value = consumeTwo((_, item) => _ + item)
 }
 "#,
@@ -21837,12 +21845,12 @@ fn main() Unit {
     fn accepts_explicit_callback_parameters_and_forwarding() {
         let program = parse_inline(
             r#"
-fn inner(value fn() Int) Int = value()
+fn inner(value fn() -> Int) -> Int = value()
 
-fn outer(value fn() Int) Int =
+fn outer(value fn() -> Int) -> Int =
     inner(value)
 
-fn main() Unit {
+fn main() -> Unit {
     result Int = outer { => 5 }
 }
 "#,
@@ -21855,7 +21863,7 @@ fn main() Unit {
     fn rejects_implicit_wrapping_of_callback_arguments() {
         let program = parse_inline(
             r#"
-fn consume(value fn() Int) Int = value()
+fn consume(value fn() -> Int) -> Int = value()
 
 fn main() {
     consume(5)
@@ -21890,11 +21898,11 @@ fn main() {
     fn permits_try_within_callback_return_boundary() {
         let program = parse_inline(
             r#"
-fn delayed(value fn() Int?) Int? = value()
+fn delayed(value fn() -> Int?) -> Int? = value()
 
-fn load() Option[Int] = Some(1)
+fn load() -> Option[Int] = Some(1)
 
-fn main() Unit {
+fn main() -> Unit {
     result Int? = delayed { =>
         value = try load()
         Some(value)
@@ -21914,7 +21922,7 @@ type MaybeInt =
     object NoneX {}
     | class SomeX { value Int }
 
-fn main() Unit {
+fn main() -> Unit {
     values Vector[MaybeInt] = [MaybeInt.SomeX(1), MaybeInt.NoneX]
     for value <- values {
         let SomeX { value as item } = value else continue
@@ -21935,9 +21943,9 @@ type MaybeInt =
     object NoneX {}
     | class SomeX { value Int }
 
-fn fail() Never = panic("boom")
+fn fail() -> Never = panic("boom")
 
-fn main(value MaybeInt) Unit {
+fn main(value MaybeInt) -> Unit {
     let SomeX { value as item } = value else fail()
     OS.println(item)
 }
@@ -21956,8 +21964,8 @@ class IntRange {
     end Int
 }
 
-fn contains(range Option[IntRange], value Int) Bool {
-    fn outside(candidate Int) Bool {
+fn contains(range Option[IntRange], value Int) -> Bool {
+    fn outside(candidate Int) -> Bool {
         let bounds <- range else return false
         candidate < bounds.start || candidate > bounds.end
     }
@@ -21974,7 +21982,7 @@ fn contains(range Option[IntRange], value Int) Bool {
     fn rejects_value_return_inside_implicit_unit_local_function() {
         let program = parse_inline(
             r#"
-fn contains(range Option[Int], value Int) Bool {
+fn contains(range Option[Int], value Int) -> Bool {
     fn present() {
         let item <- range else return false
         item == value
@@ -22001,7 +22009,7 @@ fn contains(range Option[Int], value Int) Bool {
     fn unannotated_equals_block_local_function_returns_unit() {
         let program = parse_inline(
             r#"
-fn contains(range Option[Int], value Int) Bool {
+fn contains(range Option[Int], value Int) -> Bool {
     fn report() = {
         let item <- range else return
         println(item == value)
@@ -22044,7 +22052,7 @@ fn main(
     optionValue Option[Int],
     resultValue Result[Int, Str],
     eitherValue Either[Str, Int]
-) Int {
+) -> Int {
     let optionItem <- optionValue else return 0
     let resultItem <- resultValue else return 1
     let eitherItem <- eitherValue else return 2
@@ -22068,7 +22076,7 @@ fn main(
     fn allows_refutable_while_let_conditions() {
         let program = parse_inline(
             r#"
-fn sum(start Option[Int]) Int {
+fn sum(start Option[Int]) -> Int {
     var current = start
     var total = 0
     while let value <- current && value > 0 {
@@ -22087,7 +22095,7 @@ fn sum(start Option[Int]) Int {
     fn rejects_irrefutable_while_let_conditions() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     while let value = 1 {
         println(value)
     }
@@ -22113,7 +22121,7 @@ type MaybeInt =
     object Missing {}
     | class Present { value Int }
 
-fn main() Unit {
+fn main() -> Unit {
     first MaybeInt = Missing
     second MaybeInt = MaybeInt.Missing
     third MaybeInt = Present(1)
@@ -22128,7 +22136,7 @@ fn main() Unit {
     fn materializes_bare_zero_payload_variant_patterns() {
         let program = parse_inline(
             r#"
-fn mapOption[X](value Option[Int], f fn(Int) X) Option[X] {
+fn mapOption[X](value Option[Int], f fn(Int) -> X) -> Option[X] {
     match value {
         case Some { value as item } => Some(f(item))
         case None => None
@@ -22144,7 +22152,7 @@ fn mapOption[X](value Option[Int], f fn(Int) X) Option[X] {
     fn rejects_bare_union_variants_with_payloads() {
         let program = parse_inline(
             r#"
-fn main(value Option[Int]) Int {
+fn main(value Option[Int]) -> Int {
     match value {
         case Some => 1
         case None => 0
@@ -22183,7 +22191,7 @@ type Payload =
 
 object Ready {}
 
-fn main(value Any, status Status, maybe Option[Int], payload Payload) Unit {
+fn main(value Any, status Status, maybe Option[Int], payload Payload) -> Unit {
     match status {
         case Pending => {}
         case Complete => {}
@@ -22221,7 +22229,7 @@ type Outcome =
     }
     | object Empty {}
 
-fn main() Unit {
+fn main() -> Unit {
     omitted Outcome = Outcome.Left("bad")
     explicit Outcome = Outcome.Left("bad", "custom")
     namedOmitted Outcome = Outcome.Left { value: "named" }
@@ -22241,7 +22249,7 @@ class Node {
     value Int
 }
 
-fn missing() { node Option[Node] } {
+fn missing() -> { node Option[Node] } {
     return { node: None }
 }
 "#,
@@ -22254,7 +22262,7 @@ fn missing() { node Option[Node] } {
     fn rejects_zero_payload_union_variant_call_syntax() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     value Option[Int] = None()
 }
 "#,
@@ -22276,7 +22284,7 @@ fn main() Unit {
     fn allows_plain_let_only_for_irrefutable_patterns() {
         let program = parse_inline(
             r#"
-fn main() Int {
+fn main() -> Int {
     pair [Int, Int] = (4, 5)
     let (left, right) = pair
     return left + right
@@ -22291,7 +22299,7 @@ fn main() Int {
     fn rejects_refutable_plain_let_patterns_without_else() {
         let program = parse_inline(
             r#"
-fn main(optionValue Option[Int]) Int {
+fn main(optionValue Option[Int]) -> Int {
     knownOption = Some(4)
     let Some { value as optionItem } = optionValue
     let {
@@ -22317,7 +22325,7 @@ fn main(optionValue Option[Int]) Int {
     fn rejects_extract_shorthand_for_unknown_source_type() {
         let program = parse_inline(
             r#"
-fn main(value) Int {
+fn main(value) -> Int {
     let item <- value else return 0
     return 0
 }
@@ -22338,7 +22346,7 @@ fn main(value) Int {
     fn rejects_refutable_pattern_in_short_for_yield_generator() {
         let program = parse_inline(
             r#"
-fn values(options [Int?]) [Int] =
+fn values(options [Int?]) -> [Int] =
     for let Some { value } <- options yield value
 "#,
         );
@@ -22359,7 +22367,7 @@ fn values(options [Int?]) [Int] =
     fn rejects_discarded_pure_trailing_expression_in_unit_callable() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     value Int = 10
     value + 5
 }
@@ -22380,7 +22388,7 @@ fn main() Unit {
     fn rejects_discarded_identifier_statement() {
         let program = parse_inline(
             r#"
-fn main() Int {
+fn main() -> Int {
     value Int = 10
     value
     return 0
@@ -22402,9 +22410,9 @@ fn main() Int {
     fn allows_discarded_call_expression_in_unit_callable() {
         let program = parse_inline(
             r#"
-fn sideEffect() Int = 5
+fn sideEffect() -> Int = 5
 
-fn main() Unit {
+fn main() -> Unit {
     sideEffect()
 }
 "#,
@@ -22417,7 +22425,7 @@ fn main() Unit {
     fn rejects_discarded_pure_expression_in_if_branch() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     if true {
         1 + 2
     } else {
@@ -22441,9 +22449,9 @@ fn main() Unit {
     fn allows_defer_call_and_block() {
         let program = parse_inline(
             r#"
-fn cleanup() Unit {}
+fn cleanup() -> Unit {}
 
-fn main() Unit {
+fn main() -> Unit {
     defer cleanup()
     defer {
         OS.println("later")
@@ -22459,7 +22467,7 @@ fn main() Unit {
     fn rejects_control_flow_inside_defer_block() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     defer {
         return {}
     }
@@ -22489,7 +22497,7 @@ type Status =
     object Pending {}
     | object Complete {}
 
-fn main() Unit {
+fn main() -> Unit {
     user User = User("Ada")
     declared Type[User] = typeOf[User]
     actual Type[User] = user.runtimeType
@@ -22511,14 +22519,14 @@ fn main() Unit {
     fn allows_existential_type_erasure_and_capture_reads() {
         let program = parse_inline(
             r#"
-fn speak(values Vector[_]) Unit {
+fn speak(values Vector[_]) -> Unit {
     OS.println(values.size)
 }
 
-fn intStrMap() Map[Int, Str] = Map()
-fn strIntMap() Map[Str, Int] = Map()
+fn intStrMap() -> Map[Int, Str] = Map()
+fn strIntMap() -> Map[Str, Int] = Map()
 
-fn main() Unit {
+fn main() -> Unit {
     a Vector[_] = Vector(1, 2, 3)
     b Map[_, Str] = intStrMap()
     c Map[_, _] = strIntMap()
@@ -22540,7 +22548,7 @@ fn main() Unit {
     fn rejects_writes_through_existential_list_capture() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values Vector[_] = Vector(1, 2, 3)
     values.add(7)
 }
@@ -22561,10 +22569,10 @@ fn main() Unit {
     fn rejects_writes_through_existential_map_captures() {
         let program = parse_inline(
             r#"
-fn intStrMap() Map[Int, Str] = Map()
-fn strIntMap() Map[Str, Int] = Map()
+fn intStrMap() -> Map[Int, Str] = Map()
+fn strIntMap() -> Map[Str, Int] = Map()
 
-fn main() Unit {
+fn main() -> Unit {
     keyErased Map[_, Str] = intStrMap()
     valueErased Map[Str, _] = strIntMap()
 
@@ -22590,7 +22598,7 @@ class SomeType {
     value Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     values Vector[_] = Vector(1, 2, 3)
     concrete SomeType = values[0]
 }
@@ -22613,9 +22621,9 @@ fn main() Unit {
     fn keeps_existential_captures_equal_only_within_same_source() {
         let accepted = parse_inline(
             r#"
-fn same[T](left T, right T) Unit {}
+fn same[T](left T, right T) -> Unit {}
 
-fn main() Unit {
+fn main() -> Unit {
     values Vector[_] = Vector(1, 2, 3)
     same(values[0], values[1])
 }
@@ -22630,9 +22638,9 @@ fn main() Unit {
 
         let rejected = parse_inline(
             r#"
-fn same[T](left T, right T) Unit {}
+fn same[T](left T, right T) -> Unit {}
 
-fn main() Unit {
+fn main() -> Unit {
     left Vector[_] = Vector(1)
     right Vector[_] = Vector(2)
     same(left[0], right[0])
@@ -22658,7 +22666,7 @@ class User {
     name Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     metadata Type[Any] = typeOf[User]
 }
 "#,
@@ -22683,7 +22691,7 @@ fn main() Unit {
     fn treats_runtime_type_of_any_as_unknown_metadata() {
         let program = parse_inline(
             r#"
-fn inspect(value Any) Unit {
+fn inspect(value Any) -> Unit {
     metadata Type[_] = value.runtimeType
     exactAny Type[Any] = value.runtimeType
 }
@@ -22713,7 +22721,7 @@ class User {
     name Str
 }
 
-fn main() Unit {
+fn main() -> Unit {
     declared Type = typeOf[User]
 }
 "#,
@@ -22735,13 +22743,13 @@ fn main() Unit {
     fn checks_empty_collection_literal_from_expected_type() {
         let program = parse_inline(
             r#"
-fn countMap(values [Str: Int]) Int = values.size
-fn countArray(values [Str]) Int = values.size
-fn consume(rows Iterable[[Int]]) Unit = {}
-fn emptyMap() [Str: Int] = []
-fn emptyArray() [Str] = []
+fn countMap(values [Str: Int]) -> Int = values.size
+fn countArray(values [Str]) -> Int = values.size
+fn consume(rows Iterable[[Int]]) -> Unit = {}
+fn emptyMap() -> [Str: Int] = []
+fn emptyArray() -> [Str] = []
 
-fn main() Int {
+fn main() -> Int {
     directMap [Str: Int] = []
     directArray [Str] = []
     emptyIterable Iterable[[Int]] = []
@@ -22760,7 +22768,7 @@ fn main() Int {
     fn rejects_nested_vector_elements_incompatible_with_iterable_context() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     rows Iterable[[Int]] = [["wrong"]]
 }
 "#,
@@ -22785,13 +22793,13 @@ type Maybe[T] with Iterable[T] =
     | object Missing {}
 
 ext Maybe[T] {
-    fn iterator() Iterator[T] = match this {
+    fn iterator() -> Iterator[T] = match this {
         case Present { value } => [value].iterator()
         case Missing => Vector[T]().iterator()
     }
 }
 
-fn count(values Iterable[Int]) Int = {
+fn count(values Iterable[Int]) -> Int = {
     var result = 0
     for _ <- values {
         result += 1
@@ -22799,7 +22807,7 @@ fn count(values Iterable[Int]) Int = {
     result
 }
 
-fn main() Int {
+fn main() -> Int {
     present Maybe[Int] = Present(1)
     missing Maybe[Int] = Missing
     count(present) + count(missing)
@@ -22814,9 +22822,9 @@ fn main() Int {
     fn allows_vector_flat_map_callback_to_return_option() {
         let program = parse_inline(
             r#"
-fn keepOdd(value Int) Int? = if value % 2 == 1 { Some(value) } else { None }
+fn keepOdd(value Int) -> Int? = if value % 2 == 1 { Some(value) } else { None }
 
-fn main() [Int] =
+fn main() -> [Int] =
     [1, 2, 3].flatMap(value => keepOdd(value))
 "#,
         );
@@ -22828,7 +22836,7 @@ fn main() [Int] =
     fn checks_list_and_map_spread_literals() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     first = [1, 2]
     second = [3, 4]
     values [Int] = [0, ...first, ...second, 5]
@@ -22851,7 +22859,7 @@ fn main() Unit {
     fn rejects_cross_family_collection_spreads() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values = [1, 2]
     entries [Str: Int] = ["one": 1]
     mixed = [...values, ...entries]
@@ -22891,7 +22899,7 @@ fn main() Unit {
     fn rejects_empty_collection_literal_without_expected_type() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values = []
 }
 "#,
@@ -22913,7 +22921,7 @@ fn main() Unit {
     fn rejects_empty_collection_literal_for_non_bracket_collection_types() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values Set[Int] = []
     array Array[Int] = []
 }
@@ -22943,7 +22951,7 @@ class Consumer {
 }
 
 
-fn main() Unit {
+fn main() -> Unit {
     consumer = Consumer([])
 }
 "#,
@@ -22967,14 +22975,14 @@ shape User {
     name Str
 }
 
-fn fromOption(value Option[User]) Str = value!.name
-fn fromResult(value Result[Int, Str]) Int = value !
-fn fromEither(value Either[Str, Int]) Int = value !
-fn invoke(value Option[fn() Str]) Str = value!()
-fn indexed(value Option[[Str: Int]]) Int = value!["first"]!
-fn nested(value Option[Option[Int]]) Int = value!!
+fn fromOption(value Option[User]) -> Str = value!.name
+fn fromResult(value Result[Int, Str]) -> Int = value !
+fn fromEither(value Either[Str, Int]) -> Int = value !
+fn invoke(value Option[fn() -> Str]) -> Str = value!()
+fn indexed(value Option[[Str: Int]]) -> Int = value!["first"]!
+fn nested(value Option[Option[Int]]) -> Int = value!!
 
-fn main() Unit {
+fn main() -> Unit {
     values LinkedList[Int] = LinkedList()
     values.add(5)
     first Int = values.at(0) !
@@ -22995,14 +23003,14 @@ shape Point {
     y Int
 }
 
-fn optionValue() Option[Int] = ^5
-fn nestedValue() Option[Option[Int]] = ^^9
-fn nestedNone() Option[Option[Int]] = ^None
-fn choose(flag Bool) Option[Int] = if flag { ^1 } else { ^2 }
-fn consume(value Option[Int]) Int = value ?? 0
-fn inferred(values [Int]) Int = values.flatMap(value => [value]).at(0) ?? 0
+fn optionValue() -> Option[Int] = ^5
+fn nestedValue() -> Option[Option[Int]] = ^^9
+fn nestedNone() -> Option[Option[Int]] = ^None
+fn choose(flag Bool) -> Option[Int] = if flag { ^1 } else { ^2 }
+fn consume(value Option[Int]) -> Int = value ?? 0
+fn inferred(values [Int]) -> Int = values.flatMap(value => [value]).at(0) ?? 0
 
-fn main() Unit {
+fn main() -> Unit {
     inferred = ^1
     println(inferred! + 1)
     option Option[Int] = ^1
@@ -23022,10 +23030,10 @@ fn main() Unit {
     fn rejects_option_wrap_outside_option_contexts_and_wrong_payloads() {
         let program = parse_inline(
             r#"
-fn plainContext() Int = ^5
-fn resultContext() Result[Int, Str] = ^5
-fn eitherContext() Either[Str, Int] = ^5
-fn wrongValue() Option[Int] = ^"five"
+fn plainContext() -> Int = ^5
+fn resultContext() -> Result[Int, Str] = ^5
+fn eitherContext() -> Either[Str, Int] = ^5
+fn wrongValue() -> Option[Int] = ^"five"
 "#,
         );
         let result = check_program(&program);
@@ -23057,7 +23065,7 @@ type Other =
     class Some { value Int }
     | object Missing {}
 
-fn read(value Other) Int = match value {
+fn read(value Other) -> Int = match value {
     case ^item => item
     case _ => 0
 }
@@ -23078,7 +23086,7 @@ fn read(value Other) Int = match value {
     fn narrows_stable_identifier_inside_successful_is_branch() {
         let program = parse_inline(
             r#"
-fn textSize(value Any) Int {
+fn textSize(value Any) -> Int {
     if value is Str {
         return value.size
     }
@@ -23094,16 +23102,16 @@ fn textSize(value Any) Int {
     fn narrows_logical_right_operands_and_successful_and_branches() {
         let program = parse_inline(
             r#"
-fn hasTextSize(value Any) Bool = value is Str && value.size == 4
+fn hasTextSize(value Any) -> Bool = value is Str && value.size == 4
 
-fn textSize(value Any, enabled Bool) Int {
+fn textSize(value Any, enabled Bool) -> Int {
     if enabled && value is Str && value.size == 4 {
         return value.size
     }
     0
 }
 
-fn combinedSize(left Any, right Any) Int {
+fn combinedSize(left Any, right Any) -> Int {
     if left is Str && right is Str && left.size > 0 && right.size > 0 {
         return left.size + right.size
     }
@@ -23119,21 +23127,21 @@ fn combinedSize(left Any, right Any) Int {
     fn preserves_positive_is_narrowing_after_early_exit() {
         let program = parse_inline(
             r#"
-fn textSize(value Any) Int {
+fn textSize(value Any) -> Int {
     if !(value is Str) {
         return 0
     }
     value.size
 }
 
-fn textSizeIsNot(value Any) Int {
+fn textSizeIsNot(value Any) -> Int {
     if value is not Str {
         return 0
     }
     value.size
 }
 
-fn textSizeInElse(value Any) Int {
+fn textSizeInElse(value Any) -> Int {
     if value is not Str {
         return 0
     } else {
@@ -23141,7 +23149,7 @@ fn textSizeInElse(value Any) Int {
     }
 }
 
-fn textSizeWithElse(value Any) Int {
+fn textSizeWithElse(value Any) -> Int {
     if value is Str {
     } else {
         return 0
@@ -23158,7 +23166,7 @@ fn textSizeWithElse(value Any) Int {
     fn does_not_narrow_mutable_identifiers() {
         let program = parse_inline(
             r#"
-fn textSize(source Any) Int {
+fn textSize(source Any) -> Int {
     var value Any = source
     if value is Str {
         return value.size
@@ -23198,7 +23206,7 @@ fn textSize(source Any) Int {
     fn constructs_runtime_collection_classes_with_normal_class_syntax() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     vector Vector[Int] = Vector {}
     map Map[Str, Int] = Map {}
     array Array[Int] = Array(1, 2)
@@ -23223,7 +23231,7 @@ class Box[T] {
     }
 }
 
-fn main() Unit {
+fn main() -> Unit {
     explicitSet Set[Str] = Set[Str]()
     contextualSet Set[Str] = Set()
     contextualNewSet Set[Str] = new()
@@ -23266,7 +23274,7 @@ fn main() Unit {
     fn rejects_contextual_collection_braces_with_named_fields() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     values Set[Str] = { item: "Ada" }
 }
 "#,
@@ -23286,7 +23294,7 @@ fn main() Unit {
     fn rejects_uninferable_partial_and_wildcard_generic_construction() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     missing = Set()
     partial = Map[Str]()
     wildcard = Set[_]()
@@ -23321,18 +23329,18 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 interface Callable {
-    fn call() Unit
+    fn call() -> Unit
 }
 
 class Action with Callable {
-    fn call() Unit = {}
+    fn call() -> Unit = {}
 }
 
-fn invoke[T with Callable](value T) Unit = value.call()
+fn invoke[T with Callable](value T) -> Unit = value.call()
 
-fn same[L, R when L = R](left L, right R) L = right
+fn same[L, R when L = R](left L, right R) -> L = right
 
-fn main() Unit {
+fn main() -> Unit {
     invoke(Action {})
     value Int = same(1, 2)
     println(value)
@@ -23348,11 +23356,11 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 interface Callable {
-    fn call() Unit
+    fn call() -> Unit
 }
 
 class Action with Callable {
-    fn call() Unit = {}
+    fn call() -> Unit = {}
 }
 
 class Plain {}
@@ -23366,10 +23374,10 @@ class Pair[L, R when L = R] {
     right R
 }
 
-fn valid(value Box[Action]) Unit = value.value.call()
-fn invalid(value Box[Plain]) Unit = {}
-fn validPair(value Pair[Int, Int]) Unit = {}
-fn invalidPair(value Pair[Int, Str]) Unit = {}
+fn valid(value Box[Action]) -> Unit = value.value.call()
+fn invalid(value Box[Plain]) -> Unit = {}
+fn validPair(value Pair[Int, Int]) -> Unit = {}
+fn invalidPair(value Pair[Int, Str]) -> Unit = {}
 "#,
         );
         let result = check_program(&program);
@@ -23400,15 +23408,15 @@ fn invalidPair(value Pair[Int, Str]) Unit = {}
         let program = parse_inline(
             r#"
 interface Callable {
-    fn call() Unit
+    fn call() -> Unit
 }
 
 class Plain {}
 
-fn invoke[T with Callable](value T) Unit = value.call()
-fn same[L, R when L = R](left L, right R) L = right
+fn invoke[T with Callable](value T) -> Unit = value.call()
+fn same[L, R when L = R](left L, right R) -> L = right
 
-fn main() Unit {
+fn main() -> Unit {
     invoke(Plain {})
     _ = same(1, "two")
 }
@@ -23438,19 +23446,19 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 interface Callable {
-    fn call() Unit
+    fn call() -> Unit
 }
 
 class Action with Callable {
-    fn call() Unit = {}
+    fn call() -> Unit = {}
 }
 
 class Context[L, R] {
-    fn invoke[when L with Callable](value L) Unit = value.call()
-    fn merge[when L = R](value R) L = value
+    fn invoke[when L with Callable](value L) -> Unit = value.call()
+    fn merge[when L = R](value R) -> L = value
 }
 
-fn useContext(context Context[Action, Action], action Action) Action {
+fn useContext(context Context[Action, Action], action Action) -> Action {
     context.invoke(action)
     return context.merge(action)
 }
@@ -23465,17 +23473,17 @@ fn useContext(context Context[Action, Action], action Action) Action {
         let program = parse_inline(
             r#"
 interface Callable {
-    fn call() Unit
+    fn call() -> Unit
 }
 
 class Plain {}
 
 class Context[L, R] {
-    fn invoke[when L with Callable](value L) Unit = value.call()
-    fn merge[when L = R](value R) L = value
+    fn invoke[when L with Callable](value L) -> Unit = value.call()
+    fn merge[when L = R](value R) -> L = value
 }
 
-fn invalid(context Context[Plain, Str], plain Plain) Unit {
+fn invalid(context Context[Plain, Str], plain Plain) -> Unit {
     context.invoke(plain)
     _ = context.merge("value")
 }
@@ -23504,7 +23512,7 @@ fn invalid(context Context[Plain, Str], plain Plain) Unit {
     fn rejects_unsafe_extract_from_plain_values() {
         let program = parse_inline(
             r#"
-fn invalid(value Int) Int = value !
+fn invalid(value Int) -> Int = value !
 "#,
         );
         let result = check_program(&program);
@@ -23528,10 +23536,10 @@ class Bird {}
 
 type Pet = Cat | Dog
 
-fn fromAlias(value Pet) Dog | Cat = value
-fn widen(value Cat | Dog) Cat | Dog | Bird = value
-fn reorderAndWiden(value Cat | Dog) Bird | Dog | Cat = value
-fn flatten(value Cat | Dog) Cat | (Dog | Cat) = value
+fn fromAlias(value Pet) -> Dog | Cat = value
+fn widen(value Cat | Dog) -> Cat | Dog | Bird = value
+fn reorderAndWiden(value Cat | Dog) -> Bird | Dog | Cat = value
+fn flatten(value Cat | Dog) -> Cat | (Dog | Cat) = value
 "#,
         );
         let result = check_program(&program);
@@ -23550,16 +23558,16 @@ class Cat {}
 class Dog {}
 
 type UserId = Int
-type Handler = fn(UserId) Str
+type Handler = fn(UserId) -> Str
 type Users = [User]
 type Scores = [Str: Int]
 type Companion = Pet
 type Pet = Cat | Dog
 
-fn apply(handler Handler, id UserId) Str = handler(id)
-fn companion(value Companion) Pet = value
+fn apply(handler Handler, id UserId) -> Str = handler(id)
+fn companion(value Companion) -> Pet = value
 
-fn main() Unit {
+fn main() -> Unit {
     id UserId = 7
     handler Handler = (value Int) => value.toStr()
     users Users = [User("Ada")]
@@ -23615,7 +23623,7 @@ fn main() Unit {
                 "generic_bound_not_satisfied",
             ),
             (
-                "class Token {}\ntype Key[T with Hashed[T]] = T\nfn keep[T](value T) T = value\nfn main() { _ = keep[Key[Token]](Token()) }",
+                "class Token {}\ntype Key[T with Hashed[T]] = T\nfn keep[T](value T) -> T = value\nfn main() { _ = keep[Key[Token]](Token()) }",
                 "generic_bound_not_satisfied",
             ),
             (
@@ -23644,15 +23652,15 @@ shape Session {
     start Int
     end Int
 
-    fn duration() Int = this.end - this.start
+    fn duration() -> Int = this.end - this.start
 }
 
-fn project(value { position Str, start Int }) { position Str } =
+fn project(value { position Str, start Int }) -> { position Str } =
     { position: value.position }
 
-fn copy(value { position Str }) { position Str } = value
+fn copy(value { position Str }) -> { position Str } = value
 
-fn main() Unit {
+fn main() -> Unit {
     session Session = Session("engineer", 10, 30)
     view { position Str } = project({ ...session })
     copied { position Str } = copy(view)
@@ -23672,7 +23680,7 @@ class Cat {}
 class Dog {}
 class Bird {}
 
-fn narrow(value Cat | Dog) Dog | Bird = value
+fn narrow(value Cat | Dog) -> Dog | Bird = value
 "#,
         );
         let result = check_program(&program);
@@ -23706,7 +23714,7 @@ shape XYZ {
     z Int
 }
 
-fn main() Unit {
+fn main() -> Unit {
     original = XYZ(1, 2, 3)
     selected XY | XZ = original
     reordered XZ | XY = original
@@ -23774,12 +23782,12 @@ shape Label {
     label Str
 }
 
-fn project(value XYZ | Label) XY | Label = match value {
+fn project(value XYZ | Label) -> XY | Label = match value {
     case XYZ { x, y } => XY { x, y }
     case label Label => label
 }
 
-fn main() Unit {
+fn main() -> Unit {
     original = XYZ(1, 2, 3)
     unique XY | Label = XY { ...original }
     exact XY | X = Position(2, 1)
@@ -23833,7 +23841,7 @@ shape Point {
     get total Int = this.x + this.y
 }
 
-fn main() Unit {
+fn main() -> Unit {
     item Item = Item("Ada")
     point Point = Point(2, 3)
     label Str = item.label
@@ -23854,7 +23862,7 @@ interface Accessors {
     get counts [Str: Int]
     get rows [[Int]]
     get optionalValues [Int?]
-    get callbacks [fn(Int) Int]
+    get callbacks [fn(Int) -> Int]
     get position { x Int, y Int }
 }
 
@@ -23862,20 +23870,20 @@ class Values with Accessors {
     private storedCounts [Str: Int] = []
     private storedRows [[Int]] = []
     private storedOptionalValues [Int?] = []
-    private storedCallbacks [fn(Int) Int] = []
+    private storedCallbacks [fn(Int) -> Int] = []
 
     get counts [Str: Int] = this.storedCounts
     get rows [[Int]] = this.storedRows
     get optionalValues [Int?] = this.storedOptionalValues
-    get callbacks [fn(Int) Int] = this.storedCallbacks
+    get callbacks [fn(Int) -> Int] = this.storedCallbacks
     get position { x Int, y Int } = { x: 1, y: 2 }
 }
 
-fn read(values Accessors) Unit {
+fn read(values Accessors) -> Unit {
     counts [Str: Int] = values.counts
     rows [[Int]] = values.rows
     optionalValues [Int?] = values.optionalValues
-    callbacks [fn(Int) Int] = values.callbacks
+    callbacks [fn(Int) -> Int] = values.callbacks
     position { x Int, y Int } = values.position
     println(counts.size, rows.size, optionalValues.size, callbacks.size, position.x)
 }
@@ -23920,18 +23928,18 @@ shape Marker {
         let program = parse_inline(
             r#"
 interface Positioned {
-    fn position() { x Int, y Int }
+    fn position() -> { x Int, y Int }
     get label Str
 }
 
 class Located with Positioned {
-    fn position() { x Int, y Int } = { x: 3, y: 4 }
+    fn position() -> { x Int, y Int } = { x: 3, y: 4 }
     get label Str = "point"
 }
 
-fn coordinate(value Positioned) Int = value.position().x
+fn coordinate(value Positioned) -> Int = value.position().x
 
-fn main() Unit {
+fn main() -> Unit {
     value Positioned = Located()
     println(value.label, coordinate(value))
 }
@@ -23947,7 +23955,7 @@ fn main() Unit {
             r#"
 class FieldAndMethod {
     label Str
-    fn label() Str = this.label
+    fn label() -> Str = this.label
 }
 
 class FieldAndGetter {
@@ -23957,7 +23965,7 @@ class FieldAndGetter {
 
 class GetterAndMethod {
     get status Str = "ready"
-    fn status(verbose Bool) Str = if verbose { "ready" } else { "" }
+    fn status(verbose Bool) -> Str = if verbose { "ready" } else { "" }
 }
 
 class RepeatedGetter {
@@ -23980,11 +23988,11 @@ class RepeatedGetter {
         let program = parse_inline(
             r#"
 class Formatter {
-    fn format(value Int) Str = value.toStr()
-    fn format(value Str) Str = value
+    fn format(value Int) -> Str = value.toStr()
+    fn format(value Str) -> Str = value
 }
 
-fn main(formatter Formatter) Unit {
+fn main(formatter Formatter) -> Unit {
     println(formatter.format(1), formatter.format("one"))
 }
 "#,
@@ -23998,17 +24006,17 @@ fn main(formatter Formatter) Unit {
         let program = parse_inline(
             r#"
 class Formatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
+    fn render(value Int) -> Str = value.toStr()
+    fn render(value Str) -> Str = value
 
-    fn classify(value Str) Str = "text"
-    fn classify(value Any) Int = 1
+    fn classify(value Str) -> Str = "text"
+    fn classify(value Any) -> Int = 1
 }
 
-fn render(value Int) Str = value.toStr()
-fn render(value Str) Str = value
+fn render(value Int) -> Str = value.toStr()
+fn render(value Str) -> Str = value
 
-fn main(formatter Formatter) Unit {
+fn main(formatter Formatter) -> Unit {
     numbers = [1]
     literal Str = formatter.render(3)
     arithmetic Str = formatter.render(1 + 2)
@@ -24056,8 +24064,8 @@ shape Admin {
 }
 
 class Saver {
-    fn save(tag Int, value User) Str = "user"
-    fn save(tag Str, value Admin) Str = "admin"
+    fn save(tag Int, value User) -> Str = "user"
+    fn save(tag Str, value Admin) -> Str = "admin"
 }
 
 class Wrapper {
@@ -24065,7 +24073,7 @@ class Wrapper {
     new(tag Str, value Admin) {}
 }
 
-fn main() Unit {
+fn main() -> Unit {
     saver = Saver()
     result Str = saver.save(1, { name: "Ada" })
     wrapped = Wrapper(1, { name: "Grace" })
@@ -24081,25 +24089,25 @@ fn main() Unit {
     fn selects_overloaded_callable_references_from_expected_function_types() {
         let program = parse_inline(
             r#"
-fn render(value Int) Str = value.toStr()
-fn render(value Str) Str = value
+fn render(value Int) -> Str = value.toStr()
+fn render(value Str) -> Str = value
 
 class Formatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
+    fn render(value Int) -> Str = value.toStr()
+    fn render(value Str) -> Str = value
 
-    fn selected() fn(Str) Str = render
+    fn selected() -> fn(Str) -> Str = render
 }
 
 object SharedFormatter {
-    fn render(value Int) Str = value.toStr()
-    fn render(value Str) Str = value
+    fn render(value Int) -> Str = value.toStr()
+    fn render(value Str) -> Str = value
 }
 
-fn main(formatter Formatter) Unit {
-    topLevel fn(Str) Str = render
-    instance fn(Str) Str = formatter.render
-    shared fn(Str) Str = SharedFormatter.render
+fn main(formatter Formatter) -> Unit {
+    topLevel fn(Str) -> Str = render
+    instance fn(Str) -> Str = formatter.render
+    shared fn(Str) -> Str = SharedFormatter.render
     println(topLevel("top"), instance("instance"), shared("shared"))
 }
 "#,
@@ -24115,11 +24123,11 @@ fn main(formatter Formatter) Unit {
 class User {
     name Str
 
-    fn toDto(user User) Str = user.name
+    fn toDto(user User) -> Str = user.name
 }
 
-fn main() Unit {
-    convert fn(User) Str = User.toDto
+fn main() -> Unit {
+    convert fn(User) -> Str = User.toDto
 }
 "#,
         );
@@ -24139,13 +24147,13 @@ fn main() Unit {
         let program = parse_inline(
             r#"
 class Formatter {
-    fn render(value Any) Str = "any"
-    fn render(value Str) Str = value
+    fn render(value Any) -> Str = "any"
+    fn render(value Str) -> Str = value
 }
 
-fn main(formatter Formatter) Unit {
+fn main(formatter Formatter) -> Unit {
     untyped = formatter.render
-    compatible fn(Str) Any = formatter.render
+    compatible fn(Str) -> Any = formatter.render
 }
 "#,
         );
@@ -24172,8 +24180,8 @@ class Item {
 }
 
 ext Item {
-    fn label() Str = this.label
-    fn status(verbose Bool) Str = if verbose { this.status } else { "" }
+    fn label() -> Str = this.label
+    fn status(verbose Bool) -> Str = if verbose { this.status } else { "" }
 }
 "#,
         );
@@ -24191,7 +24199,7 @@ ext Item {
         let program = parse_inline(
             r#"
 interface Named {
-    fn label() Str
+    fn label() -> Str
 }
 
 class Pair[L, R] {
@@ -24202,7 +24210,7 @@ class Pair[L, R] {
     get leftLabel[when L with Named] Str = left.label()
 }
 
-fn main() Unit {
+fn main() -> Unit {
     println(Pair(1, 1).same)
     println(Pair(1, "x").same)
     println(Pair(1, 2).leftLabel)
@@ -24235,7 +24243,7 @@ class Item {
     get label Str = this.name
 }
 
-fn read(item Item) Str = item.label()
+fn read(item Item) -> Str = item.label()
 "#,
         );
         let result = check_program(&program);
@@ -24254,11 +24262,11 @@ fn read(item Item) Str = item.label()
         let program = parse_inline(
             r#"
 class Factory {
-    get creator fn(Int) Int = (value Int) => value + 1
+    get creator fn(Int) -> Int = (value Int) => value + 1
     get implicitCall Int = creator(4)
 }
 
-fn read(factory Factory) Int = factory.creator(5)
+fn read(factory Factory) -> Int = factory.creator(5)
 "#,
         );
         let result = check_program(&program);
@@ -24269,7 +24277,7 @@ fn read(factory Factory) Int = factory.creator(5)
     fn warns_when_a_mutable_local_is_never_reassigned() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     var count = 1
     println(count)
 }
@@ -24292,7 +24300,7 @@ fn main() Unit {
     fn mutable_local_warning_tracks_binding_reassignment_only() {
         let program = parse_inline(
             r#"
-fn main() Unit {
+fn main() -> Unit {
     var count = 0
     if true {
         count += 1

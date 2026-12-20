@@ -20,49 +20,49 @@ public type JsonValue =
     | class JsonObject { fields [JsonField] }
 
 ext JsonValue {
-    fn stringify() Str = Json.stringify(this)
+    fn stringify -> Str = Json.stringify(this)
 
-    fn textContent() Str = Json.textContent(this)
+    fn textContent -> Str = Json.textContent(this)
 }
 
 public object Json {
 
-    fn str(value Str) JsonValue =
+    fn str(value Str) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn int(value Int) JsonValue =
+    fn int(value Int) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn float(value Float) JsonValue =
+    fn float(value Float) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn bool(value Bool) JsonValue =
+    fn bool(value Bool) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn nil() JsonValue =
+    fn nil -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn field(name Str, value JsonValue) JsonField =
+    fn field(name Str, value JsonValue) -> JsonField =
         panic("Json is provided by the Rust runtime")
 
-    fn array(values [JsonValue] vararg) JsonValue =
+    fn array(values [JsonValue] vararg) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn obj(fields [JsonField] vararg) JsonValue =
+    fn obj(fields [JsonField] vararg) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn obj(value Any) JsonValue =
+    fn obj(value Any) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn encode(value Any) JsonValue =
+    fn encode(value Any) -> JsonValue =
         panic("Json is provided by the Rust runtime")
 
-    fn stringify(value Any) Str =
+    fn stringify(value Any) -> Str =
         panic("Json is provided by the Rust runtime")
 
-    fn textContent(value JsonValue) Str =
+    fn textContent(value JsonValue) -> Str =
         panic("Json is provided by the Rust runtime")
 
-    fn decode[T](text Str) Result[T, Str] =
+    fn decode[T](text Str) -> Result[T, Str] =
         panic("Json is provided by the Rust runtime")
 }
