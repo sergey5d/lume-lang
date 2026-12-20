@@ -297,7 +297,10 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
             }
         }
         TypeRef::Function { params, ret, span } => {
-            collect_function_type_unit_and_parens(tokens, *span, params.is_empty(), ret, rewrites);
+            collect_explicit_unit_return(ret, tokens, rewrites);
+            if params.is_empty() {
+                collect_empty_function_type_parameter_list(tokens, *span, rewrites);
+            }
             for param in params {
                 collect_type_rewrites(param, tokens, rewrites);
             }
@@ -309,61 +312,6 @@ fn collect_type_rewrites(ty: &TypeRef, tokens: &[Token], rewrites: &mut SourceRe
             }
         }
         TypeRef::Wildcard { .. } => {}
-    }
-}
-
-/// Writes a function type without an empty parameter list and without a
-/// `Unit` result: `fn() -> Str`, `fn()`, `fn(Int) -> Unit` and `fn -> Unit`
-/// are accepted; `fn -> Str`, `fn`, `fn(Int)` and `fn` are canonical.
-fn collect_function_type_unit_and_parens(
-    tokens: &[Token],
-    span: Span,
-    no_params: bool,
-    ret: &TypeRef,
-    rewrites: &mut SourceRewrites<'_>,
-) {
-    let first = tokens.partition_point(|token| token.span.start < span.start);
-    let Some(keyword) = tokens.get(first) else {
-        return;
-    };
-    if keyword.kind != TokenKind::Keyword(Keyword::Fn) {
-        return;
-    }
-    let ret_start = tokens.partition_point(|token| token.span.start < ret.span().start);
-    let written_unit = matches!(ret, TypeRef::Named { name, args, .. } if name == "Unit" && args.is_empty())
-        && tokens
-            .get(ret_start)
-            .is_some_and(|token| token.kind == TokenKind::Identifier);
-    let implicit_unit = ret.span() == span
-        || tokens
-            .get(ret_start)
-            .is_some_and(|token| token.kind == TokenKind::Keyword(Keyword::Fn));
-    if implicit_unit {
-        // A bare `fn()` is written `fn`.
-        if no_params {
-            collect_empty_function_type_parameter_list(tokens, span, rewrites);
-        }
-        return;
-    }
-    let Some(previous) = token_immediately_before(tokens, ret.span().start) else {
-        return;
-    };
-    if written_unit {
-        // `fn -> Unit` and `fn() -> Unit` become `fn`;
-        // `fn(Int) -> Unit` becomes `fn(Int)`.
-        let start = if no_params {
-            keyword.span.end
-        } else if previous.kind == TokenKind::Arrow {
-            token_immediately_before(tokens, previous.span.start)
-                .map_or(previous.span.start, |close| close.span.end)
-        } else {
-            previous.span.end
-        };
-        rewrites.replace(start, ret.span().end, "");
-        return;
-    }
-    if previous.kind == TokenKind::Arrow && no_params {
-        collect_empty_function_type_parameter_list(tokens, span, rewrites);
     }
 }
 
@@ -664,8 +612,8 @@ fn collect_function_rewrites(
     );
     if let Some(ty) = &function.return_type {
         collect_type_rewrites(ty, tokens, rewrites);
+        collect_explicit_unit_return(ty, tokens, rewrites);
     }
-    collect_explicit_unit_return(&function.return_type, tokens, rewrites);
     if function.params.is_empty() {
         collect_empty_parameter_list(tokens, function.span.start, rewrites);
     }
@@ -698,13 +646,13 @@ fn collect_method_rewrites(
     );
     if let Some(ty) = &method.return_type {
         collect_type_rewrites(ty, tokens, rewrites);
+        if !method.getter {
+            collect_explicit_unit_return(ty, tokens, rewrites);
+        }
     }
     collect_redundant_visibility(tokens, method.span.start, Keyword::Public, rewrites);
-    if !method.getter {
-        collect_explicit_unit_return(&method.return_type, tokens, rewrites);
-        if method.params.is_empty() {
-            collect_empty_parameter_list(tokens, method.span.start, rewrites);
-        }
+    if !method.getter && method.params.is_empty() {
+        collect_empty_parameter_list(tokens, method.span.start, rewrites);
     }
     for annotation in &method.annotations {
         collect_annotation_rewrites(annotation, tokens, rewrites);
@@ -769,23 +717,83 @@ fn collect_empty_parameter_list(
     }
 }
 
-/// Removes an explicit `Unit` return type from a declaration, together with
-/// the `->` in front of it: `fn run -> Unit {` is written `fn run {`.
+/// Omits an explicit `Unit` return from a declaration or function type.
 fn collect_explicit_unit_return(
-    return_type: &Option<TypeRef>,
+    return_type: &TypeRef,
     tokens: &[Token],
     rewrites: &mut SourceRewrites<'_>,
 ) {
-    if let Some(TypeRef::Named { name, args, span }) = return_type
-        && name == "Unit"
-        && args.is_empty()
-    {
-        let start = match token_immediately_before(tokens, span.start) {
-            Some(arrow) if arrow.kind == TokenKind::Arrow => arrow.span.start,
-            _ => span.start,
-        };
-        rewrites.replace(start, span.end, "");
+    let TypeRef::Named { name, args, span } = return_type else {
+        return;
+    };
+    if name != "Unit" || !args.is_empty() {
+        return;
     }
+    let unit = tokens.partition_point(|token| token.span.start < span.start);
+    if !tokens.get(unit).is_some_and(|token| token.lexeme == "Unit") {
+        return;
+    }
+
+    // Grouped types have the span of the inner type, not their parentheses.
+    let mut after = unit + 1;
+    let mut before = tokens[..unit]
+        .iter()
+        .rev()
+        .filter(|token| token.kind != TokenKind::Newline);
+    let arrow = loop {
+        match before.next() {
+            Some(token) if token.kind == TokenKind::LParen => {
+                while tokens
+                    .get(after)
+                    .is_some_and(|token| token.kind == TokenKind::Newline)
+                {
+                    after += 1;
+                }
+                if !tokens
+                    .get(after)
+                    .is_some_and(|token| token.kind == TokenKind::RParen)
+                {
+                    return;
+                }
+                after += 1;
+            }
+            Some(token) if token.kind == TokenKind::Arrow => break token,
+            _ => return,
+        }
+    };
+    let start = arrow.span.start;
+    let end = tokens[after - 1].span.end;
+    // Comments are not tokens. Keep the annotation when it contains one.
+    if rewrites.source[start..end].contains('#') {
+        return;
+    }
+
+    let replacement = match tokens.get(after) {
+        // A following member on the same line can look like a return type
+        // without its arrow, e.g. `fn start fn stop` or `callback fn count Int`.
+        // Visibility modifiers in front of that member may also be removed.
+        Some(token)
+            if matches!(
+                token.kind,
+                TokenKind::Identifier
+                    | TokenKind::Keyword(
+                        Keyword::Fn | Keyword::Shape | Keyword::Public | Keyword::Private
+                    )
+                    | TokenKind::LBracket
+            ) =>
+        {
+            if rewrites.source.contains("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            }
+        }
+        Some(token) if token.span.start == end && matches!(token.kind, TokenKind::Keyword(_)) => {
+            " "
+        }
+        _ => "",
+    };
+    rewrites.replace(start, end, replacement);
 }
 
 fn collect_callable_body_rewrites(
@@ -2746,6 +2754,38 @@ fn main {
         assert_eq!(
             result.text,
             "interface Action {\n    fn run\n    get invalid Unit\n}\nclass Worker {\n    fn run {\n        println(\"run\")\n    }\n    fn answer -> Int {\n        42\n    }\n    get count Int {\n        1\n    }\n    new() {\n        println(\"new\")\n    }\n}\nfn callback -> fn = () => {}\nfn make -> { x Int } = { x: 1 }\n"
+        );
+    }
+
+    #[test]
+    fn preserves_comments_in_explicit_unit_returns() {
+        assert_formatted(
+            "fn main {\n    work fn(Int) -> # receives audit events\n        Unit = n => println(n)\n\n    work(1)\n}\n",
+            "fn main {\n    work fn(Int) -> # receives audit events\n        Unit = n => println(n)\n\n    work(1)\n}\n",
+        );
+        assert_formatted(
+            "fn noop() -> ( # keep this return explicit\nUnit) {}\n",
+            "fn noop -> ( # keep this return explicit\n    Unit) {}\n",
+        );
+    }
+
+    #[test]
+    fn omits_grouped_unit_returns() {
+        assert_formatted(
+            "fn noop -> (Unit) {}\nclass Config {\n    callback fn() -> ((Unit))\n    handler fn(Int) -> (Unit)\n    optional Option[fn -> (Unit)]\n}\n",
+            "fn noop {}\nclass Config {\n    callback fn\n    handler fn(Int)\n    optional (fn)?\n}\n",
+        );
+    }
+
+    #[test]
+    fn separates_adjacent_members_when_omitting_unit_returns() {
+        assert_formatted(
+            "interface Actions { fn start() -> Unit fn stop() -> Unit }\nclass Config { callback fn() -> Unit number Int }\n",
+            "interface Actions { fn start\n    fn stop }\nclass Config { callback fn\n    number Int }\n",
+        );
+        assert_formatted(
+            "interface Actions { fn start() -> (Unit) public fn stop() -> Unit }\r\nclass Config { callback fn() -> (Unit) public number Int }\r\n",
+            "interface Actions { fn start\r\n    fn stop }\r\nclass Config { callback fn\r\n    number Int }\r\n",
         );
     }
 
