@@ -15,7 +15,7 @@ fn main {
     requireHash(position)
     _ = position.hash()
 
-    positions [[Int, Int]: Str] = [position: "start"]
+    positions [Pair[Int, Int]: Str] = [position: "start"]
     println(positions[(10, 20)]!)
 
     number LookupKey = LookupKey.Number(7)

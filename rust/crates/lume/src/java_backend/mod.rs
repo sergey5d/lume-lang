@@ -2619,7 +2619,7 @@ class RuntimeBox {
     maybe Option[Str]
     result Result[Int, Str]
     either Either[Str, Int]
-    pair [Int, Str]
+    pair Pair[Int, Str]
 }
 
 object Routes {
@@ -3192,7 +3192,7 @@ fn main() -> Unit {
             r#"
 module demo/pairdestructuring
 
-fn pick(flag Bool) -> [Int, Int] =
+fn pick(flag Bool) -> Pair[Int, Int] =
     if flag {
         (1, 2)
     } else {
@@ -3203,7 +3203,7 @@ fn main() -> Unit {
     let (left Int, right Int) = pick(true)
     println(left + right)
 
-    pair [Int, Str] = (5, "right")
+    pair Pair[Int, Str] = (5, "right")
     number Int = pair.first
     text Str = pair.second
     println(number, text)
@@ -5543,7 +5543,7 @@ fn scalarFallback(value Int?) -> Int {
     item
 }
 
-fn pairFallback(value Option[[Int, Int]]) -> Int {
+fn pairFallback(value Option[Pair[Int, Int]]) -> Int {
     let Some { value as pair } = value else (5, 6)
     pair.first + pair.second
 }
@@ -6551,7 +6551,7 @@ fn pointX(point Point) -> Int = point.x
 fn makePoint() -> Point = Point { y: 2, x: 1 }
 fn at(values [Int], index Int) -> Int = values[index]
 fn isText(value Any) -> Bool = value is Str
-fn pair() -> [Int, Str] = (1, "one")
+fn pair() -> Pair[Int, Str] = (1, "one")
 fn mapping() -> [Str: Int] = ["one": 1]
 fn required(value Int?) -> Int = value!
 fn text(value Int) -> Str = value.toStr()
@@ -8248,7 +8248,7 @@ type LookupKey =
     | object Default {}
 
 fn main() -> Unit {
-    positions [[Int, Int]: Str] = [(10, 20): "start"]
+    positions [Pair[Int, Int]: Str] = [(10, 20): "start"]
     println(positions[(10, 20)]!)
 
     number LookupKey = LookupKey.Number(7)

@@ -38,11 +38,11 @@ class AppleShape {
 }
 
 class PairHolder {
-    pair [Int, Int]
+    pair Pair[Int, Int]
 }
 
 class PairShape {
-    pair [Int, Int]
+    pair Pair[Int, Int]
 }
 
 type InnerFlag =
@@ -62,7 +62,7 @@ type MaybeAmount =
     | object NoneX {}
 
 type MaybePair =
-    class SomeX { value [Int, Int] }
+    class SomeX { value Pair[Int, Int] }
     | object NoneX {}
 
 class FlagBox {

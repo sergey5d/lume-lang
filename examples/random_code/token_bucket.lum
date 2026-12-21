@@ -61,7 +61,7 @@ fn main {
     bucket = TokenBucket(5, 1)
 
     # Each pair is (time, request cost).
-    requests [[Int, Int]] = [
+    requests [Pair[Int, Int]] = [
         (0, 3),
         (0, 2),
         (0, 1),

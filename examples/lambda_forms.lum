@@ -39,15 +39,15 @@ class LambdaRunner {
 
     fn two(f fn(Int, Int) -> Int, left Int, right Int) -> Int = f(left, right)
 
-    fn pairOne(f fn([Int, Int]) -> Int, pair [Int, Int]) -> Int = f(pair)
+    fn pairOne(f fn(Pair[Int, Int]) -> Int, pair Pair[Int, Int]) -> Int = f(pair)
 
     fn userOne(f fn(User) -> Str, user User) -> Str = f(user)
 
-    fn withIndex(f fn([Int, Int], Int) -> Str, pair [Int, Int], index Int) -> Str = f(pair, index)
+    fn withIndex(f fn(Pair[Int, Int], Int) -> Str, pair Pair[Int, Int], index Int) -> Str = f(pair, index)
 
-    fn combine(f fn(Str, [Int, Int]) -> Str, name Str, pair [Int, Int]) -> Str = f(name, pair)
+    fn combine(f fn(Str, Pair[Int, Int]) -> Str, name Str, pair Pair[Int, Int]) -> Str = f(name, pair)
 
-    fn twoPairs(f fn([Int, Int], [Int, Int]) -> Int, left [Int, Int], right [Int, Int]) -> Int = f(left, right)
+    fn twoPairs(f fn(Pair[Int, Int], Pair[Int, Int]) -> Int, left Pair[Int, Int], right Pair[Int, Int]) -> Int = f(left, right)
 }
 
 

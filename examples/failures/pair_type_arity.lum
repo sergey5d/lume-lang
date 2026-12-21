@@ -1,4 +1,4 @@
 # FAIL_REGEX:
-# .*a pair type has two elements; three or more values need a shape with named fields.*
+# .*brackets hold one element type `\[T\]` or a key and value `\[K: V\]`; a pair type is written `Pair\[A, B\]`, and three or more values need a shape with named fields.*
 
 fn describe(value [Int, Str, Bool]) {}

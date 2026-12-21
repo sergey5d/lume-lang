@@ -563,7 +563,7 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) { while flag do\n if flag then break }",
         "fn run(value Int?) { if let item <- value then println(item) }",
         "fn run(value Int?) { while let item <- value do println(item) }",
-        "fn run(values [[Int, Int]]) { for let (x, y) <- values do println(x + y) }",
+        "fn run(values [Pair[Int, Int]]) { for let (x, y) <- values do println(x + y) }",
         "fn run(values [{ x Int }]) { for let { x } <- values do println(x) }",
         "fn run(flag Bool) { result = { if flag then 1 else 2 } }",
     ] {
@@ -1260,7 +1260,7 @@ fn callable_lookahead_does_not_reclassify_pair_or_function_fields() {
     let result = parse(
         r#"
 class Holder {
-    pair [Int, Int]
+    pair Pair[Int, Int]
     mapper fn(Int) -> Int
 }
 "#,
@@ -1272,7 +1272,7 @@ class Holder {
 fn rejects_for_positional_destructuring_in_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) -> Unit {
+fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for (value, idx) <- rows {
         OS.println(value, idx)
     }
@@ -1293,7 +1293,7 @@ fn run(rows Vector[[Int, Int]]) -> Unit {
 fn parses_for_let_positional_destructuring_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) -> Unit {
+fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for let (value, idx) <- rows {
         println(value + idx)
     }
@@ -1483,7 +1483,7 @@ fn run(values Vector[Option[Int]]) -> Unit {
 fn rejects_for_positional_destructuring_without_parentheses() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) -> Unit {
+fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for value, idx <- rows {
         OS.println(value, idx)
     }
@@ -1547,7 +1547,7 @@ fn run(items [Int]) -> [Int] = for (item <- items) yield {
 fn parses_loop_expression_with_bindings_and_nested_yield() {
     let result = parse(
         r#"
-fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
+fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
     values = for pair <- pairs {
         let (left Int, right Int) = pair
         sum = left + right
@@ -1603,7 +1603,7 @@ fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
 fn parses_loop_expression_with_let_destructuring_generators() {
     let result = parse(
         r#"
-fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
+fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
     values = for let (left, right) <- pairs {
         yield ...for let { age Int } <- users yield left + right + age
     }
@@ -1654,7 +1654,7 @@ fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
 fn parses_short_for_yield_with_let_destructuring_generator() {
     let result = parse(
         r#"
-fn pairSums(pairs [[Int, Int]]) -> [Int] =
+fn pairSums(pairs [Pair[Int, Int]]) -> [Int] =
     for let (left, right) <- pairs yield left + right
 
 fn ages(users [User]) -> [Int] =
@@ -3264,7 +3264,7 @@ fn allows_trailing_commas_in_delimited_forms() {
         "class Box[T when T with Eq[T],] { value T }",
         "fn identity(value Int,) -> Int = value",
         "fn useCallback(callback fn(Int,) -> Int) -> Int = callback(1)",
-        "type Twin = [Int, Str,]",
+        "type Twin = Pair[Int, Str,]",
         "class Box[T] { value T }\nfn main() -> Unit { box Box[Int,] = Box(1) }",
         "fn consume(left Int, right Int) -> Unit {}\nfn main() -> Unit { consume(1, 2,) }",
         "fn main() -> Unit { pair = (1, 2,) }",
@@ -3324,7 +3324,11 @@ fn rejects_tuple_types_and_wide_pair_literals() {
         ),
         (
             "fn main() -> Unit { value [Int, Str, Bool] = (1, \"x\") }",
-            "pair_type_arity",
+            "bracket_type_elements",
+        ),
+        (
+            "fn main() -> Unit { value [Int, Str] = (1, \"x\") }",
+            "bracket_type_elements",
         ),
     ] {
         let result = parse(source);
@@ -4443,7 +4447,7 @@ class SomeClass {
     field2 Str
 }
 
-fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) -> Unit {
+fn run(value Any, left Str?, right Str?, maybePair Pair[Str, Str]?) -> Unit {
     let SomeClass { field1, field2 as length } = value else {
         field1: "fallback"
         length: "fallback"
@@ -4926,7 +4930,7 @@ fn run(users [User]) -> [Str] =
 fn composes_positional_patterns_with_aliases_and_refutable_elements() {
     let result = parse(
         r#"
-fn run(pair [Int?, Str], pairs [[Int, Int]]) -> [Int] {
+fn run(pair Pair[Int?, Str], pairs [Pair[Int, Int]]) -> [Int] {
     let (left, right) as whole = (10, 20)
     let (Some { value }, label) = pair else return []
     return for let (x, y) as item <- pairs yield x + y + item.first + value + label.size
@@ -6200,7 +6204,7 @@ class Store[T] {
     matrix [[T]]
 }
 
-fn wrap(input Map[Str, [Int]]) -> [[[[Str, Int]]]] {
+fn wrap(input Map[Str, [Int]]) -> [[[Pair[Str, Int]]]] {
     cache Map[Str, [Int]] = input
     return []
 }
@@ -6747,7 +6751,7 @@ fn classify(value Any) -> Int {
 fn parses_newline_continuation_after_assignment_and_extraction_operators() {
     let result = parse(
         r#"
-fn run(maybe Int?, values [Int], pairs [[Int, Int]]) -> Unit {
+fn run(maybe Int?, values [Int], pairs [Pair[Int, Int]]) -> Unit {
     var total = 0
     total :=
         10
@@ -7647,7 +7651,7 @@ fn parses_complete_types_as_explicit_generic_call_arguments() {
     ));
 
     for (source, expected) in [
-        ("keepValue[[Int, Str]](pair)", "pair"),
+        ("keepValue[Pair[Int, Str]](pair)", "pair"),
         ("keepValue[{ value Int }](record)", "record"),
         ("keepValue[Int | Str](value)", "union"),
         ("keepValue[[Str: Int]](lookup)", "map"),
@@ -7919,12 +7923,12 @@ fn distinguishes_methods_from_getters_by_keyword() {
     let result = parse(
         r#"
 interface Positioned {
-    coordinates -> [Int, Int]
+    coordinates -> Pair[Int, Int]
 }
 
 class Accessors {
-    fn coordinates() -> [Int, Int] = (1, 2)
-    coordinateValue -> [Int, Int] = (1, 2)
+    fn coordinates() -> Pair[Int, Int] = (1, 2)
+    coordinateValue -> Pair[Int, Int] = (1, 2)
     fn values() -> [Int] = [1]
     valueList -> [Int] = [1]
     fn callback() -> fn() -> Int = () => 41

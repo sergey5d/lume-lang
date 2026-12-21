@@ -44,7 +44,7 @@ fn main -> Int {
     let (literalPairLeft, literalPairRight) = (20, "pair")
     println("pair literal", literalPairLeft, literalPairRight)
 
-    explicitPair [Int, Str] = (30, "explicit")
+    explicitPair Pair[Int, Str] = (30, "explicit")
     let (explicitPairLeft, explicitPairRight) = explicitPair
     println("pair explicit", explicitPairLeft, explicitPairRight)
 
@@ -67,7 +67,7 @@ fn main -> Int {
     }
     println("pair if", ifPairLeft, ifPairRight)
 
-    indexed [Int, Str] = (41, "indexed")
+    indexed Pair[Int, Str] = (41, "indexed")
     indexedNumber Int = indexed.first
     indexedText Str = indexed.second
     println("pair fields", indexedNumber, indexedText)

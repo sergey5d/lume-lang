@@ -16,9 +16,9 @@ type Identity[T] = T
 type T = Str
 type Values[T] = [T]
 type Maybe[T] = T?
-type Twin[T] = [T, T]
+type Twin[T] = Pair[T, T]
 type Choice[T] = T | Str
-type Same[A, B when A = B] = [A, B]
+type Same[A, B when A = B] = Pair[A, B]
 
 shape Customer {
     id Int

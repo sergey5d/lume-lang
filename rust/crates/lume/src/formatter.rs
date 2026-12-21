@@ -2080,8 +2080,8 @@ mod tests {
     #[test]
     fn keeps_destructuring_typed_and_grouped_extractions_as_patterns() {
         assert_formatted(
-            "type Twin = [Int, Int]\nfn patterns(value Int?, pair Twin?, left Int?, right Int?) {\nlet item Int <- value else return\nlet Some { value as item } = left else return\nlet (a, b) <- pair else return\nlet _ <- left else return\nlet {\nx <- left\ny <- right\n} else return\n}\n",
-            "type Twin = [Int, Int]\nfn patterns(value Int?, pair Twin?, left Int?, right Int?) {\n    let item Int <- value else return\n    let Some { value as item } = left else return\n    let (a, b) <- pair else return\n    let _ <- left else return\n    let {\n        x <- left\n        y <- right\n    } else return\n}\n",
+            "type Twin = Pair[Int, Int]\nfn patterns(value Int?, pair Twin?, left Int?, right Int?) {\nlet item Int <- value else return\nlet Some { value as item } = left else return\nlet (a, b) <- pair else return\nlet _ <- left else return\nlet {\nx <- left\ny <- right\n} else return\n}\n",
+            "type Twin = Pair[Int, Int]\nfn patterns(value Int?, pair Twin?, left Int?, right Int?) {\n    let item Int <- value else return\n    let Some { value as item } = left else return\n    let (a, b) <- pair else return\n    let _ <- left else return\n    let {\n        x <- left\n        y <- right\n    } else return\n}\n",
         );
     }
 
@@ -2168,7 +2168,10 @@ fn main {
             ("Option[(fn() -> Int)]", "(fn -> Int)?"),
             ("Option[Int | Str]", "(Int | Str)?"),
             ("Option[(Int | Str)]", "(Int | Str)?"),
-            ("Option[[Option[Int], Option[Str]]]", "[Int?, Str?]?"),
+            (
+                "Option[Pair[Option[Int], Option[Str]]]",
+                "Pair[Int?, Str?]?",
+            ),
             ("Option[[Option[Int]]]", "[Int?]?"),
             ("Option[{ value Option[Int] }]", "{ value Int? }?"),
             ("Option[Option[Int]]", "Option[Int?]"),
@@ -2616,8 +2619,8 @@ fn main {
     #[test]
     fn removes_braced_body_markers_without_deleting_comments() {
         assert_formatted(
-            "fn visit(rows [[Int, Int]]) {\nfor let (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
-            "fn visit(rows [[Int, Int]]) {\n    for let (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
+            "fn visit(rows [Pair[Int, Int]]) {\nfor let (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
+            "fn visit(rows [Pair[Int, Int]]) {\n    for let (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
         );
     }
 
@@ -2636,12 +2639,12 @@ fn main {
     #[test]
     fn normalizes_horizontal_spacing_without_changing_literals_or_comments() {
         let result = format(
-            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\ncoordinates  -> [Int, Int] = ( 1, 2 )\nfn label -> Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
+            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\ncoordinates  -> Pair[Int, Int] = ( 1, 2 )\nfn label -> Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    coordinates -> [Int, Int] = (1, 2)\n    fn label -> Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
+            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    coordinates -> Pair[Int, Int] = (1, 2)\n    fn label -> Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
         );
     }
 

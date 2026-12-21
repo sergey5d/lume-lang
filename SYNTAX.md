@@ -64,7 +64,7 @@ syntax. The remaining collection classes are provided by the standard library.
 Vector and map shorthand can be nested, for example:
 
 - `[[Int]]`
-- `[[[[Str, Int]]]]`
+- `[[[Pair[Str, Int]]]]`
 - `[Str: [Int]]`
 - `[Str: [Int: Bool]]`
 
@@ -95,19 +95,22 @@ public shape Pair[A, B] {
 }
 ```
 
-`[A, B]` is the pair type `Pair[A, B]`, and the literal `(a, b)` constructs
+The pair type is written `Pair[A, B]`, and the literal `(a, b)` constructs
 `Pair(a, b)`. Read a pair through `first` and `second` or destructure it with
 the positional pattern `(a, b)`:
 
 ```txt
-pair [Int, Str] = (7, "seven")
+pair Pair[Int, Str] = (7, "seven")
 number Int = pair.first
 let (count, label) = pair
 ```
 
-A parenthesized type such as `(Int, Str)` is an error; three or more related
-values use a shape with named fields rather than a wider pair, and that shape
-declares `unpack(...)` when it should destructure positionally:
+Brackets in a type hold one element type (`[T]`, a vector) or a key and
+value (`[K: V]`, a map); `[Int, Str]` is a `bracket_type_elements` error that
+names `Pair[Int, Str]`. A parenthesized type such as `(Int, Str)` is an error
+too. Three or more related values use a shape with named fields rather than a
+wider pair, and that shape declares `unpack(...)` when it should destructure
+positionally:
 
 ```txt
 point { x Int, y Int, z Int } = { x: 1, y: 2, z: 3 }
@@ -1349,7 +1352,7 @@ fn makePoint(x Int, y Int) -> Point = { x: x, y: y }
 rollups[key] := { count: 0, total: 0 }
 describe({ name: "Cara", age: 14 })        # parameter supplies the schema
 fn narrow -> Rollup? = source().map(r => { ...r })
-pair [Point, Point] = ({ x: 1, y: 2 }, { x: 3, y: 4 })
+pair Pair[Point, Point] = ({ x: 1, y: 2 }, { x: 3, y: 4 })
 points [Point] = for value <- [1, 2] yield { x: value, y: 0 }
 
 anonymous = { x: 10, y: 20 }                 # inferred anonymous shape
@@ -1423,7 +1426,7 @@ user User = User("Ada", 10)
 worker Worker = new("Ada", 42)
 point { x Int, y Int } = new(10, 20)
 reversed { y Int, x Int } = new(1, 2)  # y = 1, x = 2
-pair [Point, Point] = (new(1, 2), new(3, 4))
+pair Pair[Point, Point] = (new(1, 2), new(3, 4))
 
 save(new("Ada", 42))              # invalid when save expects a class; use User("Ada", 42)
 unknown = new(1, 2)               # invalid: no concrete expected target
@@ -1637,8 +1640,8 @@ arrow: a field has a type (`total Int = 0`, or `total = 0` with the type
 inferred), a getter has a return type, and `->` always marks a result:
 
 ```txt
-fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
-coordinates -> [Int, Int] = (x, y)      # getter returning a pair
+fn coordinates -> Pair[Int, Int] = (x, y)   # method returning a pair
+coordinates -> Pair[Int, Int] = (x, y)      # getter returning a pair
 
 fn values -> [Int] = items              # method returning a vector
 values -> [Int] = items                 # getter returning a vector
@@ -3078,7 +3081,7 @@ computed and pair keys do not need a separate marker:
 ```txt
 dynamic = "name"
 scores [Str: Int] = [dynamic: 10, makeKey(): 20]
-positions [[Int, Int]: Str] = [(10, 20): "start"]
+positions [Pair[Int, Int]: Str] = [(10, 20): "start"]
 ```
 
 Map entries and spreads are comma-separated and may be interleaved. Spreading
@@ -3156,7 +3159,7 @@ Pair literal:
 
 ```txt
 (1, "x")
-pair [Str, Int] = ("a", 1)
+pair Pair[Str, Int] = ("a", 1)
 ```
 
 A pair literal has exactly two elements; a trailing comma is accepted after
@@ -3495,7 +3498,7 @@ Plain `let` is the irrefutable binding form. Use it when the pattern is known
 to match:
 
 ```txt
-pair [Int, Int] = (1, 2)
+pair Pair[Int, Int] = (1, 2)
 let (left, right) = pair
 ```
 
