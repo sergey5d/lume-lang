@@ -24,9 +24,9 @@ fn main {
 
     let Some { value as indexedPair } = vectorIndexed.at(2) else return {}
 
-    let { left as firstLeft, right as firstRight } = firstPair
-    let { left as secondLeft, right as secondRight } = secondPair
-    let { item as indexedValue, index as indexedPos } = indexedPair
+    let (firstLeft, firstRight) = firstPair
+    let (secondLeft, secondRight) = secondPair
+    let (indexedValue, indexedPos) = indexedPair
 
     println("vector zip", firstLeft, firstRight)
     println("vector zip", secondLeft, secondRight)
@@ -37,8 +37,8 @@ fn main {
     arrayPairs = values.zip(other)
     arrayIndexed = values.zipWithIndex()
 
-    let { left as arrayLeft, right as arrayRight } = arrayPairs[1]
-    let { item as arrayIndexedValue, index as arrayIndexedPos } = arrayIndexed[2]
+    let (arrayLeft, arrayRight) = arrayPairs[1]
+    let (arrayIndexedValue, arrayIndexedPos) = arrayIndexed[2]
 
     println("array zip", arrayLeft, arrayRight)
     println("array zipWithIndex", arrayIndexedValue, arrayIndexedPos)
@@ -52,15 +52,15 @@ fn main {
     let Some { value as rangeIndexedPair } = rangeIndexed.at(1) else {
         return {}
     }
-    let { left as rangeLeft, right as rangeRight } = rangePair
-    let { item as rangeIndexedValue, index as rangeIndexedPos } = rangeIndexedPair
+    let (rangeLeft, rangeRight) = rangePair
+    let (rangeIndexedValue, rangeIndexedPos) = rangeIndexedPair
 
     println("range zip", rangeLeft, rangeRight)
     println("range zipWithIndex", rangeIndexedValue, rangeIndexedPos)
 
     var pairSum = 0
     for pair <- vectorPairs {
-        let { left, right } = pair
+        let (left, right) = pair
         if right == "a" || right == "b" {
             pairSum += left
         }
@@ -69,7 +69,7 @@ fn main {
 
     var indexedSum = 0
     for indexed <- vectorIndexed {
-        let { item as value, index } = indexed
+        let (value, index) = indexed
         if index < 2 {
             indexedSum += value + index
         }
@@ -78,7 +78,7 @@ fn main {
 
     var arrayPairSum = 0
     for pair <- arrayPairs {
-        let { left, right } = pair
+        let (left, right) = pair
         if right == "y" {
             arrayPairSum += left
         }
@@ -87,7 +87,7 @@ fn main {
 
     var rangePairSum = 0
     for pair <- rangePairs {
-        let { left, right } = pair
+        let (left, right) = pair
         if right == "p" || right == "q" {
             rangePairSum += left
         }
@@ -96,7 +96,7 @@ fn main {
 
     var rangeIndexSum = 0
     for indexed <- rangeIndexed {
-        let { item as value, index } = indexed
+        let (value, index) = indexed
         rangeIndexSum += value + index
     }
     println("range index sum", rangeIndexSum)

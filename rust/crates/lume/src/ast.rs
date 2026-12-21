@@ -132,7 +132,8 @@ pub struct UnpackDecl {
     pub span: Span,
 }
 
-/// One field or getter named by an `unpack(...)` declaration.
+/// One field, getter, or parameterless method named by an `unpack(...)`
+/// declaration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnpackName {
     pub name: String,

@@ -8494,6 +8494,10 @@ fn reports_misplaced_and_repeated_unpack() {
             "class Point {\n    x Int\n    private unpack(x)\n}\n",
             "unpack_visibility",
         ),
+        (
+            "class Tag {\n    id Int\n    fn label -> Str = \"\"\n    unpack(id, label())\n}\n",
+            "unpack_call_syntax",
+        ),
     ] {
         let result = parse(source);
         assert!(

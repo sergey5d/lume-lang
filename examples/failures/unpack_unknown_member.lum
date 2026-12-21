@@ -1,4 +1,4 @@
-# FAIL_REGEX: .*shape 'Point' has no field or getter named 'z'.*
+# FAIL_REGEX: .*shape 'Point' has no field, getter, or method named 'z'.*
 shape Point {
     x Int
     y Int

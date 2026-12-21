@@ -36,8 +36,8 @@ fn main {
     pairs = values.zip(labels)
     indexed = values.zipWithIndex()
 
-    let { left as zippedValue, right as zippedLabel } = pairs[1]
-    let { item as indexedValue, index as indexedPos } = indexed[2]
+    let (zippedValue, zippedLabel) = pairs[1]
+    let (indexedValue, indexedPos) = indexed[2]
 
     assigned = Array.fill(2, 0)
     assigned[0] := 9

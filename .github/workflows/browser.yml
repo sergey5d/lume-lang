@@ -34,9 +34,20 @@ jobs:
       - name: Build browser package
         working-directory: web
         run: npm run build
+      - name: Install Playwright browsers
+        working-directory: web
+        # The runner's apt mirror for packages.microsoft.com intermittently
+        # answers 403, which fails `--with-deps`; retry without that source.
+        run: |
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps chromium firefox webkit && exit 0
+            echo "Playwright install failed on attempt $attempt; retrying"
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+            sleep 15
+          done
+          exit 1
       - name: SDK and browser tests
         working-directory: web
         run: |
           npm test
-          npx playwright install --with-deps chromium firefox webkit
           npm run test:browser
