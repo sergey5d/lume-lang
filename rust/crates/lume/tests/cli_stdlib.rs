@@ -2,16 +2,24 @@ use std::{
     fs,
     path::PathBuf,
     process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+/// Tests run on parallel threads and can share a clock tick, so the
+/// directory name carries a per-process counter as well as the time.
+static WORKSPACE_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 fn isolated_workspace() -> PathBuf {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let directory =
-        std::env::temp_dir().join(format!("lume-native-stdlib-{}-{nonce}", std::process::id()));
+    let sequence = WORKSPACE_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let directory = std::env::temp_dir().join(format!(
+        "lume-native-stdlib-{}-{nonce}-{sequence}",
+        std::process::id()
+    ));
     fs::create_dir_all(&directory).unwrap();
     directory
 }
