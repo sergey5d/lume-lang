@@ -1,0 +1,8 @@
+module lume/core
+
+public shape Indexed[T] {
+    item T
+    index Int
+
+    unpack(item, index)
+}

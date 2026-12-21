@@ -1,0 +1,12 @@
+# FAIL_REGEX: .*shape 'Point' has no field, getter, or method named 'z'.*
+shape Point {
+    x Int
+    y Int
+
+    unpack(x, y, z)
+}
+
+fn main {
+    let (x, y, z) = Point(1, 2)
+    println(x, y, z)
+}

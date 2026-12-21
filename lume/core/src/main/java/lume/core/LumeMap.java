@@ -16,29 +16,34 @@ public final class LumeMap<K, V> {
         return new LumeMap<>(new LinkedHashMap<>());
     }
 
-    /** Builds a map from {@code { key, value }} entry shapes. */
+    /** Builds a map from {@code Entry} shapes or anonymous {@code { key, value }} shapes. */
     @SuppressWarnings("unchecked")
     public static <K, V> LumeMap<K, V> fromEntries(Iterable<?> entries) {
         var map = new LinkedHashMap<K, V>();
         for (var entry : entries) {
-            if (!(entry instanceof LumeShape shape)) {
-                throw new IllegalArgumentException("map entries must be '{ key, value }' shapes");
+            if (entry instanceof Entry<?, ?> typed) {
+                map.put((K) typed.key(), (V) typed.value());
+            } else if (entry instanceof LumeShape shape) {
+                map.put((K) shape.get("key"), (V) shape.get("value"));
+            } else {
+                throw new IllegalArgumentException("map entries must be 'Entry' shapes");
             }
-            map.put((K) shape.get("key"), (V) shape.get("value"));
         }
         return new LumeMap<>(map);
     }
 
-    /** The {@code { key, value }} entry shape for one mapping. */
-    public static LumeShape entry(Object key, Object value) {
-        return LumeShape.of("key", key, "value", value);
+    /** The {@code Entry} shape for one mapping. */
+    public static <K, V> Entry<K, V> entry(K key, V value) {
+        return new Entry<>(key, value);
     }
 
     @SuppressWarnings("unchecked")
     public static <K, V> LumeMap<K, V> fromParts(Object... parts) {
         var map = new LinkedHashMap<K, V>();
         for (var part : parts) {
-            if (part instanceof LumeShape entry) {
+            if (part instanceof Entry<?, ?> entry) {
+                map.put((K) entry.key(), (V) entry.value());
+            } else if (part instanceof LumeShape entry) {
                 map.put((K) entry.get("key"), (V) entry.get("value"));
             } else if (part instanceof LumeMap<?, ?> spread) {
                 for (var entry : spread.values.entrySet()) {
@@ -95,10 +100,10 @@ public final class LumeMap<K, V> {
         values.clear();
     }
 
-    public LumeVector<LumeShape> entries() {
-        var entries = LumeVector.<LumeShape>empty();
+    public LumeVector<Entry<K, V>> entries() {
+        var entries = LumeVector.<Entry<K, V>>empty();
         for (var entry : values.entrySet()) {
-            entries.add(entry(entry.getKey(), entry.getValue()));
+            entries.add(new Entry<>(entry.getKey(), entry.getValue()));
         }
         return entries;
     }

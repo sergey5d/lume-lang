@@ -246,11 +246,21 @@ public final class LumeVector<T> implements Iterable<T> {
         return this;
     }
 
-    /** Pairs each item with its position as {@code { item, index }} shapes. */
-    public LumeVector<LumeShape> zipWithIndex() {
-        var indexed = new ArrayList<LumeShape>(values.size());
+    /** Pairs items with another vector's as {@code Zipped} shapes. */
+    public <X> LumeVector<Zipped<T, X>> zip(LumeVector<X> other) {
+        var size = Math.min(values.size(), other.values.size());
+        var zipped = new ArrayList<Zipped<T, X>>(size);
+        for (var index = 0; index < size; index++) {
+            zipped.add(new Zipped<>(values.get(index), other.values.get(index)));
+        }
+        return new LumeVector<>(zipped);
+    }
+
+    /** Pairs each item with its position as {@code Indexed} shapes. */
+    public LumeVector<Indexed<T>> zipWithIndex() {
+        var indexed = new ArrayList<Indexed<T>>(values.size());
         for (var index = 0; index < values.size(); index++) {
-            indexed.add(LumeShape.of("item", values.get(index), "index", (long) index));
+            indexed.add(new Indexed<>(values.get(index), (long) index));
         }
         return new LumeVector<>(indexed);
     }

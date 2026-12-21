@@ -1,0 +1,13 @@
+# FAIL_REGEX: .*'label' takes parameters; a positional pattern calls it with no arguments.*
+class Tag {
+    id Int
+
+    fn label(prefix Str) -> Str = prefix + id
+
+    unpack(id, label)
+}
+
+fn main {
+    let (id, label) = Tag(1)
+    println(id, label)
+}

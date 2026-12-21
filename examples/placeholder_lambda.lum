@@ -32,7 +32,7 @@ fn main {
     mapMapped = entries.map((key, value) => key.size + value)
     quads = [{ a: 1, b: 2, c: 3, d: 4 }, { a: 4, b: 5, c: 6, d: 7 }]
     quadMapped = quads.map(quad => {
-        let (first, _, third, _) = quad
+        let { a as first, c as third } = quad
         first + third
     })
 

@@ -1,0 +1,12 @@
+# FAIL_REGEX: .*unpack lists 'x' twice.*
+shape Point {
+    x Int
+    y Int
+
+    unpack(x, x)
+}
+
+fn main {
+    let (a, b) = Point(1, 2)
+    println(a, b)
+}

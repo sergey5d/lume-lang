@@ -61,7 +61,7 @@ fn main -> Int {
     println("map spread shared", shared)
     println("map spread size", merged.size)
 
-    entryList [{ key Str, value Int }] = [...merged.entries()]
+    entryList [Entry[Str, Int]] = [...merged.entries()]
     println("map entries", entryList.size)
     keyList [Str] = merged.keys()
     println("map keys", keyList.size)

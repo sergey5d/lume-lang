@@ -50,24 +50,24 @@ public final class IntRange implements Iterable<Long> {
         return LumeIterator.from(values);
     }
 
-    /** Pairs range values with another vector's as {@code { left, right }} shapes. */
-    public <X> LumeVector<LumeShape> zip(LumeVector<X> other) {
-        var result = LumeVector.<LumeShape>empty();
+    /** Pairs range values with another vector's as {@code Zipped} shapes. */
+    public <X> LumeVector<Zipped<Long, X>> zip(LumeVector<X> other) {
+        var result = LumeVector.<Zipped<Long, X>>empty();
         var left = iterator();
         var right = other.iterator();
         while (left.hasNext() && right.hasNext()) {
-            result.add(LumeShape.of("left", left.next(), "right", right.next()));
+            result.add(new Zipped<>(left.next(), right.next()));
         }
         return result;
     }
 
-    /** Pairs each value with its position as {@code { item, index }} shapes. */
-    public LumeVector<LumeShape> zipWithIndex() {
-        var result = LumeVector.<LumeShape>empty();
+    /** Pairs each value with its position as {@code Indexed} shapes. */
+    public LumeVector<Indexed<Long>> zipWithIndex() {
+        var result = LumeVector.<Indexed<Long>>empty();
         var values = iterator();
         long index = 0;
         while (values.hasNext()) {
-            result.add(LumeShape.of("item", values.next(), "index", index));
+            result.add(new Indexed<>(values.next(), index));
             index += 1;
         }
         return result;

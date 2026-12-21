@@ -8418,3 +8418,92 @@ interface Factory {
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }
+
+#[test]
+fn parses_unpack_declarations() {
+    let result = parse(
+        r#"
+class User {
+    id Int
+    get fullName -> Str = "x"
+    unpack(id, fullName)
+}
+shape Point {
+    x Int
+    y Int
+    unpack(
+        x,
+        y,
+    )
+}
+class Codec {
+    fn unpack(data Str) -> Str = data
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let unpacks: Vec<Vec<&str>> = program
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Type(decl) => Some(
+                decl.unpack
+                    .as_ref()
+                    .map(|unpack| unpack.names.iter().map(|name| name.name.as_str()).collect())
+                    .unwrap_or_default(),
+            ),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        unpacks,
+        vec![vec!["id", "fullName"], vec!["x", "y"], Vec::<&str>::new()]
+    );
+    let codec = program
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Type(decl) if decl.name == "Codec" => Some(decl),
+            _ => None,
+        })
+        .expect("Codec");
+    assert!(matches!(
+        codec.members.first(),
+        Some(TypeMember::Method(method)) if method.name == "unpack"
+    ));
+}
+
+#[test]
+fn reports_misplaced_and_repeated_unpack() {
+    for (source, code) in [
+        (
+            "shape Point {\n    x Int\n    unpack(x)\n    unpack(x)\n}\n",
+            "duplicate_unpack",
+        ),
+        ("interface Named {\n    unpack(name)\n}\n", "invalid_unpack"),
+        (
+            "object Config {\n    port Int = 1\n    unpack(port)\n}\n",
+            "invalid_unpack",
+        ),
+        (
+            "shape Point {\n    x Int\n    unpack()\n}\n",
+            "empty_unpack",
+        ),
+        (
+            "class Point {\n    x Int\n    private unpack(x)\n}\n",
+            "unpack_visibility",
+        ),
+        (
+            "class Tag {\n    id Int\n    fn label -> Str = \"\"\n    unpack(id, label())\n}\n",
+            "unpack_call_syntax",
+        ),
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.iter().any(|diag| diag.code == code),
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+    }
+}

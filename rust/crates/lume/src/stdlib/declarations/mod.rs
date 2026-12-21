@@ -8,9 +8,11 @@ mod char_type;
 mod comparable_type;
 mod decimal_type;
 mod either_type;
+mod entry_type;
 mod eq_type;
 mod file_type;
 mod float_type;
+mod indexed_type;
 mod int_type;
 mod invalid_index_type;
 mod iterable_type;
@@ -33,6 +35,7 @@ mod runtime_type;
 mod set_type;
 mod str_type;
 mod vector_type;
+mod zipped_type;
 
 pub(super) fn program() -> ast::Program {
     super::schema::program(
@@ -63,6 +66,9 @@ pub(super) fn program() -> ast::Program {
             reference_id_type::items(),
             runtime_type::items(),
             pair_type::items(),
+            entry_type::items(),
+            indexed_type::items(),
+            zipped_type::items(),
             range_type::items(),
             predef::items(),
         ]

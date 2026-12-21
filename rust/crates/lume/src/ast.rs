@@ -90,6 +90,21 @@ pub enum TypeKind {
     Enum,
 }
 
+impl TypeKind {
+    /// The word the diagnostics use for this kind of declaration.
+    pub fn label(self) -> &'static str {
+        match self {
+            TypeKind::Annotation => "annotation",
+            TypeKind::Class => "class",
+            TypeKind::Record => "shape",
+            TypeKind::Object => "object",
+            TypeKind::Interface => "interface",
+            TypeKind::Mixin => "mixin",
+            TypeKind::Enum => "declared union",
+        }
+    }
+}
+
 /// An annotation, class, shape, object, interface, mixin, or declared union.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeDecl {
@@ -105,6 +120,23 @@ pub struct TypeDecl {
     /// Composed initialization calls, executed after class field initialization.
     pub mixin_initializers: Vec<Expr>,
     pub members: Vec<TypeMember>,
+    /// `unpack(a, b)`: the members positional patterns read, in order.
+    pub unpack: Option<UnpackDecl>,
+    pub span: Span,
+}
+
+/// The positional destructuring contract of a class or shape.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnpackDecl {
+    pub names: Vec<UnpackName>,
+    pub span: Span,
+}
+
+/// One field, getter, or parameterless method named by an `unpack(...)`
+/// declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnpackName {
+    pub name: String,
     pub span: Span,
 }
 

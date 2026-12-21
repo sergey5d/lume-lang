@@ -16,6 +16,8 @@ shape Row {
     x Int
     y Int
     char Str
+
+    unpack(x, y, char)
 }
 
 fn compareRows(left Row, right Row) -> Int {

@@ -80,7 +80,7 @@ fn map_iterator(
         map_entries(&receiver)
             .borrow()
             .iter()
-            .map(|(key, value)| Value::pair_record("key", key.clone(), "value", value.clone()))
+            .map(|(key, value)| interpreter.map_entry(key.clone(), value.clone()))
             .collect(),
     ))
 }
@@ -98,7 +98,7 @@ fn map_entries_list(
         map_entries(&receiver)
             .borrow()
             .iter()
-            .map(|(key, value)| Value::pair_record("key", key.clone(), "value", value.clone()))
+            .map(|(key, value)| interpreter.map_entry(key.clone(), value.clone()))
             .collect(),
     ))
 }
@@ -275,13 +275,14 @@ fn map_reduce(
         let Some((key, value)) = reduced.entry_fields() else {
             return Err(interpreter.runtime_error(
                 span,
-                "Map.reduce callback must return a '{ key, value }' entry",
+                "Map.reduce callback must return an 'Entry' with key and value",
             ));
         };
         left_key = key;
         left_value = value;
     }
-    Ok(interpreter.option_some(Value::pair_record("key", left_key, "value", left_value)))
+    let entry = interpreter.map_entry(left_key, left_value);
+    Ok(interpreter.option_some(entry))
 }
 
 fn map_exists(

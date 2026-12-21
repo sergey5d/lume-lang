@@ -32,6 +32,9 @@ public final class LumeIterator<T> implements Iterator<T> {
         if (source instanceof LumeArray<?> array) {
             return new LumeIterator<>(array.asJava().iterator());
         }
+        if (source instanceof LumeMap<?, ?> map) {
+            return new LumeIterator<>(map.entries().asJava().iterator());
+        }
         if (source instanceof Iterable<?> iterable) {
             return new LumeIterator<>(iterable.iterator());
         }

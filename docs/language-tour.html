@@ -122,7 +122,7 @@ label = match access {
     case Admin => "administrator"
     case Member { organization } => organization
 }</code></pre>
-        <p>Positional, vector, shape, class, and union-alternative patterns are name-aware where the source data is named; a positional pattern such as <code>(x, y)</code> reads a shape or class by field declaration order. Vector patterns may capture a remainder with spread syntax.</p>
+        <p>Positional, vector, shape, class, and union-alternative patterns are name-aware where the source data is named; a positional pattern such as <code>(x, y)</code> reads the members a shape or class lists in its <code>unpack(x, y)</code> declaration. Vector patterns may capture a remainder with spread syntax.</p>
 
         <h2 id="failure">Option, Result, Either, and try</h2>
         <p>Lume represents optional values and recoverable failure explicitly. <code>try</code> unwraps the success side and propagates the container's failure. Use <code>mapError</code> or <code>mapLeft</code> before <code>try</code> when the enclosing function uses a different error type.</p>

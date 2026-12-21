@@ -10,7 +10,7 @@ use crate::{
         ElseBranch, ElseExprBranch, Expr, ExtensionBlock, FieldDecl, ForBinding, FunctionDecl,
         GenericCondition, IfConditionClause, IfStmt, Item, LambdaBody, MatchCase, MatchCaseBody,
         MatchStmt, MethodDecl, MixinUse, Param, Pattern, PatternBindingStmt, Program, Stmt,
-        TypeAliasDecl, TypeDecl, TypeKind, TypeMember, TypeParam, TypeRef, Visibility,
+        TypeAliasDecl, TypeDecl, TypeKind, TypeMember, TypeParam, TypeRef, UnpackDecl, Visibility,
     },
     decimal::Decimal,
     numeric::{parse_float_literal, parse_integer_literal},
@@ -441,6 +441,12 @@ struct FunctionSig {
     getter: bool,
 }
 
+/// A method that `unpack` may list: a getter, or a method a positional
+/// pattern can call with no arguments and no type arguments.
+fn unpack_member_callable(method: &FunctionSig) -> bool {
+    method.getter || (method.params.is_empty() && method.type_params.is_empty())
+}
+
 fn normalized_mixin_signature(sig: &FunctionSig) -> FunctionSig {
     let subst = sig
         .type_params
@@ -573,6 +579,9 @@ struct TypeSig {
     fields: Vec<FieldSig>,
     methods: HashMap<String, Vec<FunctionSig>>,
     enum_cases: HashMap<String, EnumCaseSig>,
+    /// Members read by positional patterns, in order, when the type
+    /// declares `unpack(...)`.
+    unpack: Option<Vec<String>>,
 }
 
 fn expand_aliases_in_function_sig(sig: &mut FunctionSig, aliases: &HashMap<String, TypeAliasDecl>) {
@@ -1276,15 +1285,7 @@ impl AmbientInfo {
 }
 
 fn type_kind_label(kind: TypeKind) -> &'static str {
-    match kind {
-        TypeKind::Annotation => "annotation",
-        TypeKind::Class => "class",
-        TypeKind::Record => "shape",
-        TypeKind::Object => "object",
-        TypeKind::Interface => "interface",
-        TypeKind::Mixin => "mixin",
-        TypeKind::Enum => "declared union",
-    }
+    kind.label()
 }
 
 fn visibility_label(visibility: Visibility) -> &'static str {
@@ -2340,6 +2341,9 @@ impl<'a> Checker<'a> {
             return;
         };
         self.check_declared_member_name_collisions(decl);
+        if let Some(unpack) = &decl.unpack {
+            self.check_unpack_decl(decl, unpack, &type_sig);
+        }
         for member in &decl.members {
             let (name, span) = match member {
                 TypeMember::Method(method) => (&method.name, method.span),
@@ -5008,7 +5012,9 @@ impl<'a> Checker<'a> {
                     .iter()
                     .zip(items.iter())
                     .all(|(pattern, item)| self.for_pattern_is_irrefutable(pattern, item)),
-                _ => false,
+                // No contract or wrong arity is reported when the pattern is
+                // bound; a refutability error on top would mislead.
+                _ => true,
             },
             Pattern::List { elements, rest, .. } => {
                 elements.is_empty() && rest.is_some() && self.list_element_type(scrutinee).is_some()
@@ -5453,30 +5459,42 @@ impl<'a> Checker<'a> {
     /// The field types a positional pattern such as `(a, b)` binds, in declaration
     /// order: the visible fields of a shape or class, or the fields of an anonymous
     /// shape. Mirrors positional construction with `Type(a, b)`.
+    /// The element types a positional pattern reads from `scrutinee`: the
+    /// members listed by the type's `unpack(...)`, in order. Anonymous shapes
+    /// and types without a contract have no positional form.
     fn positional_pattern_items(&self, scrutinee: &Ty) -> Option<Vec<Ty>> {
-        match scrutinee {
-            Ty::Record(fields) => Some(fields.iter().map(|(_, ty)| ty.clone()).collect()),
-            Ty::Named(name, args) => {
-                let sig = self.lookup_any_type(name)?;
-                if !matches!(sig.kind, TypeKind::Record | TypeKind::Class) {
-                    return None;
-                }
-                let subst = sig
-                    .type_params
-                    .iter()
-                    .cloned()
-                    .zip(args.iter().cloned())
-                    .collect::<HashMap<_, _>>();
-                Some(
-                    sig.fields
+        let Ty::Named(name, args) = scrutinee else {
+            return None;
+        };
+        let sig = self.lookup_any_type(name)?;
+        let unpack = sig.unpack.as_ref()?;
+        let subst = sig
+            .type_params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        Some(
+            unpack
+                .iter()
+                .map(|member| {
+                    let ty = sig
+                        .fields
                         .iter()
-                        .filter(|field| self.can_access_field(&sig, field))
-                        .map(|field| substitute_type(&field.ty, &subst))
-                        .collect(),
-                )
-            }
-            _ => None,
-        }
+                        .find(|field| field.name == *member)
+                        .map(|field| field.ty.clone())
+                        .or_else(|| {
+                            sig.methods
+                                .get(member)?
+                                .iter()
+                                .find(|method| unpack_member_callable(method))
+                                .map(|method| method.ret.clone())
+                        })
+                        .unwrap_or(Ty::Unknown);
+                    substitute_type(&ty, &subst)
+                })
+                .collect(),
+        )
     }
 
     fn positional_pattern_error(
@@ -5488,18 +5506,141 @@ impl<'a> Checker<'a> {
         if matches!(scrutinee, Ty::Unknown) {
             return;
         }
-        let message = match self.positional_pattern_items(scrutinee) {
-            Some(items) => format!(
-                "positional pattern binds {count} values, but '{}' has {} visible fields",
-                scrutinee.describe(),
-                items.len()
-            ),
-            None => format!(
-                "positional pattern requires a shape or class value, got '{}'",
-                scrutinee.describe()
+        let described = scrutinee.describe();
+        let brace_pattern = |names: &[String]| format!("let {{ {} }} = value", names.join(", "));
+        let (code, message) = match scrutinee {
+            Ty::Record(fields) => {
+                let names = fields
+                    .iter()
+                    .map(|(name, _)| name.clone())
+                    .collect::<Vec<_>>();
+                (
+                    "missing_unpack",
+                    format!(
+                        "anonymous shape '{described}' has no positional form; destructure it by name: `{}`",
+                        brace_pattern(&names)
+                    ),
+                )
+            }
+            Ty::Named(name, _) => match self.lookup_any_type(name) {
+                Some(sig) if sig.unpack.is_some() => (
+                    "invalid_destructure",
+                    format!(
+                        "positional pattern binds {count} values, but '{described}' unpacks {}",
+                        sig.unpack.as_ref().map_or(0, Vec::len)
+                    ),
+                ),
+                Some(sig) if matches!(sig.kind, TypeKind::Record | TypeKind::Class) => {
+                    let names = sig
+                        .fields
+                        .iter()
+                        .filter(|field| self.can_access_field(&sig, field))
+                        .map(|field| field.name.clone())
+                        .collect::<Vec<_>>();
+                    (
+                        "missing_unpack",
+                        format!(
+                            "'{described}' declares no unpack; write `{}` or add `unpack({})` to {} '{}'",
+                            brace_pattern(&names),
+                            names.join(", "),
+                            sig.kind.label(),
+                            sig.name
+                        ),
+                    )
+                }
+                _ => (
+                    "invalid_destructure",
+                    format!(
+                        "positional pattern requires a class or shape that declares unpack, got '{described}'"
+                    ),
+                ),
+            },
+            _ => (
+                "invalid_destructure",
+                format!(
+                    "positional pattern requires a class or shape that declares unpack, got '{described}'"
+                ),
             ),
         };
-        self.add_error("invalid_destructure", message, span);
+        self.add_error(code, message, span);
+    }
+
+    /// `unpack(a, b)` names public fields, getters, or parameterless methods
+    /// of the declaring type, each at most once.
+    fn check_unpack_decl(&mut self, decl: &TypeDecl, unpack: &UnpackDecl, sig: &TypeSig) {
+        let mut seen = HashSet::new();
+        for entry in &unpack.names {
+            if !seen.insert(entry.name.as_str()) {
+                self.add_error(
+                    "duplicate_unpack_member",
+                    format!("unpack lists '{}' twice", entry.name),
+                    entry.span,
+                );
+                continue;
+            }
+            if let Some(field) = sig.fields.iter().find(|field| field.name == entry.name) {
+                if field.visibility != Visibility::Default {
+                    self.add_error(
+                        "private_unpack_member",
+                        format!(
+                            "unpack cannot list {} field '{}'; positional patterns read it from outside {} '{}'",
+                            visibility_label(field.visibility),
+                            entry.name,
+                            decl.kind.label(),
+                            decl.name
+                        ),
+                        entry.span,
+                    );
+                }
+                continue;
+            }
+            let overloads = sig
+                .methods
+                .get(&entry.name)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            match overloads
+                .iter()
+                .find(|method| unpack_member_callable(method))
+            {
+                Some(method) => {
+                    if method.visibility != Visibility::Default {
+                        self.add_error(
+                            "private_unpack_member",
+                            format!(
+                                "unpack cannot list {} {} '{}'; positional patterns read it from outside {} '{}'",
+                                visibility_label(method.visibility),
+                                if method.getter { "getter" } else { "method" },
+                                entry.name,
+                                decl.kind.label(),
+                                decl.name
+                            ),
+                            entry.span,
+                        );
+                    }
+                }
+                None if !overloads.is_empty() => self.add_error(
+                    "invalid_unpack_member",
+                    format!(
+                        "'{}' takes parameters; a positional pattern calls it with no arguments, so unpack lists fields, getters, and parameterless methods of {} '{}'",
+                        entry.name,
+                        decl.kind.label(),
+                        decl.name
+                    ),
+                    entry.span,
+                ),
+                None => self.add_error(
+                    "unknown_unpack_member",
+                    format!(
+                        "{} '{}' has no field, getter, or method named '{}'",
+                        decl.kind.label(),
+                        decl.name,
+                        entry.name
+                    ),
+                    entry.span,
+                ),
+            }
+        }
     }
 
     fn destructure_slots(&self, ty: &Ty, count: usize, kind: DestructureKind) -> Vec<Ty> {
@@ -7074,6 +7215,7 @@ impl<'a> Checker<'a> {
             fields: field_sigs,
             methods: method_sigs,
             enum_cases: HashMap::new(),
+            unpack: None,
         };
         sig.with_bounds = self.validate_anonymous_interfaces(interfaces, &sig, span);
         self.anonymous_types.insert(name.clone(), sig.clone());
@@ -7225,34 +7367,40 @@ impl<'a> Checker<'a> {
             return reject(self, guidance);
         }
 
-        let subst = sig
-            .type_params
-            .iter()
-            .cloned()
-            .zip(type_args.iter().cloned())
-            .collect::<HashMap<_, _>>();
-        for field in &mut sig.fields {
-            field.ty = substitute_type(&field.ty, &subst);
-        }
-        for methods in sig.methods.values_mut() {
-            for method in methods {
-                *method = instantiate_function_sig(method.clone(), &subst);
+        // Type arguments the context left open, as in an `Entry[K, V]`
+        // parameter of a generic call, are settled by the construction itself,
+        // so the generic signature stays open for inference.
+        let open = type_args.iter().any(|arg| matches!(arg, Ty::Unknown));
+        if !open {
+            let subst = sig
+                .type_params
+                .iter()
+                .cloned()
+                .zip(type_args.iter().cloned())
+                .collect::<HashMap<_, _>>();
+            for field in &mut sig.fields {
+                field.ty = substitute_type(&field.ty, &subst);
             }
+            for methods in sig.methods.values_mut() {
+                for method in methods {
+                    *method = instantiate_function_sig(method.clone(), &subst);
+                }
+            }
+            sig.with_bounds = sig
+                .with_bounds
+                .iter()
+                .map(|bound| substitute_type(bound, &subst))
+                .collect();
+            sig.generic_conditions = sig
+                .generic_conditions
+                .iter()
+                .map(|condition| substitute_generic_condition(condition, &subst))
+                .collect();
+            sig.type_params.clear();
         }
-        sig.with_bounds = sig
-            .with_bounds
-            .iter()
-            .map(|bound| substitute_type(bound, &subst))
-            .collect();
-        sig.generic_conditions = sig
-            .generic_conditions
-            .iter()
-            .map(|condition| substitute_generic_condition(condition, &subst))
-            .collect();
-        sig.type_params.clear();
 
         let structural_record_arg = call_uses_structural_record_arg(args, uses_brace_syntax);
-        self.check_named_type_constructor(
+        let constructed = self.check_named_type_constructor(
             &sig,
             args,
             span,
@@ -7261,6 +7409,9 @@ impl<'a> Checker<'a> {
             expected,
             &[],
         );
+        if open {
+            return constructed;
+        }
         materialize_type(expected)
     }
 
@@ -7685,7 +7836,30 @@ impl<'a> Checker<'a> {
                     .or_insert(actual);
             }
             Ty::Named(expected_name, expected_args) => {
-                if let Some(Ty::Named(actual_name, actual_args)) =
+                if let Ty::Record(actual_fields) = actual {
+                    // An anonymous shape converts to a named shape field by
+                    // field, so its fields bind the shape's type arguments:
+                    // `{ key: "a", value: 1 }` against `Entry[K, V]`.
+                    let Some(sig) = self.lookup_any_type(expected_name).filter(|sig| {
+                        sig.kind == TypeKind::Record && sig.type_params.len() == expected_args.len()
+                    }) else {
+                        return;
+                    };
+                    let shape_subst = sig
+                        .type_params
+                        .iter()
+                        .cloned()
+                        .zip(expected_args.iter().cloned())
+                        .collect::<HashMap<_, _>>();
+                    for field in &sig.fields {
+                        if let Some((_, actual_ty)) =
+                            actual_fields.iter().find(|(name, _)| *name == field.name)
+                        {
+                            let expected_ty = substitute_type(&field.ty, &shape_subst);
+                            self.infer_type_subst(&expected_ty, actual_ty, subst);
+                        }
+                    }
+                } else if let Some(Ty::Named(actual_name, actual_args)) =
                     self.type_as_supertype(actual, expected_name)
                 {
                     if expected_name == &actual_name && expected_args.len() == actual_args.len() {
@@ -8840,7 +9014,12 @@ impl<'a> Checker<'a> {
                     }
                     let raw_expected = call_arg_expected_ty_for_arg(param.variadic, &param.ty, arg);
                     let expected = substitute_type(&raw_expected, &subst);
-                    let actual = self.check_expr_against(call_arg_value_expr(arg), &expected);
+                    // Unresolved constructor type parameters are inference
+                    // holes, so `{ key: "a", value: 1 }` against `Entry[K, V]`
+                    // can settle `K` and `V`.
+                    let check_expected =
+                        materialize_type_with_scope(&expected, &|name| self.is_type_param(name));
+                    let actual = self.check_expr_against(call_arg_value_expr(arg), &check_expected);
                     self.infer_type_subst(&expected, &actual, &mut subst);
                     checked_args.push((arg.span, actual, raw_expected, String::new()));
                 }
@@ -10367,7 +10546,8 @@ impl<'a> Checker<'a> {
                     .iter()
                     .zip(items.iter())
                     .all(|(pattern, item)| self.pattern_is_irrefutable(pattern, item)),
-                _ => false,
+                // Reported when the pattern is bound; see positional_pattern_error.
+                _ => true,
             },
             Pattern::List { elements, rest, .. } => {
                 elements.is_empty() && rest.is_some() && self.list_element_type(scrutinee).is_some()
@@ -12787,6 +12967,20 @@ impl<'a> Checker<'a> {
             .collect::<Vec<_>>();
         let actual_fields = self.check_shape_literal_fields(fields, Some(&expected_fields));
 
+        // Type arguments the expected type left open come from the field
+        // values: `{ key: "a", value: 1 }` builds an `Entry[Str, Int]`.
+        let mut inferred = HashMap::new();
+        for field in &constructor_fields {
+            if let Some((_, actual_ty)) = actual_fields.iter().find(|(name, _)| name == &field.name)
+            {
+                self.infer_type_subst(&field.ty, actual_ty, &mut inferred);
+            }
+        }
+        // Only the shape's own open parameters; an enclosing generic scope
+        // keeps its parameters as they are.
+        inferred.retain(|name, _| !self.is_type_param(name));
+        let ret = &substitute_type(ret, &inferred);
+
         for field in &constructor_fields {
             let Some((_, actual_ty)) = actual_fields.iter().find(|(name, _)| name == &field.name)
             else {
@@ -12804,9 +12998,10 @@ impl<'a> Checker<'a> {
                 }
                 continue;
             };
+            let expected_ty = substitute_type(&field.ty, &inferred);
             self.require_assignable(
                 actual_ty,
-                &field.ty,
+                &expected_ty,
                 span,
                 "invalid_argument_type",
                 format!(
@@ -12814,7 +13009,7 @@ impl<'a> Checker<'a> {
                     field.name,
                     type_kind_label(sig.kind),
                     sig.name,
-                    field.ty.describe(),
+                    expected_ty.describe(),
                     actual_ty.describe()
                 ),
             );
@@ -15103,6 +15298,10 @@ fn type_sig_from_decl(decl: &TypeDecl) -> TypeSig {
         fields,
         methods,
         enum_cases,
+        unpack: decl
+            .unpack
+            .as_ref()
+            .map(|unpack| unpack.names.iter().map(|name| name.name.clone()).collect()),
     }
 }
 
@@ -16081,10 +16280,7 @@ fn main() -> Unit {}
             ),
             (
                 "Vector.from([\"one\": 1])",
-                Ty::list(Ty::Record(vec![
-                    ("key".to_string(), Ty::str()),
-                    ("value".to_string(), Ty::int()),
-                ])),
+                Ty::list(Ty::Named("Entry".into(), vec![Ty::str(), Ty::int()])),
             ),
             ("convert(Concrete())", Ty::list(Ty::int())),
             ("dependent(Concrete())", Ty::list(Ty::int())),
@@ -16092,6 +16288,66 @@ fn main() -> Unit {}
                 "Vector.from([1]).map(value => value.toStr())",
                 Ty::list(Ty::str()),
             ),
+        ] {
+            let expression = parse_inline(&format!("fn expression() = {source}"));
+            let Item::Function(function) = &expression.items[0] else {
+                panic!("expression")
+            };
+            let CallableBody::Expr(expression) = &function.body else {
+                panic!("expression body")
+            };
+            assert_eq!(checker.check_expr(expression), expected, "{source}");
+            assert!(
+                checker.diagnostics.is_empty(),
+                "{source}: {:#?}",
+                checker.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn collection_results_are_stdlib_shapes_with_unpack_contracts() {
+        let program = parse_inline(
+            r#"
+fn take[K, V](entry Entry[K, V]) -> K = entry.key
+fn main {
+    let (name, number) = ["a", "b"].zip([1, 2])[0]
+    let (item, index) = ["a"].zipWithIndex()[0]
+    for let (key, value) <- ["x": 1] {
+        println(key, value, name, number, item, index)
+    }
+    let { left, right } = Zipped(1, "one")
+    println(left, right)
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        let world = World::from_program(&program);
+        let mut checker = Checker::new(&world, world.root_module.as_ref().unwrap());
+        let entry = Ty::Named("Entry".into(), vec![Ty::str(), Ty::int()]);
+        for (source, expected) in [
+            (
+                "[\"a\"].zip([1])",
+                Ty::list(Ty::Named("Zipped".into(), vec![Ty::str(), Ty::int()])),
+            ),
+            (
+                "[\"a\"].zipWithIndex()",
+                Ty::list(Ty::Named("Indexed".into(), vec![Ty::str()])),
+            ),
+            ("[\"a\": 1].entries()", Ty::list(entry.clone())),
+            (
+                "[\"a\": 1]",
+                Ty::Named("Map".into(), vec![Ty::str(), Ty::int()]),
+            ),
+            // An anonymous shape binds the open type arguments of a shape.
+            (
+                "Map({ key: \"a\", value: 1 })",
+                Ty::Named("Map".into(), vec![Ty::str(), Ty::int()]),
+            ),
+            ("take({ key: \"a\", value: 1 })", Ty::str()),
+            ("Entry(\"a\", 1)", entry.clone()),
         ] {
             let expression = parse_inline(&format!("fn expression() = {source}"));
             let Item::Function(function) = &expression.items[0] else {
@@ -20123,6 +20379,8 @@ class Pair {
 class Box {
     value Int
     label Str
+
+    unpack(value, label)
 }
 
 fn main() -> Unit {
@@ -20139,12 +20397,12 @@ fn main() -> Unit {
     fn rejects_positional_pattern_arity_and_non_shape_values() {
         for (source, message) in [
             (
-                "class Box {\n    value Int\n    label Str\n}\nfn main() -> Unit {\n    let (a, b, c) = Box(1, \"x\")\n}",
-                "positional pattern binds 3 values, but 'Box' has 2 visible fields",
+                "class Box {\n    value Int\n    label Str\n    unpack(value, label)\n}\nfn main() -> Unit {\n    let (a, b, c) = Box(1, \"x\")\n}",
+                "positional pattern binds 3 values, but 'Box' unpacks 2",
             ),
             (
                 "fn main() -> Unit {\n    let (a, b) = 5\n}",
-                "positional pattern requires a shape or class value, got 'Int'",
+                "positional pattern requires a class or shape that declares unpack, got 'Int'",
             ),
         ] {
             let program = parse_inline(source);
@@ -21442,6 +21700,8 @@ fn main() -> Unit {
 class Box {
     value Int
     label Str
+
+    unpack(value, label)
 }
 
 fn main() -> Unit {
@@ -22845,7 +23105,7 @@ fn main() -> Unit {
     overrides [Str: Int] = ["shared": 20, "three": 3]
     copy [Str: Int] = [...defaults]
     merged [Str: Int] = [...defaults, "two": 2, ...overrides]
-    entries [{ key Str, value Int }] = [...merged.entries()]
+    entries [Entry[Str, Int]] = [...merged.entries()]
 
     println(values.size, copy.size, merged.size, entries.size)
 }
@@ -24392,6 +24652,100 @@ class Counter {
                 result.diagnostics.is_empty(),
                 "{path}: {:#?}",
                 result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn positional_patterns_follow_unpack_contracts() {
+        let program = parse_inline(
+            r#"
+class User {
+    id Int
+    firstName Str
+    private passwordHash Str = ""
+    get fullName -> Str = firstName
+    fn label -> Str = fullName + " #" + id
+    unpack(id, fullName, label)
+}
+shape Point {
+    x Int
+    y Int
+    unpack(y, x)
+}
+fn main {
+    let (id Int, name Str, label Str) = User(1, "Ada")
+    let (second Int, first Int) = Point(1, 2)
+    let (a, b) = Pair(1, "x")
+    match Point(1, 2) {
+        case (0, _) => println("axis")
+        case (_, _) => println(id, name, label, second, first, a, b)
+    }
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn reports_positional_patterns_without_unpack() {
+        for (source, code, fragment) in [
+            (
+                "class Customer {\n    id Int\n    name Str\n}\nfn main {\n    let (id, name) = Customer(1, \"a\")\n    println(id, name)\n}\n",
+                "missing_unpack",
+                "write `let { id, name } = value` or add `unpack(id, name)` to class 'Customer'",
+            ),
+            (
+                "fn main {\n    let (p, q) = { p: 1, q: 2 }\n    println(p, q)\n}\n",
+                "missing_unpack",
+                "anonymous shape '{p Int, q Int}' has no positional form",
+            ),
+            (
+                "fn main {\n    let (a, b, c) = Pair(1, 2) else return {}\n    println(a, b, c)\n}\n",
+                "invalid_destructure",
+                "binds 3 values, but 'Pair[Int, Int]' unpacks 2",
+            ),
+            (
+                "shape Point {\n    x Int\n    unpack(x, z)\n}\nfn main {}\n",
+                "unknown_unpack_member",
+                "shape 'Point' has no field, getter, or method named 'z'",
+            ),
+            (
+                "class Account {\n    id Int\n    private secret Str = \"\"\n    unpack(id, secret)\n}\nfn main {}\n",
+                "private_unpack_member",
+                "unpack cannot list private field 'secret'",
+            ),
+            (
+                "class Tag {\n    id Int\n    fn label(prefix Str) -> Str = prefix\n    unpack(id, label)\n}\nfn main {}\n",
+                "invalid_unpack_member",
+                "'label' takes parameters",
+            ),
+            (
+                "class Tag {\n    id Int\n    private fn secret -> Int = id\n    unpack(id, secret)\n}\nfn main {}\n",
+                "private_unpack_member",
+                "unpack cannot list private method 'secret'",
+            ),
+            (
+                "shape Point {\n    x Int\n    unpack(x, x)\n}\nfn main {}\n",
+                "duplicate_unpack_member",
+                "unpack lists 'x' twice",
+            ),
+        ] {
+            let result = check_program(&parse_inline(source));
+            let codes: Vec<&str> = result.diagnostics.iter().map(|d| d.code).collect();
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diag| diag.code == code && diag.message.contains(fragment)),
+                "{source}: {:#?}",
+                result.diagnostics
+            );
+            // The contract error stands alone; no refutability error piles on.
+            assert!(
+                !codes.iter().any(|c| c.starts_with("refutable_")),
+                "{source}: {codes:?}"
             );
         }
     }

@@ -1,0 +1,10 @@
+# FAIL_REGEX: .*only classes and shapes declare unpack; interface 'Named' has no positional form.*
+interface Named {
+    get name -> Str
+
+    unpack(name)
+}
+
+fn main {
+    println("unreachable")
+}

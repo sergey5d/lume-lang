@@ -434,6 +434,11 @@ impl<'a> Lowerer<'a> {
                     let mut ty = ir::TypeDef::new(decl.kind, decl.name.clone());
                     ty.annotations = lower_annotations(&decl.annotations);
                     ty.visibility = decl.visibility;
+                    ty.unpack = decl
+                        .unpack
+                        .as_ref()
+                        .map(|unpack| unpack.names.iter().map(|name| name.name.clone()).collect())
+                        .unwrap_or_default();
                     ty.type_params = decl
                         .type_params
                         .iter()
@@ -1420,25 +1425,30 @@ impl<'a> FunctionLowerer<'a> {
                     Some(DestructureKind::Record) => {
                         Some(self.destructure_field_names(&binding.values[0], &binding.bindings))
                     }
-                    Some(DestructureKind::Tuple) => source_value.as_ref().map(|base| {
-                        (0..binding.bindings.len())
-                            .map(|index| self.positional_field_name(base, index))
-                            .collect()
-                    }),
-                    None => None,
+                    Some(DestructureKind::Tuple) | None => None,
                 };
+                // Reads one destructured element: a named field for brace
+                // destructuring, the `unpack` member for positional.
+                let destructured_element =
+                    |this: &mut Self, base: ir::Operand, index: usize| match binding.destructure {
+                        Some(DestructureKind::Tuple) => {
+                            this.positional_pattern_rvalue(&base, index)
+                        }
+                        _ => ir::RValue::Field {
+                            base,
+                            name: destructure_fields
+                                .as_ref()
+                                .and_then(|fields| fields.get(index).cloned())
+                                .unwrap_or_else(|| format!("_{}", index + 1)),
+                        },
+                    };
                 for (index, local) in binding.bindings.iter().enumerate() {
                     if local.name == "_" {
                         if let Some(value) = if destructure_single_value {
                             source_value.clone().map(|base| {
+                                let value = destructured_element(self, base, index);
                                 self.emit_temp_from_rvalue(
-                                    ir::RValue::Field {
-                                        base,
-                                        name: destructure_fields
-                                            .as_ref()
-                                            .and_then(|fields| fields.get(index).cloned())
-                                            .unwrap_or_else(|| format!("_{}", index + 1)),
-                                    },
+                                    value,
                                     ir::Type::Unknown,
                                     Some(local.span),
                                 )
@@ -1487,17 +1497,8 @@ impl<'a> FunctionLowerer<'a> {
                     self.current_scope().insert(local.name.clone(), local_id);
                     if let Some(value) = if destructure_single_value {
                         source_value.clone().map(|base| {
-                            self.emit_temp_from_rvalue(
-                                ir::RValue::Field {
-                                    base,
-                                    name: destructure_fields
-                                        .as_ref()
-                                        .and_then(|fields| fields.get(index).cloned())
-                                        .unwrap_or_else(|| format!("_{}", index + 1)),
-                                },
-                                ir::Type::Unknown,
-                                Some(local.span),
-                            )
+                            let value = destructured_element(self, base, index);
+                            self.emit_temp_from_rvalue(value, ir::Type::Unknown, Some(local.span))
                         })
                     } else {
                         binding
@@ -2957,10 +2958,7 @@ impl<'a> FunctionLowerer<'a> {
                             Some(binding.span),
                         ),
                         Some(DestructureKind::Tuple) => self.emit_temp_from_rvalue(
-                            ir::RValue::Field {
-                                base: source_value.clone(),
-                                name: self.positional_field_name(&source_value, index),
-                            },
+                            self.positional_pattern_rvalue(&source_value, index),
                             ir::Type::Unknown,
                             Some(binding.span),
                         ),
@@ -3118,10 +3116,7 @@ impl<'a> FunctionLowerer<'a> {
             Some(DestructureKind::Tuple) => {
                 for (index, local) in binding.bindings.iter().enumerate() {
                     let field_value = self.emit_temp_from_rvalue(
-                        ir::RValue::Field {
-                            base: item.clone(),
-                            name: self.positional_field_name(&item, index),
-                        },
+                        self.positional_pattern_rvalue(&item, index),
                         ir::Type::Unknown,
                         Some(local.span),
                     );
@@ -3216,41 +3211,57 @@ impl<'a> FunctionLowerer<'a> {
     /// anonymous-shape fields, the visible fields of a shape or class, or the
     /// fields of a stdlib shape such as `Pair`, all in declaration order. Falls
     /// back to the ordinal `_N` spelling when the type is not known here.
-    fn positional_field_name(&self, base: &ir::Operand, index: usize) -> String {
+    /// The member a positional pattern reads at `index`: the type's `unpack`
+    /// entry, as a field read or a getter call.
+    fn positional_pattern_rvalue(&self, base: &ir::Operand, index: usize) -> ir::RValue {
+        let field = |name: String| ir::RValue::Field {
+            base: base.clone(),
+            name,
+        };
         let ordinal = || format!("_{}", index + 1);
         match self.operand_type(base) {
-            Some(ir::Type::Record(fields)) => fields
-                .get(index)
-                .map(|field| field.name.clone())
-                .unwrap_or_else(ordinal),
+            Some(ir::Type::Record(fields)) => field(
+                fields
+                    .get(index)
+                    .map(|field| field.name.clone())
+                    .unwrap_or_else(ordinal),
+            ),
             Some(ir::Type::Named { name, .. }) => {
                 if let Some(ty) = self.program.types.iter().find(|ty| ty.name == name) {
-                    let owner = self.lexical_owner_name();
-                    return ty
-                        .fields
-                        .iter()
-                        .filter(|field| {
-                            field.visibility == ast::Visibility::Default
-                                || owner.as_deref() == Some(ty.name.as_str())
-                        })
-                        .nth(index)
-                        .map(|field| field.name.clone())
-                        .unwrap_or_else(ordinal);
+                    let Some(member) = ty.unpack.get(index).cloned() else {
+                        return field(ordinal());
+                    };
+                    // A getter or parameterless method listed by `unpack` is
+                    // called when the pattern runs.
+                    let is_call = ty.fields.iter().all(|field| field.name != member)
+                        && self.find_method_function(ty, &member).is_some();
+                    if is_call {
+                        return ir::RValue::Call {
+                            callee: ir::Callee::Method {
+                                receiver: base.clone(),
+                                method: member,
+                            },
+                            args: Vec::new(),
+                            structural: false,
+                        };
+                    }
+                    return field(member);
                 }
-                crate::stdlib::type_declaration(&name, ast::TypeKind::Record)
-                    .and_then(|declaration| {
-                        declaration
+                let ambient = crate::stdlib::type_declaration(&name, ast::TypeKind::Record)
+                    .and_then(|declaration| match &declaration.unpack {
+                        Some(unpack) => unpack.names.get(index).map(|name| name.name.clone()),
+                        None => declaration
                             .members
                             .iter()
                             .filter_map(|member| match member {
                                 ast::TypeMember::Field(field) => Some(field.name.clone()),
                                 _ => None,
                             })
-                            .nth(index)
-                    })
-                    .unwrap_or_else(ordinal)
+                            .nth(index),
+                    });
+                field(ambient.unwrap_or_else(ordinal))
             }
-            _ => ordinal(),
+            _ => field(ordinal()),
         }
     }
 
@@ -3290,10 +3301,7 @@ impl<'a> FunctionLowerer<'a> {
 
         for (index, binding) in bindings.iter().enumerate() {
             let field_value = self.emit_temp_from_rvalue(
-                ir::RValue::Field {
-                    base: item.clone(),
-                    name: self.positional_field_name(&item, index),
-                },
+                self.positional_pattern_rvalue(&item, index),
                 ir::Type::Unknown,
                 Some(binding.span),
             );
@@ -3657,10 +3665,7 @@ impl<'a> FunctionLowerer<'a> {
                 let mut bindings = Vec::new();
                 for (index, element) in elements.iter().enumerate() {
                     let field = self.emit_temp_from_rvalue(
-                        ir::RValue::Field {
-                            base: scrutinee.clone(),
-                            name: self.positional_field_name(&scrutinee, index),
-                        },
+                        self.positional_pattern_rvalue(&scrutinee, index),
                         ir::Type::Unknown,
                         Some(*span),
                     );
@@ -6036,13 +6041,27 @@ impl<'a> FunctionLowerer<'a> {
                 let mut key = ir::Type::Unknown;
                 let mut value = ir::Type::Unknown;
                 for arg in args {
-                    if let ir::Type::Record(fields) =
-                        self.infer_expr_type_with_overrides(&arg.value, overrides)
-                        && let Some(entry_key) = fields.iter().find(|field| field.name == "key")
-                        && let Some(entry_value) = fields.iter().find(|field| field.name == "value")
-                    {
-                        key = join_ir_types(key, entry_key.ty.clone());
-                        value = join_ir_types(value, entry_value.ty.clone());
+                    let entry = match self.infer_expr_type_with_overrides(&arg.value, overrides) {
+                        ir::Type::Record(fields) => {
+                            let field_type = |name: &str| {
+                                fields
+                                    .iter()
+                                    .find(|field| field.name == name)
+                                    .map(|field| field.ty.clone())
+                            };
+                            field_type("key").zip(field_type("value"))
+                        }
+                        ir::Type::Named {
+                            name,
+                            args: entry_args,
+                        } if name == "Entry" && entry_args.len() == 2 => {
+                            Some((entry_args[0].clone(), entry_args[1].clone()))
+                        }
+                        _ => None,
+                    };
+                    if let Some((entry_key, entry_value)) = entry {
+                        key = join_ir_types(key, entry_key);
+                        value = join_ir_types(value, entry_value);
                     }
                 }
                 if let Some(param) = type_params.first()
@@ -11166,6 +11185,56 @@ fn ir_type_as_supertype(
     projected
 }
 
+/// The fields of a named shape with its type arguments applied: a program
+/// type, or an ambient stdlib declaration such as `Entry`.
+fn named_shape_fields(
+    name: &str,
+    args: &[ir::Type],
+    program: &ir::Program,
+) -> Vec<(String, ir::Type)> {
+    if let Some(ty) = program.types.iter().find(|ty| ty.name == name) {
+        if ty.kind != ast::TypeKind::Record {
+            return Vec::new();
+        }
+        let subst = ty
+            .type_params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        return ty
+            .fields
+            .iter()
+            .map(|field| (field.name.clone(), substitute_ir_type(&field.ty, &subst)))
+            .collect();
+    }
+    let Some(declaration) = crate::stdlib::type_declaration(name, ast::TypeKind::Record) else {
+        return Vec::new();
+    };
+    let type_params = declaration
+        .type_params
+        .iter()
+        .map(|param| param.name.clone())
+        .collect::<Vec<_>>();
+    let subst = type_params
+        .iter()
+        .cloned()
+        .zip(args.iter().cloned())
+        .collect::<HashMap<_, _>>();
+    declaration
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ast::TypeMember::Field(field) => {
+                let reference = field.ty.as_ref()?;
+                let ty = lower_type_ref_with_type_params(reference, &type_params, &HashMap::new());
+                Some((field.name.clone(), substitute_ir_type(&ty, &subst)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn infer_ir_type_subst(
     expected: &ir::Type,
     actual: &ir::Type,
@@ -11186,6 +11255,22 @@ fn infer_ir_type_subst(
             name: expected_name,
             args: expected_args,
         } => {
+            if let ir::Type::Record(actual_fields) = actual {
+                // An anonymous shape converts to a named shape field by field,
+                // so its fields bind the shape's type arguments:
+                // `{ key: "a", value: 1 }` against `Entry[K, V]`.
+                for (field_name, field_ty) in
+                    named_shape_fields(expected_name, expected_args, program)
+                {
+                    if let Some(actual_field) = actual_fields
+                        .iter()
+                        .find(|actual_field| actual_field.name == field_name)
+                    {
+                        infer_ir_type_subst(&field_ty, &actual_field.ty, subst, program);
+                    }
+                }
+                return;
+            }
             if let Some(ir::Type::Named {
                 name: actual_name,
                 args: actual_args,

@@ -29,6 +29,16 @@ pub(crate) fn render_declaration_skeletons(
 ) -> Vec<JavaSource> {
     let package = JavaPackage::from_module(bundle.ir.module.as_deref());
     let mut names = JavaNames::from_external_classes(external_classes);
+    // Stdlib shapes backed by generated `lume.core` records, unless the
+    // program declares its own type with that name.
+    for name in ["Pair", "Entry", "Indexed", "Zipped"] {
+        if !bundle.ir.types.iter().any(|ty| ty.name == name) && !names.java_types.contains_key(name)
+        {
+            names
+                .java_types
+                .insert(name.to_string(), format!("lume.core.{name}"));
+        }
+    }
     if native_regex {
         for (name, java_name) in [
             ("Regex", "lume.core.LumeRegex"),
@@ -1475,6 +1485,9 @@ fn invoker_erased_container_type(name: &str, names: &JavaNames) -> String {
         "Array" => "lume.core.LumeArray".to_string(),
         "Either" => "lume.core.Either".to_string(),
         "Pair" => "lume.core.Pair".to_string(),
+        "Entry" => "lume.core.Entry".to_string(),
+        "Indexed" => "lume.core.Indexed".to_string(),
+        "Zipped" => "lume.core.Zipped".to_string(),
         "Iterator" => "lume.core.LumeIterator".to_string(),
         "Vector" => "lume.core.LumeVector".to_string(),
         "LinkedList" => "lume.core.LumeLinkedList".to_string(),
@@ -5270,16 +5283,10 @@ impl<'a> SourceBodyEmitter<'a> {
                                 _ => None,
                             })?;
                     let item_ty = iterable_item_type(&receiver_ty)?;
-                    Some(ir::Type::list(ir::Type::Record(vec![
-                        ir::NamedType {
-                            name: "item".to_string(),
-                            ty: item_ty,
-                        },
-                        ir::NamedType {
-                            name: "index".to_string(),
-                            ty: ir::Type::Int,
-                        },
-                    ])))
+                    Some(ir::Type::list(ir::Type::Named {
+                        name: "Indexed".to_string(),
+                        args: vec![item_ty],
+                    }))
                 }
                 _ => None,
             })?;
@@ -5345,6 +5352,55 @@ impl<'a> SourceBodyEmitter<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// `let { left as a, right } = zipped` over a stdlib shape such as
+    /// `Zipped`, which is a generated `lume.core` record with accessors.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_ambient_shape_destructure(
+        &self,
+        out: &mut String,
+        declared_bindings: &[ast::Binding],
+        value: &str,
+        name: &str,
+        args: &[ir::Type],
+        indent: &str,
+        bindings: &mut HashMap<String, String>,
+        binding_types: &mut HashMap<String, ir::Type>,
+        used_locals: &mut HashSet<ir::LocalId>,
+    ) -> Option<()> {
+        let declaration = crate::stdlib::type_declaration(name, TypeKind::Record)?;
+        let subst = declaration
+            .type_params
+            .iter()
+            .map(|param| param.name.clone())
+            .zip(args.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        let fields = ambient_declaration_fields(&declaration);
+        for binding in declared_bindings {
+            if binding.name == "_" {
+                continue;
+            }
+            let field_name = binding.field_name.as_deref().unwrap_or(&binding.name);
+            let (_, field_ty) = fields.iter().find(|(name, _)| name == field_name)?;
+            let field_ty = substitute_java_emit_type(field_ty, &subst);
+            let local = self.source_binding_local(&binding.name, used_locals)?;
+            used_locals.insert(local.id);
+            let local_ty = if matches!(local.ty, ir::Type::Unknown) {
+                field_ty
+            } else {
+                local.ty.clone()
+            };
+            let java_name = java_local_name(self.function, local);
+            let java_type = self.names.value_type(&local_ty);
+            out.push_str(&format!(
+                "{indent}{java_type} {java_name} = ({java_type}) {value}.{}();\n",
+                java_member_name(field_name)
+            ));
+            bindings.insert(binding.name.clone(), java_name);
+            binding_types.insert(binding.name.clone(), local_ty);
+        }
+        Some(())
+    }
+
     fn emit_flat_destructure(
         &self,
         out: &mut String,
@@ -5369,11 +5425,42 @@ impl<'a> SourceBodyEmitter<'a> {
                     .map(|(binding, (ty, access))| (binding, ty, access))
                     .collect::<Vec<_>>()
             }
-            ast::DestructureKind::Record => {
-                let ir::Type::Named { name, .. } = value_ty else {
+            // An anonymous shape is a LumeShape at runtime; read its fields by name.
+            ast::DestructureKind::Record if matches!(value_ty, ir::Type::Record(_)) => {
+                let ir::Type::Record(fields) = value_ty else {
                     return None;
                 };
-                let ty = self.bundle.ir.types.iter().find(|ty| ty.name == *name)?;
+                declared_bindings
+                    .iter()
+                    .map(|binding| {
+                        let field_name = binding.field_name.as_deref().unwrap_or(&binding.name);
+                        let field = fields.iter().find(|field| field.name == field_name)?;
+                        let access = format!(
+                            "(({}) ((lume.core.LumeShape) {value}).get({}))",
+                            self.names.value_type(&field.ty),
+                            java_string_literal(&field.name)
+                        );
+                        Some((binding, field.ty.clone(), access))
+                    })
+                    .collect::<Option<Vec<_>>>()?
+            }
+            ast::DestructureKind::Record => {
+                let ir::Type::Named { name, args } = value_ty else {
+                    return None;
+                };
+                let Some(ty) = self.bundle.ir.types.iter().find(|ty| ty.name == *name) else {
+                    return self.emit_ambient_shape_destructure(
+                        out,
+                        declared_bindings,
+                        value,
+                        name,
+                        args,
+                        indent,
+                        bindings,
+                        binding_types,
+                        used_locals,
+                    );
+                };
                 declared_bindings
                     .iter()
                     .map(|binding| {
@@ -6387,6 +6474,48 @@ impl<'a> SourceBodyEmitter<'a> {
                     binding_types,
                 })
             }
+            // `{ a, b as c }` over an anonymous shape: a LumeShape at runtime,
+            // read field by field, each nested pattern matched in turn.
+            ast::Pattern::Record { path, fields, .. }
+                if path.is_empty() && matches!(value_ty, ir::Type::Record(_)) =>
+            {
+                let ir::Type::Record(shape_fields) = value_ty else {
+                    return None;
+                };
+                let mut matched = MatchedCase {
+                    condition: "true".to_string(),
+                    bindings: parent_bindings.clone(),
+                    binding_types: parent_binding_types.clone(),
+                };
+                for (field_index, field) in fields.iter().enumerate() {
+                    let shape_field = shape_fields
+                        .iter()
+                        .find(|candidate| candidate.name == field.name)?;
+                    let access = format!(
+                        "(({}) ((lume.core.LumeShape) {value}).get({}))",
+                        self.names.value_type(&shape_field.ty),
+                        java_string_literal(&shape_field.name)
+                    );
+                    let nested = self.match_case_pattern(
+                        &field.pattern,
+                        &access,
+                        &shape_field.ty,
+                        index + field_index + 1,
+                        &matched.bindings,
+                        &matched.binding_types,
+                    )?;
+                    if nested.condition != "true" {
+                        matched.condition = if matched.condition == "true" {
+                            nested.condition
+                        } else {
+                            format!("({}) && ({})", matched.condition, nested.condition)
+                        };
+                    }
+                    matched.bindings = nested.bindings;
+                    matched.binding_types = nested.binding_types;
+                }
+                Some(matched)
+            }
             ast::Pattern::Record { path, fields, .. } => {
                 let case_name = path.last().map(String::as_str).or_else(|| match value_ty {
                     ir::Type::Named { name, .. } => Some(name.as_str()),
@@ -6602,18 +6731,53 @@ impl<'a> SourceBodyEmitter<'a> {
                     .cloned()
                     .zip(args.iter().cloned())
                     .collect::<HashMap<_, _>>();
-                Some(
+                let members = if ty.unpack.is_empty() {
                     ty.fields
                         .iter()
                         .filter(|field| field.visibility == Visibility::Default)
-                        .map(|field| {
-                            let member = java_member_name(&field.name);
-                            let access = if ty.kind == TypeKind::Record {
-                                format!("{value}.{member}()")
-                            } else {
-                                format!("{value}.{member}")
-                            };
-                            (substitute_java_emit_type(&field.ty, &subst), access)
+                        .map(|field| field.name.clone())
+                        .collect::<Vec<_>>()
+                } else {
+                    ty.unpack.clone()
+                };
+                let support = JavaIrSupport::new(self.bundle, self.function, self.names);
+                Some(
+                    members
+                        .iter()
+                        .map(|member_name| {
+                            let member = java_member_name(member_name);
+                            match ty.fields.iter().find(|field| field.name == *member_name) {
+                                Some(field) => {
+                                    let access = if ty.kind == TypeKind::Record {
+                                        format!("{value}.{member}()")
+                                    } else {
+                                        format!("{value}.{member}")
+                                    };
+                                    (substitute_java_emit_type(&field.ty, &subst), access)
+                                }
+                                // A getter or parameterless method listed by `unpack`.
+                                None => {
+                                    let return_ty = ty
+                                        .methods
+                                        .iter()
+                                        .filter_map(|id| self.bundle.ir.function(*id))
+                                        .find(|function| {
+                                            function.name == *member_name
+                                                && (function.getter || function.params.is_empty())
+                                        })
+                                        .map(|function| {
+                                            substitute_java_emit_type(&function.return_ty, &subst)
+                                        })
+                                        .or_else(|| {
+                                            support.getter_return_type_for_receiver(
+                                                value_ty,
+                                                member_name,
+                                            )
+                                        })
+                                        .unwrap_or(ir::Type::Unknown);
+                                    (return_ty, format!("{value}.{member}()"))
+                                }
+                            }
                         })
                         .collect(),
                 )
@@ -6637,8 +6801,22 @@ impl<'a> SourceBodyEmitter<'a> {
             .map(|param| param.name.clone())
             .zip(args.iter().cloned())
             .collect::<HashMap<_, _>>();
+        let fields = ambient_declaration_fields(declaration);
+        let ordered = match &declaration.unpack {
+            Some(unpack) => unpack
+                .names
+                .iter()
+                .filter_map(|name| {
+                    fields
+                        .iter()
+                        .find(|(field, _)| *field == name.name)
+                        .cloned()
+                })
+                .collect(),
+            None => fields,
+        };
         Some(
-            ambient_declaration_fields(declaration)
+            ordered
                 .into_iter()
                 .map(|(field_name, ty)| {
                     (
@@ -6954,22 +7132,51 @@ impl<'a> SourceBodyEmitter<'a> {
         parent_bindings: &HashMap<String, String>,
         parent_binding_types: &HashMap<String, ir::Type>,
     ) -> Option<MatchedCase> {
-        let ty = self
-            .bundle
-            .ir
-            .types
-            .iter()
-            .find(|ty| ty.name == type_name)?;
-        if !matches!(
-            ty.kind,
-            TypeKind::Class | TypeKind::Record | TypeKind::Object | TypeKind::Enum
-        ) {
-            return None;
-        }
+        let (kind, type_param_count, ty_fields) =
+            match self.bundle.ir.types.iter().find(|ty| ty.name == type_name) {
+                Some(ty) => {
+                    if !matches!(
+                        ty.kind,
+                        TypeKind::Class | TypeKind::Record | TypeKind::Object | TypeKind::Enum
+                    ) {
+                        return None;
+                    }
+                    (
+                        ty.kind,
+                        ty.type_params.len(),
+                        ty.fields
+                            .iter()
+                            .map(|field| (field.name.clone(), field.ty.clone()))
+                            .collect::<Vec<_>>(),
+                    )
+                }
+                // `{ left, right }` over a stdlib shape such as `Zipped`: a
+                // generated `lume.core` record whose fields are accessors.
+                None => {
+                    let declaration = crate::stdlib::type_declaration(type_name, TypeKind::Record)?;
+                    let subst = match value_ty {
+                        ir::Type::Named { name, args } if name == type_name => declaration
+                            .type_params
+                            .iter()
+                            .map(|param| param.name.clone())
+                            .zip(args.iter().cloned())
+                            .collect::<HashMap<_, _>>(),
+                        _ => HashMap::new(),
+                    };
+                    (
+                        TypeKind::Record,
+                        declaration.type_params.len(),
+                        ambient_declaration_fields(&declaration)
+                            .into_iter()
+                            .map(|(name, ty)| (name, substitute_java_emit_type(&ty, &subst)))
+                            .collect(),
+                    )
+                }
+            };
         let java_type = self.names.named_type(type_name);
         let target_ty = ir::Type::Named {
             name: type_name.to_string(),
-            args: vec![ir::Type::Unknown; ty.type_params.len()],
+            args: vec![ir::Type::Unknown; type_param_count],
         };
         let value = self.pattern_test_value(value, value_ty, &target_ty);
         let case_local = self.synthetic_name("match", "case", index);
@@ -6984,18 +7191,17 @@ impl<'a> SourceBodyEmitter<'a> {
         let mut bindings = parent_bindings.clone();
         let mut binding_types = parent_binding_types.clone();
         for field_pattern in fields {
-            let field = ty
-                .fields
+            let (field_name, field_ty) = ty_fields
                 .iter()
-                .find(|field| field.name == field_pattern.name)?;
-            let member = java_member_name(&field.name);
-            let access = match ty.kind {
+                .find(|(name, _)| *name == field_pattern.name)?;
+            let member = java_member_name(field_name);
+            let access = match kind {
                 TypeKind::Record => format!("{case_local}.{member}()"),
                 TypeKind::Enum => format!(
                     "(({}) lume.core.LumeRuntime.patternField({}, {}))",
-                    self.names.value_type(&field.ty),
+                    self.names.value_type(field_ty),
                     case_local,
-                    java_string_literal(&field.name)
+                    java_string_literal(field_name)
                 ),
                 _ => format!("{case_local}.{member}"),
             };
@@ -7004,7 +7210,7 @@ impl<'a> SourceBodyEmitter<'a> {
                 ast::Pattern::Binding { name, .. } => {
                     if name != "_" {
                         bindings.insert(name.clone(), access);
-                        binding_types.insert(name.clone(), field.ty.clone());
+                        binding_types.insert(name.clone(), field_ty.clone());
                     }
                 }
                 ast::Pattern::Literal { value, .. } => conditions.push(format!(
@@ -7015,7 +7221,7 @@ impl<'a> SourceBodyEmitter<'a> {
                     let matched = self.match_case_pattern(
                         pattern,
                         &access,
-                        &field.ty,
+                        field_ty,
                         index + conditions.len(),
                         &bindings,
                         &binding_types,
@@ -10584,8 +10790,11 @@ impl<'a> SourceBodyEmitter<'a> {
                     java_type_name(case)
                 ))
             }
-            [owner] if owner == "Pair" && !self.declares_type(owner) => {
-                Some(format!("new lume.core.Pair<>({joined})"))
+            [owner]
+                if matches!(owner.as_str(), "Pair" | "Entry" | "Indexed" | "Zipped")
+                    && !self.declares_type(owner) =>
+            {
+                Some(format!("new lume.core.{owner}<>({joined})"))
             }
             [owner] if owner == "Vector" => Some(format!("lume.core.LumeVector.of({joined})")),
             [owner] if owner == "LinkedList" => {
@@ -13892,21 +14101,18 @@ fn java_named_builtin_value(name: &str) -> Option<String> {
 }
 
 fn is_core_accessor_backed_type(name: &str) -> bool {
-    matches!(name, "InvalidIndex" | "ReflectionError" | "Pair")
+    matches!(
+        name,
+        "InvalidIndex" | "ReflectionError" | "Pair" | "Entry" | "Indexed" | "Zipped"
+    )
 }
 
-/// The `{ key K, value V }` entry type a map yields.
+/// The `Entry[K, V]` shape a map yields.
 fn map_entry_ir_type(key: ir::Type, value: ir::Type) -> ir::Type {
-    ir::Type::Record(vec![
-        ir::NamedType {
-            name: "key".to_string(),
-            ty: key,
-        },
-        ir::NamedType {
-            name: "value".to_string(),
-            ty: value,
-        },
-    ])
+    ir::Type::Named {
+        name: "Entry".to_string(),
+        args: vec![key, value],
+    }
 }
 
 fn is_reflection_type(name: &str) -> bool {

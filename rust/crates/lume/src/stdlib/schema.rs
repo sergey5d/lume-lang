@@ -3,8 +3,8 @@
 use crate::{
     ast::{
         self, CallableBody, EnumCaseDecl, Expr, FieldDecl, FunctionDecl, GenericCondition, Item,
-        MethodDecl, Param, RecordTypeField, TypeAliasDecl, TypeDecl, TypeKind, TypeMember,
-        TypeParam, TypeRef, Visibility,
+        MethodDecl, Param, TypeAliasDecl, TypeDecl, TypeKind, TypeMember, TypeParam, TypeRef,
+        UnpackDecl, UnpackName, Visibility,
     },
     source::{LineColumn, Span},
 };
@@ -39,21 +39,6 @@ pub(crate) fn option(item: TypeRef) -> TypeRef {
 
 pub(crate) fn result(value: TypeRef, error: TypeRef) -> TypeRef {
     applied("Result", vec![value, error])
-}
-
-/// An anonymous shape type such as `{ key K, value V }`.
-pub(crate) fn record(fields: Vec<(&str, TypeRef)>) -> TypeRef {
-    TypeRef::Record {
-        fields: fields
-            .into_iter()
-            .map(|(name, ty)| RecordTypeField {
-                name: name.into(),
-                ty,
-                span: span(),
-            })
-            .collect(),
-        span: span(),
-    }
 }
 
 pub(crate) fn callback(params: Vec<TypeRef>, ret: TypeRef) -> TypeRef {
@@ -239,6 +224,21 @@ pub(crate) fn declaration(
         mixins: Vec::new(),
         mixin_initializers: Vec::new(),
         members,
+        unpack: None,
+        span: span(),
+    }
+}
+
+/// `unpack(a, b)` for a stdlib shape.
+pub(super) fn unpack(names: &[&str]) -> UnpackDecl {
+    UnpackDecl {
+        names: names
+            .iter()
+            .map(|name| UnpackName {
+                name: (*name).to_string(),
+                span: span(),
+            })
+            .collect(),
         span: span(),
     }
 }

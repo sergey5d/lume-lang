@@ -423,6 +423,7 @@ fn java_library_local_placeholder_items(
                 mixins: Vec::new(),
                 mixin_initializers: Vec::new(),
                 members: Vec::new(),
+                unpack: None,
                 span,
             })
         })
@@ -460,6 +461,7 @@ fn java_library_type_decl(
         members: java_library_members(external_class, exposed_names, span),
         mixins: Vec::new(),
         mixin_initializers: Vec::new(),
+        unpack: None,
         span,
     }
 }
@@ -2075,6 +2077,9 @@ fn java_builtin_lume_type_name(base: &str, arg_count: usize) -> Option<&'static 
         "java.util.Optional" | "lume.core.Option" | "Option" if arg_count == 1 => Some("Option"),
         "lume.core.Result" | "Result" if arg_count == 2 => Some("Result"),
         "lume.core.Pair" | "Pair" if arg_count == 2 => Some("Pair"),
+        "lume.core.Entry" | "Entry" if arg_count == 2 => Some("Entry"),
+        "lume.core.Zipped" | "Zipped" if arg_count == 2 => Some("Zipped"),
+        "lume.core.Indexed" | "Indexed" if arg_count == 1 => Some("Indexed"),
         "lume.core.Either" | "Either" if arg_count == 2 => Some("Either"),
         "lume.core.LumeArray" | "Array" if arg_count == 1 => Some("Array"),
         _ => None,
@@ -2299,6 +2304,16 @@ mod tests {
                 "examples/features/mixin_collections.lum",
                 "examples.mixin_collections.Mixin_collectionsMain",
                 "collection mixins ok\n",
+            ),
+            (
+                "examples/features/collection_shapes.lum",
+                "examples.collection_shapes.Collection_shapesMain",
+                "a 1\nb 2\n0 x\n1 y\nk1 10\nk2 20\n3 three\nz 9\np 5\n2 three\n",
+            ),
+            (
+                "examples/features/unpack.lum",
+                "examples.unpack.UnpackMain",
+                "7 Ada Lovelace\n30\nat 10 20\n1 one\n2 two\n12\nmatched getter\n3 10 7\n[3,7]\n",
             ),
         ] {
             let source = root.join(path);
@@ -3133,7 +3148,7 @@ fn main() -> Unit {
     entries [Str: Int] = ["one": 1, "two": 2]
     copy [Str: Int] = [...entries]
     merged [Str: Int] = [...copy, "three": 3]
-    entryList [{ key Str, value Int }] = [...merged.entries()]
+    entryList [Entry[Str, Int]] = [...merged.entries()]
     keys [Str] = merged.keys()
     empty [Str: Int] = []
     println(entries.size, copy.size, merged.size, entryList.size, keys.size, empty.size)
@@ -3328,7 +3343,7 @@ module demo/zipwithindex
 
 fn main() -> Unit {
     values [Str] = ["first", "second"]
-    for let (value Str, index Int) <- values.zipWithIndex() {
+    for let (value, index) <- values.zipWithIndex() {
         println(index, value)
     }
 }
@@ -3342,8 +3357,8 @@ fn main() -> Unit {
         let module = fs::read_to_string(out.join("demo/zipwithindex/ZipwithindexModule.java"))
             .expect("read module");
         assert!(module.contains(".zipWithIndex()"));
-        assert!(module.contains(".get(\"item\")"), "{module}");
-        assert!(module.contains(".get(\"index\")"), "{module}");
+        assert!(module.contains(".item()"), "{module}");
+        assert!(module.contains(".index()"), "{module}");
         assert!(!module.contains("__block"), "{module}");
 
         let mut sources = core_runtime_sources();
@@ -8045,14 +8060,14 @@ interface Identified with Eq[Identified] {
     fn code() -> Int
 }
 
-class Entry with Identified {
+class Ticket with Identified {
     value Int
 
     fn code() -> Int = this.value
     fn equals(other Identified) -> Bool = this.value == other.code()
 }
 
-class AlternateEntry with Identified {
+class AlternateTicket with Identified {
     value Int
 
     fn code() -> Int = this.value
@@ -8063,11 +8078,11 @@ shape Box[T] {
     value T
 }
 
-shape PrivateEntry with Eq[PrivateEntry] {
+shape PrivateTicket with Eq[PrivateTicket] {
     id Int
     private note Str = "hidden"
 
-    fn equals(other PrivateEntry) -> Bool = this.id == other.id
+    fn equals(other PrivateTicket) -> Bool = this.id == other.id
 }
 
 shape PrivateHashKey with Hashed[PrivateHashKey] {
@@ -8099,17 +8114,17 @@ fn main() -> Unit {
     println(first == reordered)
     println(Point(1, "one") == ReorderedPoint("one", 1))
 
-    println(PrivateEntry(1) == PrivateEntry(1))
-    println(PrivateEntry(1) != PrivateEntry(2))
+    println(PrivateTicket(1) == PrivateTicket(1))
+    println(PrivateTicket(1) != PrivateTicket(2))
     hashKeys [PrivateHashKey: Str] = []
     hashKeys[PrivateHashKey(7, "left")] := "found"
     println(hashKeys[PrivateHashKey(7, "right")] !)
 
     println(Account(1) == Account(1))
     println(Account(1) != Account(2))
-    left Identified = Entry(1)
-    right Identified = AlternateEntry(1)
-    sameClass Identified = Entry(1)
+    left Identified = Ticket(1)
+    right Identified = AlternateTicket(1)
+    sameClass Identified = Ticket(1)
     println(left == right)
     println(left == right)
     println(left == sameClass)
@@ -8145,14 +8160,14 @@ fn main() -> Unit {
         assert!(!generic.contains("Eq<Box<T>>"));
         assert!(!generic.contains("Hashed<"));
 
-        let private_entry = fs::read_to_string(out.join("demo/shapevalue/PrivateEntry.java"))
-            .expect("read generated PrivateEntry");
-        assert!(private_entry.contains("implements Eq<PrivateEntry>, LumeTyped"));
-        assert!(private_entry.contains("public Boolean equals(PrivateEntry "));
-        assert!(private_entry.contains("return Boolean.TRUE.equals(this.equals(that))"));
-        assert!(!private_entry.contains("Objects.equals(this.note, that.note)"));
-        assert!(private_entry.contains("public int hashCode()"));
-        assert!(private_entry.contains("return 0;"));
+        let private_ticket = fs::read_to_string(out.join("demo/shapevalue/PrivateTicket.java"))
+            .expect("read generated PrivateTicket");
+        assert!(private_ticket.contains("implements Eq<PrivateTicket>, LumeTyped"));
+        assert!(private_ticket.contains("public Boolean equals(PrivateTicket "));
+        assert!(private_ticket.contains("return Boolean.TRUE.equals(this.equals(that))"));
+        assert!(!private_ticket.contains("Objects.equals(this.note, that.note)"));
+        assert!(private_ticket.contains("public int hashCode()"));
+        assert!(private_ticket.contains("return 0;"));
 
         let private_hash_key = fs::read_to_string(out.join("demo/shapevalue/PrivateHashKey.java"))
             .expect("read generated PrivateHashKey");
@@ -8178,9 +8193,9 @@ fn main() -> Unit {
         assert!(account.contains("public Boolean equals(Account "));
         assert!(account.contains("public boolean equals(Object other)"));
 
-        let entry = fs::read_to_string(out.join("demo/shapevalue/Entry.java"))
-            .expect("read generated Entry");
-        assert!(entry.contains("public boolean equals(Object other)"));
+        let ticket = fs::read_to_string(out.join("demo/shapevalue/Ticket.java"))
+            .expect("read generated Ticket");
+        assert!(ticket.contains("public boolean equals(Object other)"));
 
         let module = fs::read_to_string(out.join("demo/shapevalue/ShapevalueModule.java"))
             .expect("read generated module");
@@ -10592,7 +10607,9 @@ public final class Router implements RoutingApi<Router> {
         let mut sources = Vec::new();
         collect_java_source_files(&runtime_dir, &mut sources).expect("collect core java");
 
-        for source_name in ["Option", "Result", "Either", "Pair"] {
+        for source_name in [
+            "Option", "Result", "Either", "Pair", "Entry", "Indexed", "Zipped",
+        ] {
             let source = repo_root.join(format!(
                 "lume/core/src/main/lume/lume/core/{source_name}.lum"
             ));
