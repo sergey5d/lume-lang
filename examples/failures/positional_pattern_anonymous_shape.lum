@@ -1,4 +1,6 @@
-# FAIL_REGEX: .*anonymous shape '\{p Int, q Int\}' has no positional form; destructure it by name: `let \{ p, q \} = value`.*
+# FAIL_REGEX:
+# .*anonymous shape '\{p Int, q Int\}' has no positional form; destructure it by name: `let \{ p, q \} = value`.*
+
 # An anonymous shape has no declared order, so it destructures by name only.
 fn main {
     let (p, q) = { p: 1, q: 2 }

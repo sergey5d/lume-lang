@@ -1,3 +1,6 @@
+# FAIL_REGEX:
+# .*private field 'value' has no initializer.*
+
 # private fields with inferred type require an initializer
 
 class Bad {

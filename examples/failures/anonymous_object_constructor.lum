@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*anonymous objects cannot declare constructors; initialize fields in the object body.*
 
 value = object {

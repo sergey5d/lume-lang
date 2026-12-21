@@ -1,4 +1,5 @@
-# FAIL_REGEX: .*only classes and shapes declare unpack; interface 'Named' has no positional form.*
+# FAIL_REGEX:
+# .*only classes and shapes declare unpack; interface 'Named' has no positional form.*
 interface Named {
     get name -> Str
 

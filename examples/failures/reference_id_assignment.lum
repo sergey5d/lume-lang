@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*'referenceId' is read-only synthetic metadata and cannot be assigned.*
 
 class User {

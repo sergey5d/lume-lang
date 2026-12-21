@@ -12209,19 +12209,26 @@ $name
                 continue;
             }
 
-            if expected_output.is_none()
-                && expected_test_output.is_none()
-                && expected_failure.is_none()
-                && expected_failure_regex.is_none()
-            {
-                continue;
-            }
-
             let relative = path
                 .strip_prefix(&root)
                 .unwrap_or(&path)
                 .display()
                 .to_string();
+            if expected_output.is_none()
+                && expected_test_output.is_none()
+                && expected_failure.is_none()
+                && expected_failure_regex.is_none()
+            {
+                // A failure fixture without a header would be skipped silently
+                // and never checked; the header must stand alone on its line.
+                if include_failures && relative.starts_with("examples/failures/") {
+                    failures.push(format!(
+                        "{}\nfailure example declares no `# FAIL:` or `# FAIL_REGEX:` header (the header stands alone on its line; the expected text follows on `#` lines)",
+                        relative
+                    ));
+                }
+                continue;
+            }
             if let Some(expected) = expected_failure {
                 if !include_failures {
                     continue;

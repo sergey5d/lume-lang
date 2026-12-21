@@ -1,5 +1,5 @@
-# EXPECT_ERROR:
-# shape equality requires identical fields
+# FAIL_REGEX:
+# .*shape equality requires identical fields.*
 
 shape Point {
     x Int

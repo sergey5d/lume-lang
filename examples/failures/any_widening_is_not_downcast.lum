@@ -1,5 +1,5 @@
-# EXPECT_ERROR:
-# constructor argument has type 'Any' but constructor parameter expects 'Str'
+# FAIL_REGEX:
+# .*constructor argument has type 'Any' but constructor parameter expects 'Str'.*
 
 class User {
     name Str

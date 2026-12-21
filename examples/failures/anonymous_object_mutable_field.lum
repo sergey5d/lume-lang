@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*anonymous object field 'count' cannot be mutable; use a named class when the object owns mutable state.*
 
 value = object {

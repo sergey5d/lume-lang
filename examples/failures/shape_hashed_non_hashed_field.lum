@@ -1,5 +1,5 @@
-# EXPECT_ERROR:
-# does not satisfy generic bound 'Hashed'
+# FAIL_REGEX:
+# .*does not satisfy generic bound 'Hashed\[Snapshot\]'.*
 
 class MutableReference {
     value Int

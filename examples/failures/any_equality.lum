@@ -1,5 +1,5 @@
-# EXPECT_ERROR:
-# narrow the value before comparing it
+# FAIL_REGEX:
+# .*narrow the value before comparing it.*
 
 fn main {
     unknown Any = 5

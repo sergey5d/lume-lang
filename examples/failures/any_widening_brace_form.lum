@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
-# 'Any' is an explicit widening expression, not a constructor
+# FAIL_REGEX:
+# .*'Any' is an explicit widening expression, not a constructor.*
 
 value = Any { value: 1 }

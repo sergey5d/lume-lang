@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*discarded expression has no effect.*
 
 fn answer = 42

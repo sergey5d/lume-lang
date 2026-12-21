@@ -1,4 +1,5 @@
-# FAIL_REGEX: .*'Point' already declares unpack; a type has one positional contract.*
+# FAIL_REGEX:
+# .*'Point' already declares unpack; a type has one positional contract.*
 shape Point {
     x Int
     y Int
