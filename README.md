@@ -136,7 +136,7 @@ public shape Order {
     quantity Int
     unitPrice Decimal
 
-    get total -> Decimal = quantity.toDecimal() * unitPrice
+    total -> Decimal = quantity.toDecimal() * unitPrice
 }
 
 public shape OrderBatch {
@@ -150,7 +150,7 @@ shape CustomerSummary {
 }
 
 interface OrderSource {
-    get name -> Str
+    name -> Str
     fn load -> Result[[Order], Str]
 }
 

@@ -10367,8 +10367,8 @@ mod tests {
             class Counter {
                 value Int
 
-                get doubled -> Int = this.value * 2
-                get quadrupled -> Int = doubled * 2
+                doubled -> Int = this.value * 2
+                quadrupled -> Int = doubled * 2
             }
 
             fn run() -> Int {
@@ -10388,8 +10388,8 @@ mod tests {
         let program = lower_inline(
             r#"
             class Factory {
-                get creator -> fn(Int) -> Int = (value Int) => value + 1
-                get implicitCall -> Int = creator(4)
+                creator -> fn(Int) -> Int = (value Int) => value + 1
+                implicitCall -> Int = creator(4)
             }
 
             fn run() -> Int {
@@ -13240,11 +13240,11 @@ fn main() -> Unit {
         let program = lower_inline(
             r#"
             interface Identified[T] {
-                get id -> T
+                id -> T
             }
 
             interface Labeled {
-                get label -> Str
+                label -> Str
             }
 
             class User with Identified[Int] {

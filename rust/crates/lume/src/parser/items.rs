@@ -421,7 +421,7 @@ impl<'a> Parser<'a> {
             let mut fields = Vec::new();
             while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
                 if self.at_keyword(Keyword::Fn)
-                    || self.at_keyword(Keyword::Get)
+                    || self.starts_getter_decl()
                     || self.starts_callable_decl()
                 {
                     self.error_at_current(
@@ -605,7 +605,7 @@ impl<'a> Parser<'a> {
         } else if self.callable_body_starts_here(false, false) {
             None
         } else {
-            self.parse_return_type_without_arrow("fn", &name, !params.is_empty())
+            self.parse_return_type_without_arrow(&name, !params.is_empty())
         };
         let body = self.parse_callable_body()?;
         let end = body.span();
@@ -734,6 +734,7 @@ impl<'a> Parser<'a> {
                     self.previous_span(),
                 ));
             }
+            self.consume_retired_get_keyword();
             match self.current_kind() {
                 TokenKind::Keyword(Keyword::Mix | Keyword::Use) => {
                     let start = self.current_span();
@@ -862,7 +863,9 @@ impl<'a> Parser<'a> {
                         unpack = Some(decl);
                     }
                 }
-                TokenKind::Keyword(Keyword::Fn) | TokenKind::Keyword(Keyword::Get) => {
+                TokenKind::Keyword(Keyword::Fn) | TokenKind::Identifier
+                    if self.at_keyword(Keyword::Fn) || self.starts_getter_decl() =>
+                {
                     let body_method_error = match kind {
                         TypeKind::Annotation => Some(format!(
                             "annotation '{}' cannot declare methods; annotations are data-only metadata shapes",
@@ -1325,13 +1328,13 @@ impl<'a> Parser<'a> {
     ) -> Option<MethodDecl> {
         let (start, getter) = if self.match_function_keyword() {
             (self.previous_span(), false)
-        } else if self.match_keyword(Keyword::Get) {
-            (self.previous_span(), true)
+        } else if self.starts_getter_decl() {
+            (self.current_span(), true)
         } else {
             let span = self.current_span();
             self.error_at_current(
                 "missing_fn",
-                "method declarations require 'fn'; getter declarations require 'get'",
+                "method declarations require 'fn'; write `fn name(...) -> Type`, or `name -> Type` for a getter",
             );
             (span, false)
         };
@@ -1350,27 +1353,11 @@ impl<'a> Parser<'a> {
             name_span
         };
         let has_parameter_list = self.at(TokenKind::LParen);
-        let getter_parameter_list =
-            getter && has_parameter_list && spans_touch(head_end, self.current_span());
-        if getter_parameter_list {
-            self.diagnostics.push(
-                Diagnostic::error(
-                    "getter_parameter_list",
-                    format!("getter '{}' cannot declare a parameter list", name),
-                    self.current_span(),
-                )
-                .with_help(format!(
-                    "use `fn {}(...)` for a method or `get {} -> Type` for a getter",
-                    name, name
-                )),
-            );
-        }
+        let _ = head_end;
         // A method's empty parameter list is optional on declarations:
-        // `fn name T` declares a zero-parameter method, called as `name()`.
-        let params = if getter_parameter_list {
-            self.parse_param_list()?;
-            Vec::new()
-        } else if getter || !has_parameter_list {
+        // `fn name -> T` declares a zero-parameter method, called as `name()`.
+        // A getter is recognized by the arrow after its name and never has one.
+        let params = if getter || !has_parameter_list {
             Vec::new()
         } else {
             self.parse_param_list()?
@@ -1381,27 +1368,8 @@ impl<'a> Parser<'a> {
         } else if self.callable_body_starts_here(signature_only, getter) {
             None
         } else {
-            let keyword = if getter { "get" } else { "fn" };
-            self.parse_return_type_without_arrow(keyword, &name, has_parameter_list)
+            self.parse_return_type_without_arrow(&name, has_parameter_list)
         };
-        if getter && return_type.is_none() {
-            if name.chars().next().is_some_and(char::is_uppercase) {
-                self.diagnostics.push(Diagnostic::error(
-                    "get_field_name",
-                    "get starts a getter; a field cannot be named get",
-                    start,
-                ));
-            } else {
-                self.diagnostics.push(Diagnostic::error(
-                    "getter_return_type_required",
-                    format!(
-                        "getter '{}' requires an explicit return type; write `get {} -> Type = ...`",
-                        name, name
-                    ),
-                    self.current_span(),
-                ));
-            }
-        }
         if getter && !generic_clause.params.is_empty() {
             self.diagnostics.push(Diagnostic::error(
                 "generic_getter",
@@ -1423,6 +1391,12 @@ impl<'a> Parser<'a> {
             Some(body)
         } else if signature_only {
             None
+        } else if getter {
+            self.error_at_current(
+                "expected_getter_body",
+                format!("getter '{name}' needs a body; write `{name} -> Type = expression` or a `{{ ... }}` block"),
+            );
+            return None;
         } else {
             self.error_at_current("expected_method_body", "expected method body");
             return None;
@@ -1454,12 +1428,13 @@ impl<'a> Parser<'a> {
         let start = self.current_span();
         let mutable = self.match_keyword(Keyword::Var);
         let (name, name_span) = self.expect_data_name("expected field name")?;
-        if name == "get" {
+        if mutable && self.at(TokenKind::Arrow) {
             self.diagnostics.push(Diagnostic::error(
-                "get_field_name",
-                "get starts a getter; a field cannot be named get",
-                name_span,
+                "mutable_getter",
+                format!("a getter is read-only; remove 'var' from `{name} -> Type`"),
+                start.cover(name_span),
             ));
+            return None;
         }
 
         let ty = if self.can_start_type_ref() {

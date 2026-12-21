@@ -8,11 +8,11 @@ public shape RegexError {
 public class RegexMatch {
     private new() {}
 
-    get text -> Str = panic("RegexMatch is provided by the active runtime")
-    get start -> Int = panic("RegexMatch is provided by the active runtime")
-    get end -> Int = panic("RegexMatch is provided by the active runtime")
-    get groups -> [Str?] = panic("RegexMatch is provided by the active runtime")
-    get groupMap -> [Str: Str] = panic("RegexMatch is provided by the active runtime")
+    text -> Str = panic("RegexMatch is provided by the active runtime")
+    start -> Int = panic("RegexMatch is provided by the active runtime")
+    end -> Int = panic("RegexMatch is provided by the active runtime")
+    groups -> [Str?] = panic("RegexMatch is provided by the active runtime")
+    groupMap -> [Str: Str] = panic("RegexMatch is provided by the active runtime")
 
     fn group(index Int) -> Str? = panic("RegexMatch is provided by the active runtime")
     fn group(name Str) -> Str? = panic("RegexMatch is provided by the active runtime")

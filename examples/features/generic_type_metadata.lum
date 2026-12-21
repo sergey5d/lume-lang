@@ -4,7 +4,7 @@
 module examples/generic_type_metadata
 
 interface Named {
-    get name -> Str
+    name -> Str
 }
 
 class User with Named {

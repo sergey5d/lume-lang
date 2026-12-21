@@ -25,7 +25,7 @@ class Host {
     fn readGetter -> Int {
         obj = object {
             fn read -> Int = p
-            get p -> Int = 43
+            p -> Int = 43
         }
         obj.read()
     }

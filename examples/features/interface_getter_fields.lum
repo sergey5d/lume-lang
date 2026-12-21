@@ -4,7 +4,7 @@
 # 9
 
 interface Identified[T] {
-    get id -> T
+    id -> T
 }
 
 class User with Identified[Int] {

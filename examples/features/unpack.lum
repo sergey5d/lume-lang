@@ -19,7 +19,7 @@ class User {
     lastName Str
     private passwordHash Str = "secret"
 
-    get fullName -> Str = firstName + " " + lastName
+    fullName -> Str = firstName + " " + lastName
 
     unpack(id, fullName)
 }
@@ -36,7 +36,7 @@ class Interval {
     lo Int
     hi Int
 
-    get length -> Int = hi - lo
+    length -> Int = hi - lo
 
     unpack(lo, hi, length)
 }

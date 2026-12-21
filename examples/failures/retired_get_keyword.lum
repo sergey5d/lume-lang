@@ -1,0 +1,12 @@
+# FAIL_REGEX:
+# .*the get keyword was retired; a getter is `doubled -> Type`, written without a keyword.*
+
+# A getter is declared by the arrow after its name; there is no keyword.
+class Box {
+    value Int
+    get doubled -> Int = value * 2
+}
+
+fn main {
+    println(Box(21).doubled)
+}

@@ -1,7 +1,7 @@
 module examples/mixins_support
 
 public interface Counted {
-    get count -> Int
+    count -> Int
 }
 
 fn suffix -> Str = " imported"
@@ -11,7 +11,7 @@ public mixin CountParts with Counted {
 }
 
 mixin PrivateParts {
-    get label -> Str = "private implementation"
+    label -> Str = "private implementation"
 }
 
 internal mixin InternalParts with Counted {
