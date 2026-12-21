@@ -46,7 +46,7 @@ class RangeIterator with Iterator[Int] {
         this.step = step
     }
 
-    get hasNext -> Bool {
+    hasNext -> Bool {
         if this.step > 0 {
             return this.current < this.end
         }

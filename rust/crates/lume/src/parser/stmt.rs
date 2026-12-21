@@ -471,7 +471,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_plain_for_generator_binding(&mut self) -> Option<Binding> {
         const MESSAGE: &str = "for generator must bind a plain identifier or '_' before '<-'; use 'for let (...) <-' or 'for let { ... } <-' for irrefutable destructuring";
-        if !self.at(TokenKind::Identifier) && !self.at_keyword(Keyword::Get) {
+        if !self.at(TokenKind::Identifier) {
             self.error_at_current("invalid_for_generator", MESSAGE);
             return None;
         }
@@ -496,7 +496,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn is_binding_start(&self) -> bool {
-        self.at(TokenKind::Identifier) || self.at_keyword(Keyword::Get)
+        self.at(TokenKind::Identifier)
     }
 
     /// `yield value` or `yield ...iterable` inside a loop used as an expression.

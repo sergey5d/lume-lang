@@ -171,14 +171,12 @@ impl<'a> Parser<'a> {
         self.parse_type_ref()
     }
 
-    /// Parses a return type written without `->` (the pre-arrow spelling,
-    /// still accepted and rewritten by `lume fmt`).
+    /// Parses a return type written without `->`, the retired spelling that
+    /// `missing_return_arrow` reports. It never continues onto the next line:
+    /// a declaration ends at the newline and whatever follows, `fn name` or a
+    /// getter `name -> Type`, is the next member.
     pub(super) fn parse_optional_return_type(&mut self) -> Option<TypeRef> {
-        let same_line = !self.at(TokenKind::Newline);
-        self.skip_newlines();
-        // `fn name` on the next line is the following declaration, not a
-        // zero-parameter function return type.
-        if self.at_keyword(Keyword::Fn) && !same_line {
+        if self.at(TokenKind::Newline) {
             return None;
         }
         if self.can_start_type_ref() {
@@ -198,19 +196,14 @@ impl<'a> Parser<'a> {
     /// the rest of the declaration and later checks run.
     pub(super) fn parse_return_type_without_arrow(
         &mut self,
-        keyword: &str,
         name: &str,
         has_params: bool,
     ) -> Option<TypeRef> {
         let ty = self.parse_optional_return_type()?;
-        let message = if keyword == "get" {
-            format!("return types follow '->'; write `get {name} -> Type`")
-        } else {
-            let shape = if has_params { "(...)" } else { "" };
-            format!(
-                "return types follow '->'; write `fn {name}{shape} -> Type`, or omit the type for a function that returns Unit"
-            )
-        };
+        let shape = if has_params { "(...)" } else { "" };
+        let message = format!(
+            "return types follow '->'; write `fn {name}{shape} -> Type`, or omit the type for a function that returns Unit"
+        );
         self.diagnostics.push(Diagnostic::error(
             "missing_return_arrow",
             message,

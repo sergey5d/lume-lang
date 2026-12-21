@@ -539,7 +539,6 @@ impl<'a> Parser<'a> {
                 | Some(TokenKind::Keyword(Keyword::Private))
                 | Some(TokenKind::Keyword(Keyword::Public))
                 | Some(TokenKind::Keyword(Keyword::Fn))
-                | Some(TokenKind::Keyword(Keyword::Get))
         ) || self.starts_local_callable_decl_at(lookahead)
     }
 
@@ -601,8 +600,9 @@ impl<'a> Parser<'a> {
         while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
             let annotations = self.parse_annotations()?;
             let visibility = self.parse_visibility();
+            self.consume_retired_get_keyword();
             if self.at_keyword(Keyword::Fn)
-                || self.at_keyword(Keyword::Get)
+                || self.starts_getter_decl()
                 || self.starts_callable_decl()
             {
                 let method = self.parse_method_decl(annotations, visibility, false)?;
@@ -1626,7 +1626,6 @@ impl<'a> Parser<'a> {
             || self.at(TokenKind::Keyword(Keyword::Case))
             || self.at(TokenKind::Keyword(Keyword::Type))
             || self.at(TokenKind::Keyword(Keyword::When))
-            || self.at(TokenKind::Keyword(Keyword::Get))
         {
             let token = self.current().clone();
             self.advance();
@@ -1721,7 +1720,7 @@ impl<'a> Parser<'a> {
             return self.parse_interface_led_expr();
         }
         match self.current_kind() {
-            TokenKind::Identifier | TokenKind::Keyword(Keyword::Get) => {
+            TokenKind::Identifier => {
                 let token = self.current().clone();
                 self.advance();
                 if token.lexeme == "_" {

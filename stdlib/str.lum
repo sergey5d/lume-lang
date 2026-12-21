@@ -3,10 +3,10 @@
 # INTERPRETER
 
 public interface Str with Comparable[Str] {
-    get size -> Int
-    get isEmpty -> Bool
-    get nonEmpty -> Bool
-    get isBlank -> Bool
+    size -> Int
+    isEmpty -> Bool
+    nonEmpty -> Bool
+    isBlank -> Bool
     fn compareTo(other Str) -> Int
     fn charAt(index Int) -> Char?
     fn slice -> Str

@@ -16,9 +16,9 @@ interface MapApi[K with Hashed[K], V] with Iterable[Entry[K, V]] {
     fn forEach(f fn(K, V))
     fn get(key K) -> V?
     fn contains(key K) -> Bool
-    get size -> Int
-    get isEmpty -> Bool
-    get nonEmpty -> Bool
+    size -> Int
+    isEmpty -> Bool
+    nonEmpty -> Bool
     fn clear
     fn entries -> [Entry[K, V]]
     fn keys -> [K]

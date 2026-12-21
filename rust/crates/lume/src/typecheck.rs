@@ -16427,23 +16427,23 @@ fn main() -> Int {
         let cases = [
             (
                 "mixin_member_conflict",
-                "mixin A { get value -> Int = 1 }\nmixin B { get value -> Int = 2 }\nclass C { mix A\nmix B }",
+                "mixin A { value -> Int = 1 }\nmixin B { value -> Int = 2 }\nclass C { mix A\nmix B }",
             ),
             (
                 "incompatible_mixin_override",
-                "mixin A { get value -> Bool = true }\nclass C { mix A\nget value -> Int = 1 }",
+                "mixin A { value -> Bool = true }\nclass C { mix A\nvalue -> Int = 1 }",
             ),
             (
                 "mixin_member_kind_mismatch",
-                "mixin A { get value -> Int = 1 }\nclass C { mix A\nfn value() -> Int = 2 }",
+                "mixin A { value -> Int = 1 }\nclass C { mix A\nfn value() -> Int = 2 }",
             ),
             (
                 "mixin_member_kind_mismatch",
-                "mixin A { get value -> Int = 1 }\nclass C { mix A\nvalue Int }",
+                "mixin A { value -> Int = 1 }\nclass C { mix A\nvalue Int }",
             ),
             (
                 "missing_mixin_requirement",
-                "interface Sized { get size -> Int }\nmixin A with Sized { get nonEmpty -> Bool = this.size > 0 }\nclass C { mix A }",
+                "interface Sized { size -> Int }\nmixin A with Sized { nonEmpty -> Bool = this.size > 0 }\nclass C { mix A }",
             ),
             ("invalid_mixin_use", "class A {}\nclass C { mix A }"),
             (
@@ -16470,7 +16470,7 @@ fn main() -> Int {
             ),
             (
                 "assign_immutable",
-                "interface Sized { get size -> Int }\nmixin A with Sized { fn update() { this.size := 1 } }",
+                "interface Sized { size -> Int }\nmixin A with Sized { fn update() { this.size := 1 } }",
             ),
             (
                 "mixin_not_a_type",
@@ -17917,7 +17917,7 @@ class PublicReader with Reader {
         let program = parse_inline(
             r#"
 interface Identified[T] {
-    get id -> T
+    id -> T
 }
 
 class User with Identified[Int] {
@@ -17959,43 +17959,43 @@ fn main() -> Unit {
         for owner in ["class", "shape", "object"] {
             for (requirement, implementation, code) in [
                 (
-                    "get id -> Int",
+                    "id -> Int",
                     "private id Int = 1",
                     "missing_interface_member",
                 ),
                 (
-                    "get id -> Int",
+                    "id -> Int",
                     "internal id Int = 1",
                     "missing_interface_member",
                 ),
                 (
-                    "get id -> Int",
+                    "id -> Int",
                     "id Str = \"bad\"",
                     "invalid_interface_getter_field_type",
                 ),
                 (
-                    "get id -> Int",
-                    "get id -> Str = \"bad\"",
+                    "id -> Int",
+                    "id -> Str = \"bad\"",
                     "missing_interface_member",
                 ),
                 (
-                    "get id -> Int",
-                    "private get id -> Int = 1",
+                    "id -> Int",
+                    "private id -> Int = 1",
                     "missing_interface_member",
                 ),
                 (
-                    "get id -> Int",
-                    "internal get id -> Int = 1",
+                    "id -> Int",
+                    "internal id -> Int = 1",
                     "missing_interface_member",
                 ),
                 (
-                    "get id -> Int",
+                    "id -> Int",
                     "fn id() -> Int = 1",
                     "missing_interface_member",
                 ),
                 (
                     "fn id() -> Int",
-                    "get id -> Int = 1",
+                    "id -> Int = 1",
                     "missing_interface_member",
                 ),
                 ("fn id() -> Int", "id Int = 1", "missing_interface_member"),
@@ -18022,7 +18022,7 @@ fn main() -> Unit {
         let program = parse_inline(
             r#"
 interface Identified {
-    get id -> Int
+    id -> Int
 }
 
 class HiddenId with Identified {
@@ -18061,7 +18061,7 @@ class MethodId with Identified {
     fn field_backed_interface_getters_remain_read_only() {
         let program = parse_inline(
             r#"
-            interface Identified { get id -> Int }
+            interface Identified { id -> Int }
             class User with Identified { var id Int }
             fn main() {
                 user Identified = User(1)
@@ -21383,7 +21383,7 @@ fn main() -> Unit {
         let program = parse_inline(
             r#"
 interface Named {
-    get name -> Str
+    name -> Str
 }
 
 class Success { message Str }
@@ -24077,21 +24077,21 @@ type Second = First
         let program = parse_inline(
             r#"
 interface Named {
-    get label -> Str
+    label -> Str
 }
 
 class Item with Named {
     name Str
 
-    get label -> Str = this.name
-    get repeated -> Str = label + this.label
+    label -> Str = this.name
+    repeated -> Str = label + this.label
 }
 
 shape Point {
     x Int
     y Int
 
-    get total -> Int = this.x + this.y
+    total -> Int = this.x + this.y
 }
 
 fn main() -> Unit {
@@ -24112,11 +24112,11 @@ fn main() -> Unit {
         let program = parse_inline(
             r#"
 interface Accessors {
-    get counts -> [Str: Int]
-    get rows -> [[Int]]
-    get optionalValues -> [Int?]
-    get callbacks -> [fn(Int) -> Int]
-    get position -> { x Int, y Int }
+    counts -> [Str: Int]
+    rows -> [[Int]]
+    optionalValues -> [Int?]
+    callbacks -> [fn(Int) -> Int]
+    position -> { x Int, y Int }
 }
 
 class Values with Accessors {
@@ -24125,11 +24125,11 @@ class Values with Accessors {
     private storedOptionalValues [Int?] = []
     private storedCallbacks [fn(Int) -> Int] = []
 
-    get counts -> [Str: Int] = this.storedCounts
-    get rows -> [[Int]] = this.storedRows
-    get optionalValues -> [Int?] = this.storedOptionalValues
-    get callbacks -> [fn(Int) -> Int] = this.storedCallbacks
-    get position -> { x Int, y Int } = { x: 1, y: 2 }
+    counts -> [Str: Int] = this.storedCounts
+    rows -> [[Int]] = this.storedRows
+    optionalValues -> [Int?] = this.storedOptionalValues
+    callbacks -> [fn(Int) -> Int] = this.storedCallbacks
+    position -> { x Int, y Int } = { x: 1, y: 2 }
 }
 
 fn read(values Accessors) -> Unit {
@@ -24153,17 +24153,17 @@ fn read(values Accessors) -> Unit {
 type Nothing = Unit
 
 interface InvalidAccessors {
-    get ignored -> Unit
+    ignored -> Unit
 }
 
 class Worker {
-    get cleanup -> Unit = {}
+    cleanup -> Unit = {}
 }
 
 shape Marker {
     value Int
 
-    get empty -> Nothing = {}
+    empty -> Nothing = {}
 }
 "#,
         );
@@ -24182,12 +24182,12 @@ shape Marker {
             r#"
 interface Positioned {
     fn position() -> { x Int, y Int }
-    get label -> Str
+    label -> Str
 }
 
 class Located with Positioned {
     fn position() -> { x Int, y Int } = { x: 3, y: 4 }
-    get label -> Str = "point"
+    label -> Str = "point"
 }
 
 fn coordinate(value Positioned) -> Int = value.position().x
@@ -24213,17 +24213,17 @@ class FieldAndMethod {
 
 class FieldAndGetter {
     value Int
-    get value -> Int = this.value
+    value -> Int = this.value
 }
 
 class GetterAndMethod {
-    get status -> Str = "ready"
+    status -> Str = "ready"
     fn status(verbose Bool) -> Str = if verbose { "ready" } else { "" }
 }
 
 class RepeatedGetter {
-    get name -> Str = "first"
-    get name -> Str = "second"
+    name -> Str = "first"
+    name -> Str = "second"
 }
 "#,
         );
@@ -24429,7 +24429,7 @@ fn main(formatter Formatter) -> Unit {
             r#"
 class Item {
     label Str
-    get status -> Str = "ready"
+    status -> Str = "ready"
 }
 
 ext Item {
@@ -24459,8 +24459,8 @@ class Pair[L, R] {
     left L
     right R
 
-    get same[when L = R] -> L = left
-    get leftLabel[when L with Named] -> Str = left.label()
+    same[when L = R] -> L = left
+    leftLabel[when L with Named] -> Str = left.label()
 }
 
 fn main() -> Unit {
@@ -24493,7 +24493,7 @@ fn main() -> Unit {
             r#"
 class Item {
     name Str
-    get label -> Str = this.name
+    label -> Str = this.name
 }
 
 fn read(item Item) -> Str = item.label()
@@ -24515,8 +24515,8 @@ fn read(item Item) -> Str = item.label()
         let program = parse_inline(
             r#"
 class Factory {
-    get creator -> fn(Int) -> Int = (value Int) => value + 1
-    get implicitCall -> Int = creator(4)
+    creator -> fn(Int) -> Int = (value Int) => value + 1
+    implicitCall -> Int = creator(4)
 }
 
 fn read(factory Factory) -> Int = factory.creator(5)
@@ -24600,12 +24600,12 @@ class Counter {
     var count Int
     values [Int]
 
-    get incremented -> Int {
+    incremented -> Int {
         this.count += 1
         this.count
     }
 
-    get replaced -> Int {
+    replaced -> Int {
         this.values[0] := 2
         this.values[0]
     }
@@ -24657,7 +24657,7 @@ class User {
     id Int
     firstName Str
     private passwordHash Str = ""
-    get fullName -> Str = firstName
+    fullName -> Str = firstName
     unpack(id, fullName)
 }
 shape Point {
@@ -24719,7 +24719,7 @@ fn main {
                 "'label' is a method",
             ),
             (
-                "class Tag {\n    id Int\n    private get secret -> Int = id\n    unpack(id, secret)\n}\nfn main {}\n",
+                "class Tag {\n    id Int\n    private secret -> Int = id\n    unpack(id, secret)\n}\nfn main {}\n",
                 "private_unpack_member",
                 "unpack cannot list private getter 'secret'",
             ),

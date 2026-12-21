@@ -9,11 +9,11 @@ The lexer reserves these words for language grammar:
 ```txt
 annotation  as        break     case       class      continue
 defer       do        else      ext        false      fn
-for         get       if        interface  internal   is
-let         match     mix       mixin      module     object
-private     public    return    shape      then       true
-try         type      use       var        vararg     when
-while       with      yield
+for         if        interface internal   is         let
+match       mix       mixin     module     object     private
+public      return    shape     then       true       try
+type        use       var       vararg     when       while
+with        yield
 ```
 
 They are not ordinary identifiers. A grammar rule may explicitly reuse a
@@ -1557,8 +1557,8 @@ Runtime-backed collections such as `Vector`, `Map`, `Array`, `LinkedList`, and
 
 ## Functions and Methods
 
-`fn` declares top-level functions, local functions, and methods. `get` declares
-getters, and `new` declares constructors.
+`fn` declares top-level functions, local functions, and methods. A member
+written `name -> Type` is a getter, and `new` declares constructors.
 
 After `fn`, a callable name or operator introduces a declaration; `(` introduces
 a function type. Consecutive interface signatures remain separate declarations,
@@ -1580,8 +1580,8 @@ The return type follows `->` after the parameter list, or directly after the
 name when there are no parameters: `fn status -> Str`. Omitting the arrow and
 the type declares a `Unit` callable, and `fn run -> Unit` says the same thing
 explicitly. A return type without the arrow, as in `fn greet(name Str) Str`, is
-a `missing_return_arrow` error. Getters follow the same rule: `get size -> Int`,
-not `get size Int`.
+a `missing_return_arrow` error. Getters follow the same rule: `size -> Int`,
+not `size Int`, which declares a stored field.
 
 Function-valued bindings carry the explicit `fn` type marker, as in
 `mapper fn(Int) -> Int`.
@@ -1629,63 +1629,88 @@ useful value has type `fn` or `fn(Str)`, and `fn -> Unit` is accepted. See the
 
 ### Getters
 
-Methods use `fn` and getters use `get`. The difference is application: a
+A getter is a member declared by its return arrow alone: `name -> Type` with a
+body. There is no keyword. The difference from a method is application: a
 method is always called with parentheses, `point.coordinates()`, while a getter
-is read without them, `point.coordinates`. Both write their result type after
-`->`; a getter never has a parameter list. A zero-parameter method is written
-`fn name -> Type`, and the empty `fn name() -> Type` form is accepted and
-formatted to it:
+is read without them, `point.coordinates`. The difference from a field is the
+arrow: a field has a type (`total Int = 0`, or `total = 0` with the type
+inferred), a getter has a return type, and `->` always marks a result:
 
 ```txt
 fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
-get coordinates -> [Int, Int] = (x, y)  # getter returning a pair
+coordinates -> [Int, Int] = (x, y)      # getter returning a pair
 
 fn values -> [Int] = items              # method returning a vector
-get values -> [Int] = items             # getter returning a vector
+values -> [Int] = items                 # getter returning a vector
 
 fn callback -> fn -> Int = action        # method returning a function
-get callback -> fn -> Int = action       # getter returning a function
+callback -> fn -> Int = action           # getter returning a function
+
+count Int = 0                            # stored field
+total = 0                                # stored field, inferred Int
 ```
 
-`get` is contextual:
+Getters follow the same rules everywhere a member can appear: classes,
+shapes, objects, mixins, `ext` blocks, anonymous objects, and interfaces,
+where `name -> Type` without a body is an abstract getter that an
+implementation satisfies with a public field or a getter:
 
-- At the start of a member declaration inside a class, interface, object, or
-  `ext` block, `get` always starts a getter.
-- `fn get(...)` remains a method named `get`, because the declaration starts
-  with `fn`.
-- A field cannot be named `get`. A field-shaped declaration such as
-  `get Int = 1` reports `get starts a getter; a field cannot be named get`.
-- Everywhere else, including locals, parameters, named argument labels, method
-  names after `fn`, member access after `.`, and pattern bindings, `get` is an
-  ordinary identifier.
+```txt
+interface Named {
+    name -> Str
+    fn code -> Int
+}
+
+class User with Named {
+    firstName Str
+    lastName Str
+
+    name -> Str = firstName + " " + lastName
+    initials -> Str {
+        return firstName + "." + lastName
+    }
+    private secret -> Int = 7
+    fn code -> Int = 1
+}
+```
+
+- A getter never has a parameter list; `name(...) -> Type` without `fn` is a
+  `missing_fn` error. Only `fn` declarations introduce parameters.
+- The return type is explicit by construction: without `-> Type`, `name = expr`
+  is a stored field whose type is inferred from the initializer.
+- A getter is read-only; `var name -> Type` is a `mutable_getter` error.
+- Outside an interface a getter needs a body (`= expression` or a block);
+  `name -> Type` alone is an `expected_getter_body` error.
+- `get` is an ordinary identifier: a field, local, parameter, label, or method
+  may be named `get`, as in `map.get(key)`. The retired spelling
+  `get name -> Type` is reported as `retired_get_keyword` with the rewrite.
 
 Getters use the ordinary type grammar, including bracket collection shorthand
 and anonymous shape types:
 
 ```txt
-get counts -> [Str: Int] = counters
-get rows -> [[Int]] = nestedRows
-get optionalValues -> [Int?] = values
-get callbacks -> [fn(Int) -> Int] = handlers
+counts -> [Str: Int] = counters
+rows -> [[Int]] = nestedRows
+optionalValues -> [Int?] = values
+callbacks -> [fn(Int) -> Int] = handlers
 
 interface Positioned {
-    get position -> { x Int, y Int }
+    position -> { x Int, y Int }
 }
 ```
 
-The keyword makes bracket-leading return types unambiguous. A bracket touching
-a function, method, or getter name begins a generic clause; after a space it is
-the return type, so `fn empty[T] [T] = []` is generic in `T` and returns a
-vector. A getter's clause may only hold `when` conditions, which make the
-getter available on receivers that satisfy them:
+A bracket touching a function, method, or getter name begins a generic
+clause; after a space it is the return type, so `fn empty[T] [T] = []` is
+generic in `T` and returns a vector. A getter's clause may only hold `when`
+conditions, which make the getter available on receivers that satisfy them:
 
 ```txt
 class Pair[L, R] {
     left L
     right R
 
-    get same[when L = R] -> L = left
-    get leftLabel[when L with Named] -> Str = left.label()
+    same[when L = R] -> L = left
+    leftLabel[when L with Named] -> Str = left.label()
 }
 
 Pair(1, 1).same          # Int
@@ -1751,9 +1776,9 @@ class Account {
     name Str
     balance Int
 
-    get displayName -> Str = this.name
+    displayName -> Str = this.name
 
-    get isPositive -> Bool {
+    isPositive -> Bool {
         current = this.balance
         current > 0
     }
@@ -1767,7 +1792,7 @@ Inside the declaring type, a getter may also be read through the implicit
 receiver:
 
 ```txt
-get summary -> Str = displayName + ": " + this.balance.toStr()
+summary -> Str = displayName + ": " + this.balance.toStr()
 ```
 
 Getter rules:
@@ -1796,7 +1821,7 @@ the value returned by the getter, so function-valued getters compose normally:
 
 ```txt
 class Factory {
-    get creator -> fn -> Int = () => 42
+    creator -> fn -> Int = () => 42
 }
 
 answer = Factory().creator() # read `creator`, then call the returned function
@@ -1869,7 +1894,7 @@ class User {
     lastName Str
     private passwordHash Str = ""
 
-    get fullName -> Str = firstName + " " + lastName
+    fullName -> Str = firstName + " " + lastName
 
     unpack(id, fullName)
 }
@@ -2217,11 +2242,11 @@ adopts. It is not a value type or interface and cannot be constructed independen
 
 ```txt
 interface Sized {
-    get size -> Int
+    size -> Int
 }
 
 mixin CollectionParts with Sized {
-    get nonEmpty -> Bool = this.size > 0
+    nonEmpty -> Bool = this.size > 0
 
     fn describe -> Str =
         if this.nonEmpty { "has elements" } else { "empty" }
@@ -2231,8 +2256,8 @@ class Bag with Sized {
     mix CollectionParts
 
     items [Int]
-    get size -> Int = items.size
-    get nonEmpty -> Bool = items.nonEmpty
+    size -> Int = items.size
+    nonEmpty -> Bool = items.nonEmpty
 }
 ```
 
@@ -2296,7 +2321,7 @@ For stateful adoption:
 mixin CounterParts {
     private var count Int
     new(start Int = 0) { this.count = start }
-    get current -> Int = count
+    current -> Int = count
     fn increment { count := count + 1 }
 }
 
@@ -2770,8 +2795,8 @@ syntax. `Greeter { ... }` is rejected because interfaces cannot be constructed.
 
 Interfaces:
 
-Interface instance members are method (`fn`) and read-only getter (`get`)
-signatures only. Interfaces cannot declare stored fields, field initializers,
+Interface instance members are method (`fn name(...) -> Type`) and read-only
+getter (`name -> Type`) signatures only. Interfaces cannot declare stored fields, field initializers,
 constructors, or member bodies. Nested type declarations remain declaration-scope
 organization, not instance storage.
 
@@ -2781,7 +2806,7 @@ return type:
 
 ```txt
 interface Identified {
-    get id -> Int
+    id -> Int
 }
 
 class User with Identified {
@@ -2790,7 +2815,7 @@ class User with Identified {
 }
 ```
 
-No forwarding `get id -> Int = this.id` declaration is required. The interface
+No forwarding `id -> Int = this.id` declaration is required. The interface
 exposes only read access, even when the backing field is mutable. Mutating the
 field through its concrete type is visible through existing interface views.
 Private and internal fields do not satisfy the contract, and an ordinary

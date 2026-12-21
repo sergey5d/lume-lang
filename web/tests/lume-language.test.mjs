@@ -14,14 +14,15 @@ function tokens(source) {
   return result;
 }
 
-test('every compiler keyword is highlighted, including public, get, mix, then, and do', () => {
+test('every compiler keyword is highlighted, including public, mix, then, and do, and get is no longer one', () => {
   const words = lumeKeywords();
-  assert(words.includes('public') && words.includes('get') && words.includes('mix') && words.includes('then') && words.includes('do'));
+  assert(words.includes('public') && words.includes('mix') && words.includes('then') && words.includes('do'));
+  assert(!words.includes('get'));
   assert.deepEqual(tokens(words.join(' ')), words.map(word => [word, word === 'true' || word === 'false' ? 'tok-bool' : 'tok-keyword']));
 });
 
 test('ordinary and removed keyword names stay identifiers', () => {
-  const words = ['def', 'default', 'override', 'hidden', 'new', 'getter', 'publicValue', 'reified'];
+  const words = ['def', 'default', 'override', 'hidden', 'new', 'get', 'getter', 'publicValue', 'reified'];
   assert.deepEqual(tokens(words.join(' ')), words.map(word => [word, 'tok-variableName']));
 });
 
@@ -34,9 +35,9 @@ test('comments and escaped strings never highlight their contents as keywords', 
 });
 
 test('multiline and raw strings retain their state across lines and blank lines', () => {
-  const source = 'raw"""fn\n\n# public 10\n"""\nget';
+  const source = 'raw"""fn\n\n# public 10\n"""\nthen';
   const highlighted = tokens(source);
-  assert.equal(highlighted.at(-1)[0], 'get');
+  assert.equal(highlighted.at(-1)[0], 'then');
   assert.equal(highlighted.at(-1)[1], 'tok-keyword');
   assert(highlighted.slice(0, -1).every(([, style]) => style === 'tok-string'));
   assert.deepEqual(tokens('raw"if \\"then\\"" else'), [

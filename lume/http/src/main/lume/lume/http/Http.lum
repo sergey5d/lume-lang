@@ -4,5 +4,5 @@ public interface Context {
     fn queryParam(name Str) -> Str?
     fn pathParam(name Str) -> Str?
     fn header(name Str) -> Str?
-    get body -> Str
+    body -> Str
 }

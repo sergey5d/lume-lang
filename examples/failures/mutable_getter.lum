@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# .*a getter is read-only; remove 'var' from `doubled -> Type`.*
+
+class Box {
+    value Int
+    var doubled -> Int = value * 2
+}
+
+fn main {
+    println(Box(21).doubled)
+}

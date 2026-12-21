@@ -10,7 +10,6 @@ impl<'a> Parser<'a> {
             match self.current_kind() {
                 TokenKind::Keyword(Keyword::Annotation)
                 | TokenKind::Keyword(Keyword::Fn)
-                | TokenKind::Keyword(Keyword::Get)
                 | TokenKind::Keyword(Keyword::Type)
                 | TokenKind::Keyword(Keyword::Class)
                 | TokenKind::Keyword(Keyword::Shape)
@@ -81,7 +80,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn expect_identifier(&mut self, message: &'static str) -> Option<(String, Span)> {
-        if self.at(TokenKind::Identifier) || self.at_keyword(Keyword::Get) {
+        if self.at(TokenKind::Identifier) {
             let token = self.current().clone();
             self.advance();
             Some((token.lexeme, token.span))
@@ -111,19 +110,14 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn at_data_name(&self) -> bool {
-        self.at(TokenKind::Identifier)
-            || self.at_keyword(Keyword::Get)
-            || self.at_keyword(Keyword::Type)
+        self.at(TokenKind::Identifier) || self.at_keyword(Keyword::Type)
     }
 
     pub(super) fn parse_callable_name(&mut self, message: &'static str) -> Option<(String, Span)> {
         if self.at(TokenKind::Identifier) {
             return self.expect_identifier(message);
         }
-        if self.at_keyword(Keyword::Annotation)
-            || self.at_keyword(Keyword::Case)
-            || self.at_keyword(Keyword::Get)
-        {
+        if self.at_keyword(Keyword::Annotation) || self.at_keyword(Keyword::Case) {
             let token = self.current().clone();
             self.advance();
             return Some((token.lexeme, token.span));
@@ -168,6 +162,54 @@ impl<'a> Parser<'a> {
 
     pub(super) fn starts_callable_decl(&self) -> bool {
         self.at_renamed_def_declaration() || self.starts_callable_decl_at(self.index)
+    }
+
+    /// `name -> Type` (optionally `name[when ...] -> Type`) at a member
+    /// position declares a getter: a data name followed by the return arrow.
+    pub(super) fn starts_getter_decl(&self) -> bool {
+        self.starts_getter_decl_at(self.index)
+    }
+
+    pub(super) fn starts_getter_decl_at(&self, start: usize) -> bool {
+        let mut parser = Parser {
+            tokens: self.tokens,
+            index: start,
+            diagnostics: Vec::new(),
+            allow_trailing_block_call: self.allow_trailing_block_call,
+            type_path: self.type_path.clone(),
+            nested_items: Vec::new(),
+        };
+        if !parser.at(TokenKind::Identifier) {
+            return false;
+        }
+        let Some((_, name_span)) = parser.parse_callable_name("expected getter name") else {
+            return false;
+        };
+        if parser.at(TokenKind::LBracket)
+            && spans_touch(name_span, parser.current_span())
+            && parser.parse_generic_clause().is_none()
+        {
+            return false;
+        }
+        parser.at(TokenKind::Arrow)
+    }
+
+    /// The retired `name -> Type` spelling: report it once and continue
+    /// with the getter that follows the keyword.
+    pub(super) fn consume_retired_get_keyword(&mut self) {
+        if self.at(TokenKind::Identifier)
+            && self.current().lexeme == "get"
+            && self.starts_getter_decl_at(self.index + 1)
+        {
+            let span = self.current_span();
+            let name = self.tokens[self.index + 1].lexeme.clone();
+            self.diagnostics.push(Diagnostic::error(
+                "retired_get_keyword",
+                format!("the get keyword was retired; a getter is `{name} -> Type`, written without a keyword"),
+                span,
+            ));
+            self.advance();
+        }
     }
 
     fn at_renamed_def_declaration(&self) -> bool {
@@ -753,7 +795,6 @@ impl<'a> Parser<'a> {
             TokenKind::Keyword(Keyword::Yield) => "YIELD",
             TokenKind::Keyword(Keyword::Continue) => "CONTINUE",
             TokenKind::Keyword(Keyword::Annotation) => "ANNOTATION",
-            TokenKind::Keyword(Keyword::Get) => "GET",
             TokenKind::Keyword(Keyword::Class) => "CLASS",
             TokenKind::Keyword(Keyword::Shape) => "SHAPE",
             TokenKind::Keyword(Keyword::Object) => "OBJECT",

@@ -5,26 +5,26 @@
 # 42
 
 interface Named {
-    get label -> Str
+    label -> Str
 }
 
 class Item with Named {
     name Str
 
-    get label -> Str = this.name
-    get repeated -> Str = label + " " + this.label
+    label -> Str = this.name
+    repeated -> Str = label + " " + this.label
 }
 
 shape Point {
     x Int
     y Int
 
-    get total -> Int = this.x + this.y
-    get coordinates -> [Int, Int] = (this.x, this.y)
+    total -> Int = this.x + this.y
+    coordinates -> [Int, Int] = (this.x, this.y)
 }
 
 class Factory {
-    get creator -> fn -> Int = () => 42
+    creator -> fn -> Int = () => 42
 }
 
 fn main {

@@ -3,7 +3,7 @@
 class Tag {
     id Int
 
-    get label -> Str = "tag " + id
+    label -> Str = "tag " + id
 
     unpack(id, label())
 }

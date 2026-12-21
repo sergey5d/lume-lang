@@ -5,7 +5,7 @@ class Pair[L, R] {
     left L
     right R
 
-    get same[when L = R] -> L = left
+    same[when L = R] -> L = left
 }
 
 fn main {

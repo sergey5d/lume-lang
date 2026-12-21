@@ -1,11 +1,11 @@
 # FAIL_REGEX:
-# .*interface bodies contain only 'get' and 'fn' signatures, not nested declarations.*
+# .*interface bodies contain only getter \(`name -> Type`\) and 'fn' signatures, not nested declarations.*
 
 interface Reader {
     shape Position {
         offset Int
     }
 
-    get position -> Int
+    position -> Int
     fn read() -> Str
 }
