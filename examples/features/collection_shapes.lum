@@ -1,0 +1,41 @@
+# EXPECT:
+# a 1
+# b 2
+# 0 x
+# 1 y
+# k1 10
+# k2 20
+# 3 three
+# z 9
+# p 5
+# 2 three
+
+module examples/collection_shapes
+
+# `zip`, `zipWithIndex`, and map iteration produce the stdlib shapes
+# Zipped, Indexed, and Entry. Each declares an unpack contract, so a
+# positional pattern reads them in field order.
+fn main {
+    for let (name, number) <- ["a", "b"].zip([1, 2]) {
+        println(name, number)
+    }
+    for let (item, index) <- ["x", "y"].zipWithIndex() {
+        println(index, item)
+    }
+    totals = ["k1": 10, "k2": 20]
+    for let (key, value) <- totals {
+        println(key, value)
+    }
+
+    # The shapes are ordinary values that can be built directly.
+    pair = Zipped(3, "three")
+    println(pair.left, pair.right)
+    indexed = Indexed("z", 9)
+    println(indexed.item, indexed.index)
+    entry = Entry("p", 5)
+    println(entry.key, entry.value)
+
+    # Brace patterns still work by name.
+    let { left as count, right as word } = Zipped(2, "three")
+    println(count, word)
+}

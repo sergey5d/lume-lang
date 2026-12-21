@@ -3,4 +3,6 @@ module lume/core
 public shape Pair[A, B] {
     first A
     second B
+
+    unpack(first, second)
 }

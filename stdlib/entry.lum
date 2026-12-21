@@ -1,0 +1,9 @@
+# PRELUDE_SKIP
+# INTERPRETER
+
+public shape Entry[K, V] {
+    key K
+    value V
+
+    unpack(key, value)
+}

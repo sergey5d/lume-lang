@@ -1,0 +1,9 @@
+# PRELUDE_SKIP
+# INTERPRETER
+
+public shape Indexed[T] {
+    item T
+    index Int
+
+    unpack(item, index)
+}

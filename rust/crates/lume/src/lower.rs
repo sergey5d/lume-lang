@@ -3231,12 +3231,11 @@ impl<'a> FunctionLowerer<'a> {
                     let Some(member) = ty.unpack.get(index).cloned() else {
                         return field(ordinal());
                     };
-                    let is_getter = ty.fields.iter().all(|field| field.name != member)
-                        && self
-                            .find_method_function(ty, &member)
-                            .and_then(|id| self.program.function(id))
-                            .is_some_and(|function| function.getter);
-                    if is_getter {
+                    // A getter or parameterless method listed by `unpack` is
+                    // called when the pattern runs.
+                    let is_call = ty.fields.iter().all(|field| field.name != member)
+                        && self.find_method_function(ty, &member).is_some();
+                    if is_call {
                         return ir::RValue::Call {
                             callee: ir::Callee::Method {
                                 receiver: base.clone(),
@@ -6042,13 +6041,27 @@ impl<'a> FunctionLowerer<'a> {
                 let mut key = ir::Type::Unknown;
                 let mut value = ir::Type::Unknown;
                 for arg in args {
-                    if let ir::Type::Record(fields) =
-                        self.infer_expr_type_with_overrides(&arg.value, overrides)
-                        && let Some(entry_key) = fields.iter().find(|field| field.name == "key")
-                        && let Some(entry_value) = fields.iter().find(|field| field.name == "value")
-                    {
-                        key = join_ir_types(key, entry_key.ty.clone());
-                        value = join_ir_types(value, entry_value.ty.clone());
+                    let entry = match self.infer_expr_type_with_overrides(&arg.value, overrides) {
+                        ir::Type::Record(fields) => {
+                            let field_type = |name: &str| {
+                                fields
+                                    .iter()
+                                    .find(|field| field.name == name)
+                                    .map(|field| field.ty.clone())
+                            };
+                            field_type("key").zip(field_type("value"))
+                        }
+                        ir::Type::Named {
+                            name,
+                            args: entry_args,
+                        } if name == "Entry" && entry_args.len() == 2 => {
+                            Some((entry_args[0].clone(), entry_args[1].clone()))
+                        }
+                        _ => None,
+                    };
+                    if let Some((entry_key, entry_value)) = entry {
+                        key = join_ir_types(key, entry_key);
+                        value = join_ir_types(value, entry_value);
                     }
                 }
                 if let Some(param) = type_params.first()
@@ -11172,6 +11185,56 @@ fn ir_type_as_supertype(
     projected
 }
 
+/// The fields of a named shape with its type arguments applied: a program
+/// type, or an ambient stdlib declaration such as `Entry`.
+fn named_shape_fields(
+    name: &str,
+    args: &[ir::Type],
+    program: &ir::Program,
+) -> Vec<(String, ir::Type)> {
+    if let Some(ty) = program.types.iter().find(|ty| ty.name == name) {
+        if ty.kind != ast::TypeKind::Record {
+            return Vec::new();
+        }
+        let subst = ty
+            .type_params
+            .iter()
+            .cloned()
+            .zip(args.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        return ty
+            .fields
+            .iter()
+            .map(|field| (field.name.clone(), substitute_ir_type(&field.ty, &subst)))
+            .collect();
+    }
+    let Some(declaration) = crate::stdlib::type_declaration(name, ast::TypeKind::Record) else {
+        return Vec::new();
+    };
+    let type_params = declaration
+        .type_params
+        .iter()
+        .map(|param| param.name.clone())
+        .collect::<Vec<_>>();
+    let subst = type_params
+        .iter()
+        .cloned()
+        .zip(args.iter().cloned())
+        .collect::<HashMap<_, _>>();
+    declaration
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ast::TypeMember::Field(field) => {
+                let reference = field.ty.as_ref()?;
+                let ty = lower_type_ref_with_type_params(reference, &type_params, &HashMap::new());
+                Some((field.name.clone(), substitute_ir_type(&ty, &subst)))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn infer_ir_type_subst(
     expected: &ir::Type,
     actual: &ir::Type,
@@ -11192,6 +11255,22 @@ fn infer_ir_type_subst(
             name: expected_name,
             args: expected_args,
         } => {
+            if let ir::Type::Record(actual_fields) = actual {
+                // An anonymous shape converts to a named shape field by field,
+                // so its fields bind the shape's type arguments:
+                // `{ key: "a", value: 1 }` against `Entry[K, V]`.
+                for (field_name, field_ty) in
+                    named_shape_fields(expected_name, expected_args, program)
+                {
+                    if let Some(actual_field) = actual_fields
+                        .iter()
+                        .find(|actual_field| actual_field.name == field_name)
+                    {
+                        infer_ir_type_subst(&field_ty, &actual_field.ty, subst, program);
+                    }
+                }
+                return;
+            }
             if let Some(ir::Type::Named {
                 name: actual_name,
                 args: actual_args,

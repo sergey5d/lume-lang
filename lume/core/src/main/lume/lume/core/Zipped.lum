@@ -1,0 +1,8 @@
+module lume/core
+
+public shape Zipped[A, B] {
+    left A
+    right B
+
+    unpack(left, right)
+}

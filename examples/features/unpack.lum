@@ -6,6 +6,7 @@
 # 2 two
 # 12
 # matched getter
+# 3 10 7
 # [3,7]
 
 module examples/unpack
@@ -28,6 +29,16 @@ shape Point {
     y Int
 
     unpack(x, y)
+}
+
+# A parameterless method in the contract is called when the pattern runs.
+class Interval {
+    lo Int
+    hi Int
+
+    fn length -> Int = hi - lo
+
+    unpack(lo, hi, length)
 }
 
 fn main {
@@ -55,6 +66,9 @@ fn main {
     if let (_, "Ada Lovelace") = user {
         println("matched getter")
     }
+
+    let (lo, hi, length) = Interval(3, 10)
+    println(lo, hi, length)
 
     sums = for let (a, b) <- [Point(1, 2), Point(3, 4)] yield a + b
     println(sums)

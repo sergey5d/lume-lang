@@ -1166,18 +1166,6 @@ impl Value {
     }
 
     /// An anonymous two-field shape such as `{ key: k, value: v }`.
-    pub(crate) fn pair_record(
-        first_name: &str,
-        first: Value,
-        second_name: &str,
-        second: Value,
-    ) -> Self {
-        Value::Record(Rc::new(RefCell::new(vec![
-            (first_name.to_string(), first),
-            (second_name.to_string(), second),
-        ])))
-    }
-
     /// The `key` and `value` fields of a map entry, from an anonymous or named shape.
     pub(crate) fn entry_fields(&self) -> Option<(Value, Value)> {
         let key = pattern_field_value(self, "key")?;
@@ -4353,7 +4341,7 @@ impl<'a> Interpreter<'a> {
         let out = lhs
             .into_iter()
             .zip(rhs)
-            .map(|(left, right)| Value::pair_record("left", left, "right", right))
+            .map(|(left, right)| self.zipped(left, right))
             .collect();
         Ok(Value::List(Rc::new(RefCell::new(out))))
     }
@@ -4375,9 +4363,7 @@ impl<'a> Interpreter<'a> {
         let out = iterator_values(iterator, span, self)?
             .into_iter()
             .enumerate()
-            .map(|(index, value)| {
-                Value::pair_record("item", value, "index", Value::Int(index as i64))
-            })
+            .map(|(index, value)| self.indexed(value, index))
             .collect();
         Ok(Value::List(Rc::new(RefCell::new(out))))
     }
@@ -5962,6 +5948,48 @@ impl<'a> Interpreter<'a> {
             field_names: vec!["name".to_string(), "value".to_string()],
             fields: vec![Value::String(name), value],
         })))
+    }
+
+    /// A value of a stdlib result shape such as `Zipped`, `Indexed`, or
+    /// `Entry`, which native collection methods build directly.
+    pub(crate) fn stdlib_shape(
+        &self,
+        name: &str,
+        field_names: &[&str],
+        fields: Vec<Value>,
+    ) -> Value {
+        let runtime_type_id = self
+            .runtime
+            .type_id_by_name_kind(name, crate::ast::TypeKind::Record);
+        Value::Aggregate(Rc::new(RefCell::new(AggregateValue {
+            runtime_type_id,
+            type_args: Vec::new(),
+            type_name: name.to_string(),
+            kind: crate::ast::TypeKind::Record,
+            case_id: None,
+            case_name: None,
+            field_names: field_names.iter().map(|name| (*name).to_string()).collect(),
+            fields,
+        })))
+    }
+
+    /// `Zipped(left, right)`, the element `zip` produces.
+    pub(crate) fn zipped(&self, left: Value, right: Value) -> Value {
+        self.stdlib_shape("Zipped", &["left", "right"], vec![left, right])
+    }
+
+    /// `Indexed(item, index)`, the element `zipWithIndex` produces.
+    pub(crate) fn indexed(&self, item: Value, index: usize) -> Value {
+        self.stdlib_shape(
+            "Indexed",
+            &["item", "index"],
+            vec![item, Value::Int(index as i64)],
+        )
+    }
+
+    /// `Entry(key, value)`, one mapping of a map.
+    pub(crate) fn map_entry(&self, key: Value, value: Value) -> Value {
+        self.stdlib_shape("Entry", &["key", "value"], vec![key, value])
     }
 
     fn is_json_value(&self, value: &Value) -> bool {
@@ -9075,12 +9103,9 @@ pub(crate) fn iterable_values(
             .borrow()
             .iter()
             .map(|(key, value)| {
-                Ok(Value::pair_record(
-                    "key",
-                    in_.clone_value(key),
-                    "value",
-                    in_.clone_value(value),
-                ))
+                let key = in_.clone_value(key);
+                let value = in_.clone_value(value);
+                Ok(in_.map_entry(key, value))
             })
             .collect(),
         other => {

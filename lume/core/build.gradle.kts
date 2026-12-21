@@ -7,7 +7,10 @@ val optionSource = layout.projectDirectory.file("src/main/lume/lume/core/Option.
 val resultSource = layout.projectDirectory.file("src/main/lume/lume/core/Result.lum")
 val eitherSource = layout.projectDirectory.file("src/main/lume/lume/core/Either.lum")
 val pairSource = layout.projectDirectory.file("src/main/lume/lume/core/Pair.lum")
-val lumeSources = listOf(optionSource, resultSource, eitherSource, pairSource)
+val entrySource = layout.projectDirectory.file("src/main/lume/lume/core/Entry.lum")
+val indexedSource = layout.projectDirectory.file("src/main/lume/lume/core/Indexed.lum")
+val zippedSource = layout.projectDirectory.file("src/main/lume/lume/core/Zipped.lum")
+val lumeSources = listOf(optionSource, resultSource, eitherSource, pairSource, entrySource, indexedSource, zippedSource)
 val runtimeJava = layout.projectDirectory.dir("src/main/java")
 val generatedLumeJava = layout.buildDirectory.dir("generated/sources/lume/java")
 val lumeCompilerSources = repoRoot.dir("rust/crates/lume/src")
@@ -103,10 +106,31 @@ val generatePairJava = tasks.register<Exec>("generatePairJava") {
     configureLumeJavaGeneration(pairSource)
 }
 
+val generateEntryJava = tasks.register<Exec>("generateEntryJava") {
+    description = "Generates Java sources for Lume core Entry."
+    group = "build"
+    dependsOn(generatePairJava)
+    configureLumeJavaGeneration(entrySource)
+}
+
+val generateIndexedJava = tasks.register<Exec>("generateIndexedJava") {
+    description = "Generates Java sources for Lume core Indexed."
+    group = "build"
+    dependsOn(generateEntryJava)
+    configureLumeJavaGeneration(indexedSource)
+}
+
+val generateZippedJava = tasks.register<Exec>("generateZippedJava") {
+    description = "Generates Java sources for Lume core Zipped."
+    group = "build"
+    dependsOn(generateIndexedJava)
+    configureLumeJavaGeneration(zippedSource)
+}
+
 val generateLumeJava = tasks.register("generateLumeJava") {
     description = "Generates Java sources for Lume core libraries."
     group = "build"
-    dependsOn(generatePairJava)
+    dependsOn(generateZippedJava)
     inputs.files(lumeSources)
     outputs.dir(generatedLumeJava)
 }

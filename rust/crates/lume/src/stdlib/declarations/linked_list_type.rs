@@ -67,16 +67,13 @@ pub(super) fn items() -> Vec<Item> {
                 vec![param("other", applied("LinkedList", vec![ty("X")]))],
                 applied(
                     "LinkedList",
-                    vec![record(vec![("left", ty("T")), ("right", ty("X"))])],
+                    vec![applied("Zipped", vec![ty("T"), ty("X")])],
                 ),
             ),
             method(
                 "zipWithIndex",
                 vec![],
-                applied(
-                    "LinkedList",
-                    vec![record(vec![("item", ty("T")), ("index", ty("Int"))])],
-                ),
+                applied("LinkedList", vec![applied("Indexed", vec![ty("T")])]),
             ),
             method("at", vec![param("index", ty("Int"))], option(ty("T"))),
             method(

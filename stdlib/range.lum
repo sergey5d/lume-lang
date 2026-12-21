@@ -12,23 +12,23 @@ public class IntRange with Iterable[Int] {
 
     fn iterator -> Iterator[Int] = RangeIterator { start: this.start, end: this.end, step: this.step }
 
-    fn zip[X](other [X]) -> [{ left Int, right X }] {
-        out [{ left Int, right X }] = []
+    fn zip[X](other [X]) -> [Zipped[Int, X]] {
+        out [Zipped[Int, X]] = []
         right Iterator[X] = other.iterator()
         for left <- this {
             if !right.hasNext {
                 return out
             }
-            out.add({ left: left, right: right.next() })
+            out.add(Zipped(left, right.next()))
         }
         return out
     }
 
-    fn zipWithIndex -> [{ item Int, index Int }] {
-        out [{ item Int, index Int }] = []
+    fn zipWithIndex -> [Indexed[Int]] {
+        out [Indexed[Int]] = []
         var index = 0
         for item <- this {
-            out.add({ item: item, index: index })
+            out.add(Indexed(item, index))
             index += 1
         }
         return out

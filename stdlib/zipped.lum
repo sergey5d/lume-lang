@@ -1,0 +1,9 @@
+# PRELUDE_SKIP
+# INTERPRETER
+
+public shape Zipped[A, B] {
+    left A
+    right B
+
+    unpack(left, right)
+}

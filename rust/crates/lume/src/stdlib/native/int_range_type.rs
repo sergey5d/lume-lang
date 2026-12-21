@@ -71,7 +71,7 @@ fn range_zip(
     Ok(Value::list(
         left.into_iter()
             .zip(right)
-            .map(|(left, right)| Value::pair_record("left", left, "right", right))
+            .map(|(left, right)| interpreter.zipped(left, right))
             .collect(),
     ))
 }
@@ -87,9 +87,7 @@ fn range_zip_with_index(
         iterable_values(receiver, span, interpreter)?
             .into_iter()
             .enumerate()
-            .map(|(index, value)| {
-                Value::pair_record("item", value, "index", Value::Int(index as i64))
-            })
+            .map(|(index, value)| interpreter.indexed(value, index))
             .collect(),
     ))
 }

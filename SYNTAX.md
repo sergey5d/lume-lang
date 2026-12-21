@@ -1860,7 +1860,8 @@ value Str = left.merge()
 ### Unpack
 
 A class or shape opts into positional patterns with one `unpack(...)` member
-that lists the fields and getters a pattern reads, in order:
+that lists the fields, getters, and parameterless methods a pattern reads, in
+order:
 
 ```txt
 class User {
@@ -1870,20 +1871,24 @@ class User {
     private passwordHash Str = ""
 
     get fullName -> Str = firstName + " " + lastName
+    fn label -> Str = fullName + " #" + id
 
-    unpack(id, fullName)
+    unpack(id, fullName, label)
 }
 
-let (id, name) = user          # id, fullName
+let (id, name, label) = user   # id, fullName, label()
 let { id, firstName } = user   # by name; needs no unpack
 ```
 
 - `unpack` is contextual: it starts a member only as `unpack(` at the start of
   a member declaration. `fn unpack(...)` is an ordinary method, like `fn get`.
-- Each name is a public field or public getter of the declaring type, listed
-  once. A private member, a method, an unknown name, or a repeated name is an
-  error, and a type declares at most one `unpack`. Interfaces, objects,
-  mixins, annotations, and declared unions do not declare one.
+- Each name is a public field, public getter, or public method without
+  parameters of the declaring type, listed once. Members are listed by name:
+  `unpack(id, label)`, never `label()`. A pattern reads a field and calls a
+  getter or method with no arguments when it runs. A private member, a method
+  with parameters, an unknown name, or a repeated name is an error, and a type
+  declares at most one `unpack`. Interfaces, objects, mixins, annotations, and
+  declared unions do not declare one.
 - The contract fixes the arity and the element types of every positional
   pattern over the type, in `let`, grouped `let`, `match`, `for let`,
   `if let`, and `while let`. A pattern with a different arity is an error.
@@ -1894,8 +1899,10 @@ let { id, firstName } = user   # by name; needs no unpack
   on every shape, class, and anonymous shape.
 
 `Pair[A, B]` declares `unpack(first, second)`, which is what `(a, b)` patterns
-over pairs read. Reordering fields in a type never changes what its positional
-patterns bind; only the `unpack` list does.
+over pairs read. The collection result shapes do the same: `Entry[K, V]`
+declares `unpack(key, value)`, `Zipped[A, B]` declares `unpack(left, right)`,
+and `Indexed[T]` declares `unpack(item, index)`. Reordering fields in a type
+never changes what its positional patterns bind; only the `unpack` list does.
 
 ### Generic Runtime Metadata
 
@@ -2875,19 +2882,21 @@ copy = [...items]
 `...items` inside a vector literal copies each element from an iterable into the
 new vector. The copy is shallow: element values are reused, but the outer vector
 is new. Multiple spreads may appear in one literal. A map is not a vector-spread
-source; use `map.entries()` when a vector of `{ key, value }` entries is wanted:
+source; use `map.entries()` when a vector of `Entry[K, V]` entries is wanted:
 
 ```txt
-entryVector [{ key Str, value Int }] = [...map.entries()]
+entryVector [Entry[Str, Int]] = [...map.entries()]
 ```
 
-Collection results that combine two values are anonymous shapes with a fixed
-field vocabulary rather than pairs: iterating a map or reading `map.entries()`
-yields `{ key K, value V }`, `items.zip(others)` yields `{ left T, right X }`,
-and `items.zipWithIndex()` yields `{ item T, index Int }`. Anonymous shapes
-have no positional form, so these results destructure by name:
-`for let { key, value } <- map` and
-`for let { item as value, index } <- items.zipWithIndex()`.
+Collection results that combine two values are small stdlib shapes rather than
+pairs, each with an `unpack` contract: iterating a map or reading
+`map.entries()` yields `Entry[K, V]` (`key`, `value`), `items.zip(others)`
+yields `Zipped[T, X]` (`left`, `right`), and `items.zipWithIndex()` yields
+`Indexed[T]` (`item`, `index`). They destructure positionally or by name:
+`for let (key, value) <- map` and
+`for let { item as value, index } <- items.zipWithIndex()`. A map literal entry
+`k: v` and an anonymous `{ key: k, value: v }` shape are both accepted where an
+`Entry` is expected.
 
 `LinkedList[T]` is a mutable doubly linked list. Use it when adding or removing
 values at either end is more important than random-access performance:

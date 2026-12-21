@@ -2,7 +2,7 @@ use super::super::schema::*;
 use crate::ast::{Item, TypeKind};
 
 pub(super) fn items() -> Vec<Item> {
-    let entry = || record(vec![("key", ty("K")), ("value", ty("V"))]);
+    let entry = || applied("Entry", vec![ty("K"), ty("V")]);
     let map = || applied("Map", vec![ty("K"), ty("V")]);
     vec![Item::Type(declaration(
         "Map",

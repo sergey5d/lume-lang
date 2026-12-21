@@ -1,0 +1,8 @@
+module lume/core
+
+public shape Entry[K, V] {
+    key K
+    value V
+
+    unpack(key, value)
+}

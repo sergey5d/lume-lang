@@ -441,6 +441,12 @@ struct FunctionSig {
     getter: bool,
 }
 
+/// A method that `unpack` may list: a getter, or a method a positional
+/// pattern can call with no arguments and no type arguments.
+fn unpack_member_callable(method: &FunctionSig) -> bool {
+    method.getter || (method.params.is_empty() && method.type_params.is_empty())
+}
+
 fn normalized_mixin_signature(sig: &FunctionSig) -> FunctionSig {
     let subst = sig
         .type_params
@@ -5481,7 +5487,7 @@ impl<'a> Checker<'a> {
                             sig.methods
                                 .get(member)?
                                 .iter()
-                                .find(|method| method.getter)
+                                .find(|method| unpack_member_callable(method))
                                 .map(|method| method.ret.clone())
                         })
                         .unwrap_or(Ty::Unknown);
@@ -5559,8 +5565,8 @@ impl<'a> Checker<'a> {
         self.add_error(code, message, span);
     }
 
-    /// `unpack(a, b)` names public fields or getters of the declaring type,
-    /// each at most once.
+    /// `unpack(a, b)` names public fields, getters, or parameterless methods
+    /// of the declaring type, each at most once.
     fn check_unpack_decl(&mut self, decl: &TypeDecl, unpack: &UnpackDecl, sig: &TypeSig) {
         let mut seen = HashSet::new();
         for entry in &unpack.names {
@@ -5588,18 +5594,23 @@ impl<'a> Checker<'a> {
                 }
                 continue;
             }
-            match sig
+            let overloads = sig
                 .methods
                 .get(&entry.name)
-                .and_then(|methods| methods.first())
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            match overloads
+                .iter()
+                .find(|method| unpack_member_callable(method))
             {
-                Some(method) if method.getter => {
+                Some(method) => {
                     if method.visibility != Visibility::Default {
                         self.add_error(
                             "private_unpack_member",
                             format!(
-                                "unpack cannot list {} getter '{}'; positional patterns read it from outside {} '{}'",
+                                "unpack cannot list {} {} '{}'; positional patterns read it from outside {} '{}'",
                                 visibility_label(method.visibility),
+                                if method.getter { "getter" } else { "method" },
                                 entry.name,
                                 decl.kind.label(),
                                 decl.name
@@ -5608,10 +5619,10 @@ impl<'a> Checker<'a> {
                         );
                     }
                 }
-                Some(_) => self.add_error(
+                None if !overloads.is_empty() => self.add_error(
                     "invalid_unpack_member",
                     format!(
-                        "'{}' is a method; unpack lists fields and getters of {} '{}'",
+                        "'{}' takes parameters; a positional pattern calls it with no arguments, so unpack lists fields, getters, and parameterless methods of {} '{}'",
                         entry.name,
                         decl.kind.label(),
                         decl.name
@@ -5621,7 +5632,7 @@ impl<'a> Checker<'a> {
                 None => self.add_error(
                     "unknown_unpack_member",
                     format!(
-                        "{} '{}' has no field or getter named '{}'",
+                        "{} '{}' has no field, getter, or method named '{}'",
                         decl.kind.label(),
                         decl.name,
                         entry.name
@@ -7356,34 +7367,40 @@ impl<'a> Checker<'a> {
             return reject(self, guidance);
         }
 
-        let subst = sig
-            .type_params
-            .iter()
-            .cloned()
-            .zip(type_args.iter().cloned())
-            .collect::<HashMap<_, _>>();
-        for field in &mut sig.fields {
-            field.ty = substitute_type(&field.ty, &subst);
-        }
-        for methods in sig.methods.values_mut() {
-            for method in methods {
-                *method = instantiate_function_sig(method.clone(), &subst);
+        // Type arguments the context left open, as in an `Entry[K, V]`
+        // parameter of a generic call, are settled by the construction itself,
+        // so the generic signature stays open for inference.
+        let open = type_args.iter().any(|arg| matches!(arg, Ty::Unknown));
+        if !open {
+            let subst = sig
+                .type_params
+                .iter()
+                .cloned()
+                .zip(type_args.iter().cloned())
+                .collect::<HashMap<_, _>>();
+            for field in &mut sig.fields {
+                field.ty = substitute_type(&field.ty, &subst);
             }
+            for methods in sig.methods.values_mut() {
+                for method in methods {
+                    *method = instantiate_function_sig(method.clone(), &subst);
+                }
+            }
+            sig.with_bounds = sig
+                .with_bounds
+                .iter()
+                .map(|bound| substitute_type(bound, &subst))
+                .collect();
+            sig.generic_conditions = sig
+                .generic_conditions
+                .iter()
+                .map(|condition| substitute_generic_condition(condition, &subst))
+                .collect();
+            sig.type_params.clear();
         }
-        sig.with_bounds = sig
-            .with_bounds
-            .iter()
-            .map(|bound| substitute_type(bound, &subst))
-            .collect();
-        sig.generic_conditions = sig
-            .generic_conditions
-            .iter()
-            .map(|condition| substitute_generic_condition(condition, &subst))
-            .collect();
-        sig.type_params.clear();
 
         let structural_record_arg = call_uses_structural_record_arg(args, uses_brace_syntax);
-        self.check_named_type_constructor(
+        let constructed = self.check_named_type_constructor(
             &sig,
             args,
             span,
@@ -7392,6 +7409,9 @@ impl<'a> Checker<'a> {
             expected,
             &[],
         );
+        if open {
+            return constructed;
+        }
         materialize_type(expected)
     }
 
@@ -7816,7 +7836,30 @@ impl<'a> Checker<'a> {
                     .or_insert(actual);
             }
             Ty::Named(expected_name, expected_args) => {
-                if let Some(Ty::Named(actual_name, actual_args)) =
+                if let Ty::Record(actual_fields) = actual {
+                    // An anonymous shape converts to a named shape field by
+                    // field, so its fields bind the shape's type arguments:
+                    // `{ key: "a", value: 1 }` against `Entry[K, V]`.
+                    let Some(sig) = self.lookup_any_type(expected_name).filter(|sig| {
+                        sig.kind == TypeKind::Record && sig.type_params.len() == expected_args.len()
+                    }) else {
+                        return;
+                    };
+                    let shape_subst = sig
+                        .type_params
+                        .iter()
+                        .cloned()
+                        .zip(expected_args.iter().cloned())
+                        .collect::<HashMap<_, _>>();
+                    for field in &sig.fields {
+                        if let Some((_, actual_ty)) =
+                            actual_fields.iter().find(|(name, _)| *name == field.name)
+                        {
+                            let expected_ty = substitute_type(&field.ty, &shape_subst);
+                            self.infer_type_subst(&expected_ty, actual_ty, subst);
+                        }
+                    }
+                } else if let Some(Ty::Named(actual_name, actual_args)) =
                     self.type_as_supertype(actual, expected_name)
                 {
                     if expected_name == &actual_name && expected_args.len() == actual_args.len() {
@@ -8971,7 +9014,12 @@ impl<'a> Checker<'a> {
                     }
                     let raw_expected = call_arg_expected_ty_for_arg(param.variadic, &param.ty, arg);
                     let expected = substitute_type(&raw_expected, &subst);
-                    let actual = self.check_expr_against(call_arg_value_expr(arg), &expected);
+                    // Unresolved constructor type parameters are inference
+                    // holes, so `{ key: "a", value: 1 }` against `Entry[K, V]`
+                    // can settle `K` and `V`.
+                    let check_expected =
+                        materialize_type_with_scope(&expected, &|name| self.is_type_param(name));
+                    let actual = self.check_expr_against(call_arg_value_expr(arg), &check_expected);
                     self.infer_type_subst(&expected, &actual, &mut subst);
                     checked_args.push((arg.span, actual, raw_expected, String::new()));
                 }
@@ -12919,6 +12967,20 @@ impl<'a> Checker<'a> {
             .collect::<Vec<_>>();
         let actual_fields = self.check_shape_literal_fields(fields, Some(&expected_fields));
 
+        // Type arguments the expected type left open come from the field
+        // values: `{ key: "a", value: 1 }` builds an `Entry[Str, Int]`.
+        let mut inferred = HashMap::new();
+        for field in &constructor_fields {
+            if let Some((_, actual_ty)) = actual_fields.iter().find(|(name, _)| name == &field.name)
+            {
+                self.infer_type_subst(&field.ty, actual_ty, &mut inferred);
+            }
+        }
+        // Only the shape's own open parameters; an enclosing generic scope
+        // keeps its parameters as they are.
+        inferred.retain(|name, _| !self.is_type_param(name));
+        let ret = &substitute_type(ret, &inferred);
+
         for field in &constructor_fields {
             let Some((_, actual_ty)) = actual_fields.iter().find(|(name, _)| name == &field.name)
             else {
@@ -12936,9 +12998,10 @@ impl<'a> Checker<'a> {
                 }
                 continue;
             };
+            let expected_ty = substitute_type(&field.ty, &inferred);
             self.require_assignable(
                 actual_ty,
-                &field.ty,
+                &expected_ty,
                 span,
                 "invalid_argument_type",
                 format!(
@@ -12946,7 +13009,7 @@ impl<'a> Checker<'a> {
                     field.name,
                     type_kind_label(sig.kind),
                     sig.name,
-                    field.ty.describe(),
+                    expected_ty.describe(),
                     actual_ty.describe()
                 ),
             );
@@ -16217,10 +16280,7 @@ fn main() -> Unit {}
             ),
             (
                 "Vector.from([\"one\": 1])",
-                Ty::list(Ty::Record(vec![
-                    ("key".to_string(), Ty::str()),
-                    ("value".to_string(), Ty::int()),
-                ])),
+                Ty::list(Ty::Named("Entry".into(), vec![Ty::str(), Ty::int()])),
             ),
             ("convert(Concrete())", Ty::list(Ty::int())),
             ("dependent(Concrete())", Ty::list(Ty::int())),
@@ -16228,6 +16288,66 @@ fn main() -> Unit {}
                 "Vector.from([1]).map(value => value.toStr())",
                 Ty::list(Ty::str()),
             ),
+        ] {
+            let expression = parse_inline(&format!("fn expression() = {source}"));
+            let Item::Function(function) = &expression.items[0] else {
+                panic!("expression")
+            };
+            let CallableBody::Expr(expression) = &function.body else {
+                panic!("expression body")
+            };
+            assert_eq!(checker.check_expr(expression), expected, "{source}");
+            assert!(
+                checker.diagnostics.is_empty(),
+                "{source}: {:#?}",
+                checker.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn collection_results_are_stdlib_shapes_with_unpack_contracts() {
+        let program = parse_inline(
+            r#"
+fn take[K, V](entry Entry[K, V]) -> K = entry.key
+fn main {
+    let (name, number) = ["a", "b"].zip([1, 2])[0]
+    let (item, index) = ["a"].zipWithIndex()[0]
+    for let (key, value) <- ["x": 1] {
+        println(key, value, name, number, item, index)
+    }
+    let { left, right } = Zipped(1, "one")
+    println(left, right)
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        let world = World::from_program(&program);
+        let mut checker = Checker::new(&world, world.root_module.as_ref().unwrap());
+        let entry = Ty::Named("Entry".into(), vec![Ty::str(), Ty::int()]);
+        for (source, expected) in [
+            (
+                "[\"a\"].zip([1])",
+                Ty::list(Ty::Named("Zipped".into(), vec![Ty::str(), Ty::int()])),
+            ),
+            (
+                "[\"a\"].zipWithIndex()",
+                Ty::list(Ty::Named("Indexed".into(), vec![Ty::str()])),
+            ),
+            ("[\"a\": 1].entries()", Ty::list(entry.clone())),
+            (
+                "[\"a\": 1]",
+                Ty::Named("Map".into(), vec![Ty::str(), Ty::int()]),
+            ),
+            // An anonymous shape binds the open type arguments of a shape.
+            (
+                "Map({ key: \"a\", value: 1 })",
+                Ty::Named("Map".into(), vec![Ty::str(), Ty::int()]),
+            ),
+            ("take({ key: \"a\", value: 1 })", Ty::str()),
+            ("Entry(\"a\", 1)", entry.clone()),
         ] {
             let expression = parse_inline(&format!("fn expression() = {source}"));
             let Item::Function(function) = &expression.items[0] else {
@@ -22985,7 +23105,7 @@ fn main() -> Unit {
     overrides [Str: Int] = ["shared": 20, "three": 3]
     copy [Str: Int] = [...defaults]
     merged [Str: Int] = [...defaults, "two": 2, ...overrides]
-    entries [{ key Str, value Int }] = [...merged.entries()]
+    entries [Entry[Str, Int]] = [...merged.entries()]
 
     println(values.size, copy.size, merged.size, entries.size)
 }
@@ -24545,7 +24665,8 @@ class User {
     firstName Str
     private passwordHash Str = ""
     get fullName -> Str = firstName
-    unpack(id, fullName)
+    fn label -> Str = fullName + " #" + id
+    unpack(id, fullName, label)
 }
 shape Point {
     x Int
@@ -24553,12 +24674,12 @@ shape Point {
     unpack(y, x)
 }
 fn main {
-    let (id Int, name Str) = User(1, "Ada")
+    let (id Int, name Str, label Str) = User(1, "Ada")
     let (second Int, first Int) = Point(1, 2)
     let (a, b) = Pair(1, "x")
     match Point(1, 2) {
         case (0, _) => println("axis")
-        case (_, _) => println(id, name, second, first, a, b)
+        case (_, _) => println(id, name, label, second, first, a, b)
     }
 }
 "#,
@@ -24588,7 +24709,7 @@ fn main {
             (
                 "shape Point {\n    x Int\n    unpack(x, z)\n}\nfn main {}\n",
                 "unknown_unpack_member",
-                "shape 'Point' has no field or getter named 'z'",
+                "shape 'Point' has no field, getter, or method named 'z'",
             ),
             (
                 "class Account {\n    id Int\n    private secret Str = \"\"\n    unpack(id, secret)\n}\nfn main {}\n",
@@ -24596,9 +24717,14 @@ fn main {
                 "unpack cannot list private field 'secret'",
             ),
             (
-                "class Tag {\n    id Int\n    fn label -> Str = \"\"\n    unpack(id, label)\n}\nfn main {}\n",
+                "class Tag {\n    id Int\n    fn label(prefix Str) -> Str = prefix\n    unpack(id, label)\n}\nfn main {}\n",
                 "invalid_unpack_member",
-                "'label' is a method",
+                "'label' takes parameters",
+            ),
+            (
+                "class Tag {\n    id Int\n    private fn secret -> Int = id\n    unpack(id, secret)\n}\nfn main {}\n",
+                "private_unpack_member",
+                "unpack cannot list private method 'secret'",
             ),
             (
                 "shape Point {\n    x Int\n    unpack(x, x)\n}\nfn main {}\n",
