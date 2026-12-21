@@ -1,8 +1,9 @@
-# FAIL_REGEX: .*unpack lists members by name; write `label`, not `label\(\)`.*
+# FAIL_REGEX:
+# .*unpack lists fields and getters by name; write `label`, not `label\(\)`.*
 class Tag {
     id Int
 
-    fn label -> Str = "tag " + id
+    get label -> Str = "tag " + id
 
     unpack(id, label())
 }

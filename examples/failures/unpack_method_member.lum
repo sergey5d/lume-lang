@@ -1,8 +1,9 @@
-# FAIL_REGEX: .*'label' takes parameters; a positional pattern calls it with no arguments.*
+# FAIL_REGEX:
+# .*'label' is a method; positional patterns read fields and getters only.*
 class Tag {
     id Int
 
-    fn label(prefix Str) -> Str = prefix + id
+    fn label -> Str = "tag " + id
 
     unpack(id, label)
 }
