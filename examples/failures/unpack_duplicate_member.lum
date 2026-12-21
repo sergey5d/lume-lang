@@ -1,4 +1,5 @@
-# FAIL_REGEX: .*unpack lists 'x' twice.*
+# FAIL_REGEX:
+# .*unpack lists 'x' twice.*
 shape Point {
     x Int
     y Int

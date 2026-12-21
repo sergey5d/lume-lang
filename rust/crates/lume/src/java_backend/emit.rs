@@ -6755,15 +6755,14 @@ impl<'a> SourceBodyEmitter<'a> {
                                     };
                                     (substitute_java_emit_type(&field.ty, &subst), access)
                                 }
-                                // A getter or parameterless method listed by `unpack`.
+                                // A getter listed by `unpack`.
                                 None => {
                                     let return_ty = ty
                                         .methods
                                         .iter()
                                         .filter_map(|id| self.bundle.ir.function(*id))
                                         .find(|function| {
-                                            function.name == *member_name
-                                                && (function.getter || function.params.is_empty())
+                                            function.name == *member_name && function.getter
                                         })
                                         .map(|function| {
                                             substitute_java_emit_type(&function.return_ty, &subst)

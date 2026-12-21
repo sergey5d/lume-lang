@@ -8495,8 +8495,12 @@ fn reports_misplaced_and_repeated_unpack() {
             "unpack_visibility",
         ),
         (
-            "class Tag {\n    id Int\n    fn label -> Str = \"\"\n    unpack(id, label())\n}\n",
+            "class Tag {\n    id Int\n    get label -> Str = \"\"\n    unpack(id, label())\n}\n",
             "unpack_call_syntax",
+        ),
+        (
+            "class Tag {\n    id Int\n    unpack(id, new)\n}\n",
+            "unpack_constructor",
         ),
     ] {
         let result = parse(source);

@@ -1,5 +1,5 @@
-# EXPECT_ERROR:
-# type 'Any' has no field or method 'sameValue'
+# FAIL_REGEX:
+# .*type 'Any' has no field or method 'sameValue'.*
 
 fn main {
     unknown Any = 5

@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*'referenceId' is synthetic instance metadata and cannot be declared as a stored field.*
 
 class Invalid {

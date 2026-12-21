@@ -963,8 +963,9 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// `unpack(a, b)`: the fields, getters, and parameterless methods
-    /// positional patterns read, in order. Only classes and shapes declare one.
+    /// `unpack(a, b)`: the fields and getters positional patterns read, in
+    /// order. Only classes and shapes declare one; methods and the
+    /// constructor are not members a pattern may run.
     fn parse_unpack_decl(
         &mut self,
         kind: TypeKind,
@@ -998,7 +999,14 @@ impl<'a> Parser<'a> {
                 break;
             }
             let (name, span) =
-                self.expect_data_name("expected a field, getter, or method name in unpack")?;
+                self.expect_data_name("expected a field or getter name in unpack")?;
+            if name == "new" {
+                self.diagnostics.push(Diagnostic::error(
+                    "unpack_constructor",
+                    "unpack cannot list the constructor; it lists the fields and getters a positional pattern reads",
+                    span,
+                ));
+            }
             if self.at(TokenKind::LParen) && self.at_next(TokenKind::RParen) {
                 let open = self.current_span();
                 self.advance();
@@ -1006,7 +1014,9 @@ impl<'a> Parser<'a> {
                 self.advance();
                 self.diagnostics.push(Diagnostic::error(
                     "unpack_call_syntax",
-                    format!("unpack lists members by name; write `{name}`, not `{name}()`"),
+                    format!(
+                        "unpack lists fields and getters by name; write `{name}`, not `{name}()`"
+                    ),
                     open.cover(close),
                 ));
             }
@@ -1022,7 +1032,7 @@ impl<'a> Parser<'a> {
         if names.is_empty() {
             self.diagnostics.push(Diagnostic::error(
                 "empty_unpack",
-                "unpack lists at least one field, getter, or method, as in `unpack(x, y)`",
+                "unpack lists at least one field or getter, as in `unpack(x, y)`",
                 span,
             ));
         }

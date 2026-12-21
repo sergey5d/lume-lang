@@ -1,4 +1,6 @@
-# FAIL_REGEX: .*return types follow '->'; write `get doubled -> Type`.*
+# FAIL_REGEX:
+# .*return types follow '->'; write `get doubled -> Type`.*
+
 # A getter writes its result type after `->`, like a method.
 class Box {
     value Int

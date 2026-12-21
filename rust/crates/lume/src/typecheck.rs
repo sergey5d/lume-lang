@@ -443,10 +443,6 @@ struct FunctionSig {
 
 /// A method that `unpack` may list: a getter, or a method a positional
 /// pattern can call with no arguments and no type arguments.
-fn unpack_member_callable(method: &FunctionSig) -> bool {
-    method.getter || (method.params.is_empty() && method.type_params.is_empty())
-}
-
 fn normalized_mixin_signature(sig: &FunctionSig) -> FunctionSig {
     let subst = sig
         .type_params
@@ -5487,7 +5483,7 @@ impl<'a> Checker<'a> {
                             sig.methods
                                 .get(member)?
                                 .iter()
-                                .find(|method| unpack_member_callable(method))
+                                .find(|method| method.getter)
                                 .map(|method| method.ret.clone())
                         })
                         .unwrap_or(Ty::Unknown);
@@ -5565,8 +5561,9 @@ impl<'a> Checker<'a> {
         self.add_error(code, message, span);
     }
 
-    /// `unpack(a, b)` names public fields, getters, or parameterless methods
-    /// of the declaring type, each at most once.
+    /// `unpack(a, b)` names public fields or getters of the declaring type,
+    /// each at most once. Methods and the constructor are not members a
+    /// pattern may run.
     fn check_unpack_decl(&mut self, decl: &TypeDecl, unpack: &UnpackDecl, sig: &TypeSig) {
         let mut seen = HashSet::new();
         for entry in &unpack.names {
@@ -5599,18 +5596,14 @@ impl<'a> Checker<'a> {
                 .get(&entry.name)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            match overloads
-                .iter()
-                .find(|method| unpack_member_callable(method))
-            {
-                Some(method) => {
-                    if method.visibility != Visibility::Default {
+            match overloads.iter().find(|method| method.getter) {
+                Some(getter) => {
+                    if getter.visibility != Visibility::Default {
                         self.add_error(
                             "private_unpack_member",
                             format!(
-                                "unpack cannot list {} {} '{}'; positional patterns read it from outside {} '{}'",
-                                visibility_label(method.visibility),
-                                if method.getter { "getter" } else { "method" },
+                                "unpack cannot list {} getter '{}'; positional patterns read it from outside {} '{}'",
+                                visibility_label(getter.visibility),
                                 entry.name,
                                 decl.kind.label(),
                                 decl.name
@@ -5622,7 +5615,7 @@ impl<'a> Checker<'a> {
                 None if !overloads.is_empty() => self.add_error(
                     "invalid_unpack_member",
                     format!(
-                        "'{}' takes parameters; a positional pattern calls it with no arguments, so unpack lists fields, getters, and parameterless methods of {} '{}'",
+                        "'{}' is a method; positional patterns read fields and getters only, so unpack lists fields and getters of {} '{}'",
                         entry.name,
                         decl.kind.label(),
                         decl.name
@@ -5632,7 +5625,7 @@ impl<'a> Checker<'a> {
                 None => self.add_error(
                     "unknown_unpack_member",
                     format!(
-                        "{} '{}' has no field, getter, or method named '{}'",
+                        "{} '{}' has no field or getter named '{}'",
                         decl.kind.label(),
                         decl.name,
                         entry.name
@@ -24665,8 +24658,7 @@ class User {
     firstName Str
     private passwordHash Str = ""
     get fullName -> Str = firstName
-    fn label -> Str = fullName + " #" + id
-    unpack(id, fullName, label)
+    unpack(id, fullName)
 }
 shape Point {
     x Int
@@ -24674,12 +24666,12 @@ shape Point {
     unpack(y, x)
 }
 fn main {
-    let (id Int, name Str, label Str) = User(1, "Ada")
+    let (id Int, name Str) = User(1, "Ada")
     let (second Int, first Int) = Point(1, 2)
     let (a, b) = Pair(1, "x")
     match Point(1, 2) {
         case (0, _) => println("axis")
-        case (_, _) => println(id, name, label, second, first, a, b)
+        case (_, _) => println(id, name, second, first, a, b)
     }
 }
 "#,
@@ -24709,7 +24701,7 @@ fn main {
             (
                 "shape Point {\n    x Int\n    unpack(x, z)\n}\nfn main {}\n",
                 "unknown_unpack_member",
-                "shape 'Point' has no field, getter, or method named 'z'",
+                "shape 'Point' has no field or getter named 'z'",
             ),
             (
                 "class Account {\n    id Int\n    private secret Str = \"\"\n    unpack(id, secret)\n}\nfn main {}\n",
@@ -24717,14 +24709,19 @@ fn main {
                 "unpack cannot list private field 'secret'",
             ),
             (
-                "class Tag {\n    id Int\n    fn label(prefix Str) -> Str = prefix\n    unpack(id, label)\n}\nfn main {}\n",
+                "class Tag {\n    id Int\n    fn label -> Str = \"\"\n    unpack(id, label)\n}\nfn main {}\n",
                 "invalid_unpack_member",
-                "'label' takes parameters",
+                "'label' is a method; positional patterns read fields and getters only",
             ),
             (
-                "class Tag {\n    id Int\n    private fn secret -> Int = id\n    unpack(id, secret)\n}\nfn main {}\n",
+                "class Tag {\n    id Int\n    fn label(prefix Str) -> Str = prefix\n    unpack(id, label)\n}\nfn main {}\n",
+                "invalid_unpack_member",
+                "'label' is a method",
+            ),
+            (
+                "class Tag {\n    id Int\n    private get secret -> Int = id\n    unpack(id, secret)\n}\nfn main {}\n",
                 "private_unpack_member",
-                "unpack cannot list private method 'secret'",
+                "unpack cannot list private getter 'secret'",
             ),
             (
                 "shape Point {\n    x Int\n    unpack(x, x)\n}\nfn main {}\n",

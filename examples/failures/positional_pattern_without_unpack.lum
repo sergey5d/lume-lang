@@ -1,4 +1,6 @@
-# FAIL_REGEX: .*'Customer' declares no unpack; write `let \{ id, name \} = value` or add `unpack\(id, name\)` to class 'Customer'.*
+# FAIL_REGEX:
+# .*'Customer' declares no unpack; write `let \{ id, name \} = value` or add `unpack\(id, name\)` to class 'Customer'.*
+
 # A positional pattern needs the type to declare which members it reads.
 class Customer {
     id Int

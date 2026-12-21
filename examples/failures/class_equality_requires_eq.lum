@@ -1,5 +1,5 @@
-# EXPECT_ERROR:
-# has no equality contract
+# FAIL_REGEX:
+# .*has no equality contract.*
 
 class Account {
     id Int

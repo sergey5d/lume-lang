@@ -31,12 +31,12 @@ shape Point {
     unpack(x, y)
 }
 
-# A parameterless method in the contract is called when the pattern runs.
+# A getter in the contract is called when the pattern runs.
 class Interval {
     lo Int
     hi Int
 
-    fn length -> Int = hi - lo
+    get length -> Int = hi - lo
 
     unpack(lo, hi, length)
 }

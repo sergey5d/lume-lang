@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*getter 'cleanup' cannot return Unit.*
 
 class Worker {

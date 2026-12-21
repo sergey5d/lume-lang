@@ -3231,8 +3231,8 @@ impl<'a> FunctionLowerer<'a> {
                     let Some(member) = ty.unpack.get(index).cloned() else {
                         return field(ordinal());
                     };
-                    // A getter or parameterless method listed by `unpack` is
-                    // called when the pattern runs.
+                    // A getter listed by `unpack` is called when the pattern
+                    // runs; the typecheck admits no other callable member.
                     let is_call = ty.fields.iter().all(|field| field.name != member)
                         && self.find_method_function(ty, &member).is_some();
                     if is_call {

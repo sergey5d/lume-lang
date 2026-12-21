@@ -1860,8 +1860,7 @@ value Str = left.merge()
 ### Unpack
 
 A class or shape opts into positional patterns with one `unpack(...)` member
-that lists the fields, getters, and parameterless methods a pattern reads, in
-order:
+that lists the fields and getters a pattern reads, in order:
 
 ```txt
 class User {
@@ -1871,22 +1870,21 @@ class User {
     private passwordHash Str = ""
 
     get fullName -> Str = firstName + " " + lastName
-    fn label -> Str = fullName + " #" + id
 
-    unpack(id, fullName, label)
+    unpack(id, fullName)
 }
 
-let (id, name, label) = user   # id, fullName, label()
+let (id, name) = user          # id, fullName
 let { id, firstName } = user   # by name; needs no unpack
 ```
 
 - `unpack` is contextual: it starts a member only as `unpack(` at the start of
   a member declaration. `fn unpack(...)` is an ordinary method, like `fn get`.
-- Each name is a public field, public getter, or public method without
-  parameters of the declaring type, listed once. Members are listed by name:
-  `unpack(id, label)`, never `label()`. A pattern reads a field and calls a
-  getter or method with no arguments when it runs. A private member, a method
-  with parameters, an unknown name, or a repeated name is an error, and a type
+- Each name is a public field or public getter of the declaring type, listed
+  once, by name: `unpack(id, fullName)`, never `fullName()`. A pattern reads a
+  field and evaluates a getter when it runs. Methods and the constructor are
+  not members a pattern may run, so listing one is an error, as is a private
+  member, an unknown name, or a repeated name (`unpack(first, first)`). A type
   declares at most one `unpack`. Interfaces, objects, mixins, annotations, and
   declared unions do not declare one.
 - The contract fixes the arity and the element types of every positional

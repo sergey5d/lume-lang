@@ -1,0 +1,15 @@
+# FAIL_REGEX:
+# .*unpack cannot list the constructor; it lists the fields and getters a positional pattern reads.*
+class Tag {
+    id Int
+    label Str
+
+    new(id Int) = Tag(id, "tag " + id)
+
+    unpack(id, new)
+}
+
+fn main {
+    let (id, label) = Tag(1)
+    println(id, label)
+}

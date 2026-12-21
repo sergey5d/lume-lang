@@ -1,4 +1,4 @@
-# EXPECT_ERROR:
+# FAIL_REGEX:
 # .*anonymous object field 'count' requires an initializer.*
 
 value = object {
