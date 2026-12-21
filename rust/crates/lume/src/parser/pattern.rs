@@ -463,7 +463,7 @@ impl<'a> Parser<'a> {
             }
             TokenKind::LBracket => self.parse_list_pattern(depth),
             TokenKind::LBrace => self.parse_record_pattern(Vec::new(), self.current_span(), depth),
-            TokenKind::Identifier | TokenKind::Keyword(Keyword::Get) => {
+            TokenKind::Identifier => {
                 let (name, start) = self.expect_identifier("expected match pattern")?;
                 if !looks_like_constructor_pattern(&name)
                     && self.binding_type_starts_on_same_line(start)

@@ -24,7 +24,7 @@ pub(crate) fn interface_field(name: &str, span: Span) -> Diagnostic {
         span,
     )
     .with_help(format!(
-        "declare `get {name} -> Type` in the interface; implementations may supply a public field or a getter"
+        "declare `{name} -> Type` in the interface; implementations may supply a public field or a getter"
     ))
 }
 
@@ -42,7 +42,7 @@ pub(crate) fn interface_member_body(span: Span) -> Diagnostic {
 pub(crate) fn interface_nested_declaration(span: Span) -> Diagnostic {
     Diagnostic::error(
         "interface_nested_declaration",
-        "interface bodies contain only 'get' and 'fn' signatures, not nested declarations",
+        "interface bodies contain only getter (`name -> Type`) and 'fn' signatures, not nested declarations",
         span,
     )
     .with_help("move the declaration to module scope or into a class, shape, object, or annotation")

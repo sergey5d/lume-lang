@@ -3,7 +3,7 @@
 # INTERPRETER
 
 public interface Decimal with Hashed[Decimal], Comparable[Decimal] {
-    get scale -> Int
+    scale -> Int
     fn compareTo(other Decimal) -> Int
     fn equals(other Decimal) -> Bool
     fn hash -> Int

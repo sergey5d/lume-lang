@@ -7,14 +7,14 @@ use mixins_support/{Counted, CountParts as ImportedParts}
 
 mixin FirstParts {
     fn process(value Str) -> Str = "first(" + value + ")"
-    get label -> Str = "first"
+    label -> Str = "first"
     fn finalLabel -> Str = this.label
     fn identity[T](value T) -> T = value
 }
 
 mixin SecondParts {
     fn process(value Str) -> Str = "second(" + value + ")"
-    get label -> Str = "second"
+    label -> Str = "second"
 }
 
 shape ShadowValue {
@@ -30,7 +30,7 @@ class Pipeline {
         second.process(intermediate)
     }
 
-    get label -> Str = first.label + "+" + second.label
+    label -> Str = first.label + "+" + second.label
     fn original -> fn(Str) -> Str = first.process
     fn later -> fn -> Str = { => second.process("later") }
     fn generic -> Int = first.identity[Int](42)
@@ -59,19 +59,19 @@ mixin CounterParts {
         count += 1
         count
     }
-    get current -> Int = count
+    current -> Int = count
 }
 
 class Counter {
     mix CounterParts { start: 10 } as counter
     fn increment -> Int = counter.increment() + 100
-    get current -> Int = counter.current
+    current -> Int = counter.current
     fn originalIncrement -> Int = counter.increment()
 }
 
 class PositionalCounter {
     mix CounterParts(5) as counter
-    get current -> Int = counter.current
+    current -> Int = counter.current
 }
 
 class GenericCounter[T] {

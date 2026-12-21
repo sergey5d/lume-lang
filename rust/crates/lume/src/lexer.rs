@@ -18,7 +18,6 @@ pub enum Keyword {
     False,
     Fn,
     For,
-    Get,
     Internal,
     Private,
     Public,
@@ -384,7 +383,6 @@ impl<'a> Lexer<'a> {
             "false" => TokenKind::Keyword(Keyword::False),
             "fn" => TokenKind::Keyword(Keyword::Fn),
             "for" => TokenKind::Keyword(Keyword::For),
-            "get" => TokenKind::Keyword(Keyword::Get),
             "internal" => TokenKind::Keyword(Keyword::Internal),
             "private" => TokenKind::Keyword(Keyword::Private),
             "public" => TokenKind::Keyword(Keyword::Public),
@@ -706,7 +704,7 @@ mod tests {
     #[test]
     fn lexes_extended_language_tokens() {
         let result = lex(&source(
-            "annotation Route { path Str }\next User { fn label() -> Str = this.name get name -> Str = this.name }\nprivate token Str\ninternal cache Str\npublic fn api() -> Unit = ()\nassert(true)\nuse model/things/{A as Alias}\nif true { 1 } else { 0 }\ntype Value = Int | Str\nfn metadata[reified A]() -> Type[A] = typeOf[A]\nmapper fn(Int) -> Str = value => value.toStr()\noptional Int? = None\nitems = for value <- values yield value + 1\nfor { value <- values } do { println(value) }\nvalue = try source.mapError { err => mapped(err) }\nfallback = maybe ?? 0\nupdated = { ...value, amount: 1 }\ndefault = 1\nmerged = { ...left, ...right, amount: right.amount }\ncount %= 2\nfn spread(value [Str] vararg) -> Unit = ()\nmatch size { case Small | Large => () }\ntext = \"\"\"\nhello\n\"\"\"\nrawText = raw\"$name\\n\"\npi = 1.25\n",
+            "annotation Route { path Str }\next User { fn label() -> Str = this.name name -> Str = this.name }\nprivate token Str\ninternal cache Str\npublic fn api() -> Unit = ()\nassert(true)\nuse model/things/{A as Alias}\nif true { 1 } else { 0 }\ntype Value = Int | Str\nfn metadata[reified A]() -> Type[A] = typeOf[A]\nmapper fn(Int) -> Str = value => value.toStr()\noptional Int? = None\nitems = for value <- values yield value + 1\nfor { value <- values } do { println(value) }\nvalue = try source.mapError { err => mapped(err) }\nfallback = maybe ?? 0\nupdated = { ...value, amount: 1 }\ndefault = 1\nmerged = { ...left, ...right, amount: right.amount }\ncount %= 2\nfn spread(value [Str] vararg) -> Unit = ()\nmatch size { case Small | Large => () }\ntext = \"\"\"\nhello\n\"\"\"\nrawText = raw\"$name\\n\"\npi = 1.25\n",
         ));
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         let kinds: Vec<TokenKind> = result.tokens.iter().map(|token| token.kind).collect();
@@ -721,7 +719,6 @@ mod tests {
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Do)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Ext)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Fn)));
-        assert!(kinds.contains(&TokenKind::Keyword(Keyword::Get)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Internal)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Private)));
         assert!(kinds.contains(&TokenKind::Keyword(Keyword::Public)));

@@ -6,12 +6,12 @@ public type Either[L, R] =
     | class Right { value R }
 
 ext Either[L, R] {
-    get isLeft -> Bool = match this {
+    isLeft -> Bool = match this {
         case Left { value: _ } => true
         case Right { value: _ } => false
     }
 
-    get isRight -> Bool = !this.isLeft
+    isRight -> Bool = !this.isLeft
 
     fn expectRight -> R = match this {
         case Left { value: _ } => panic("Either has no right value")

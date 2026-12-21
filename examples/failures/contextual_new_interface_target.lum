@@ -2,7 +2,7 @@
 # .*cannot assign value of type '\{name Str\}' to binding 'value' of type 'Named'.*
 
 interface Named {
-    get name -> Str
+    name -> Str
 }
 
 fn main {

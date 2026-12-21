@@ -7,7 +7,7 @@ use mixins_support/{Counted, CountParts as ImportedParts, HiddenCounter}
 use mixins_internal/{InternalCounter}
 
 interface Sized {
-    get size -> Int
+    size -> Int
 }
 
 interface Described {
@@ -15,7 +15,7 @@ interface Described {
 }
 
 mixin CollectionParts with Sized {
-    get nonEmpty -> Bool = this.size > 0
+    nonEmpty -> Bool = this.size > 0
 
     fn describe -> Str =
         if this.nonEmpty { "has elements" } else { "empty" }
@@ -27,7 +27,7 @@ class Bag with Sized, Described {
     mix CollectionParts
 
     items [Int]
-    get size -> Int = items.size
+    size -> Int = items.size
 
     fn viaMember -> Str = describe()
 }
@@ -35,30 +35,30 @@ class Bag with Sized, Described {
 class AlwaysNonEmpty with Sized, Described {
     mix CollectionParts
 
-    get size -> Int = 0
-    get nonEmpty -> Bool = true
+    size -> Int = 0
+    nonEmpty -> Bool = true
 }
 
 mixin FirstLabel {
-    get label -> Str = "first"
+    label -> Str = "first"
 }
 
 mixin SecondLabel {
-    get label -> Str = "second"
+    label -> Str = "second"
 }
 
 class ResolvedLabel {
     mix FirstLabel
     mix SecondLabel
 
-    get label -> Str = "resolved"
+    label -> Str = "resolved"
 }
 
 class ReverseResolvedLabel {
     mix SecondLabel
     mix FirstLabel
 
-    get label -> Str = "resolved"
+    label -> Str = "resolved"
 }
 
 class ImportedCounter with Counted {
@@ -82,7 +82,7 @@ class Renderer {
 }
 
 interface Values[T] {
-    get first -> T
+    first -> T
 }
 
 mixin ValueParts[T] with Values[T] {

@@ -2,7 +2,7 @@
 # .*getter 'wrapped' cannot declare type parameters; a getter has no arguments to infer them from.*
 
 class Box {
-    get wrapped[X] -> [X] = []
+    wrapped[X] -> [X] = []
 }
 
 fn main() {

@@ -5,17 +5,17 @@ public type Result[T, E] =
     | class Err { error E }
 
 ext Result[T, E] {
-    get isOk -> Bool = match this {
+    isOk -> Bool = match this {
         case Ok { value: _ } => true
         case Err { error: _ } => false
     }
 
-    get isSuccess -> Bool = match this {
+    isSuccess -> Bool = match this {
         case Ok { value: _ } => true
         case Err { error: _ } => false
     }
 
-    get isErr -> Bool = match this {
+    isErr -> Bool = match this {
         case Ok { value: _ } => false
         case Err { error: _ } => true
     }

@@ -5,22 +5,22 @@ public type Option[T] with Iterable[T] =
     | object None {}
 
 ext T? {
-    get isSet -> Bool = match this {
+    isSet -> Bool = match this {
         case Some { value: _ } => true
         case None => false
     }
 
-    get isDefined -> Bool = match this {
+    isDefined -> Bool = match this {
         case Some { value: _ } => true
         case None => false
     }
 
-    get isSuccess -> Bool = match this {
+    isSuccess -> Bool = match this {
         case Some { value: _ } => true
         case None => false
     }
 
-    get isEmpty -> Bool = match this {
+    isEmpty -> Bool = match this {
         case Some { value: _ } => false
         case None => true
     }

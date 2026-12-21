@@ -9,7 +9,7 @@
 module examples/issues/collecting_loop_element_type
 
 interface Named {
-    get name -> Str
+    name -> Str
 }
 
 class Person with Named {
