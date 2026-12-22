@@ -68,14 +68,14 @@ fn main {
     lookup Lookup[Str, Int] = ["answer": 42]
     ordinary [Str: Int] = lookup
     assert(ordinary["answer"] == Some(42))
-    pair Twin[Int] = (1, 2)
+    pair Twin[Int] = Pair(1, 2)
     let (left, right) = pair
     assert(left + right == 3)
     nested Identity[Identity[Int]] = sameValue(4)
     assert(nested == 4)
     assert(sameValue[Identity[Int]](5) == 5)
-    matching Same[Int, Int] = (1, 2)
-    assert(matching == (1, 2))
+    matching Same[Int, Int] = Pair(1, 2)
+    assert(matching == Pair(1, 2))
     choice Choice[Int] = 12
     ordinaryChoice Int | Str = choice
     assert(ordinaryChoice is Int)

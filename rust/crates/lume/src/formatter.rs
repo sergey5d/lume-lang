@@ -2285,12 +2285,12 @@ fn main {
     #[test]
     fn preserves_trailing_commas_in_multiline_lists() {
         let result = format(
-            "fn combine(\nleft Int,\nright Int,\n) -> Int {\npair = (\nleft,\nright,\n)\npair[0] + pair[1]\n}\n",
+            "fn combine(\nleft Int,\nright Int,\n) -> Int {\npair = Pair(\nleft,\nright,\n)\npair[0] + pair[1]\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "fn combine(\n    left Int,\n    right Int,\n) -> Int {\n    pair = (\n        left,\n        right,\n    )\n    pair[0] + pair[1]\n}\n"
+            "fn combine(\n    left Int,\n    right Int,\n) -> Int {\n    pair = Pair(\n        left,\n        right,\n    )\n    pair[0] + pair[1]\n}\n"
         );
     }
 
@@ -2639,12 +2639,12 @@ fn main {
     #[test]
     fn normalizes_horizontal_spacing_without_changing_literals_or_comments() {
         let result = format(
-            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\ncoordinates  -> Pair[Int, Int] = ( 1, 2 )\nfn label -> Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
+            "class Aggregator {\nprivate rollupMap [Str :  [Record]] = []\nprivate  recordMap [Str: Record] = []\ncoordinates  -> Pair[Int, Int] = Pair( 1, 2 )\nfn label -> Str {\nmessage  =  \"keep  spaces\" # keep  comment spacing\nprintln( \"kind\", message )\nmessage\n}\n}\n",
         );
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
         assert_eq!(
             result.text,
-            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    coordinates -> Pair[Int, Int] = (1, 2)\n    fn label -> Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
+            "class Aggregator {\n    private rollupMap [Str: [Record]] = []\n    private recordMap [Str: Record] = []\n    coordinates -> Pair[Int, Int] = Pair(1, 2)\n    fn label -> Str {\n        message = \"keep  spaces\" # keep  comment spacing\n        println(\"kind\", message)\n        message\n    }\n}\n"
         );
     }
 

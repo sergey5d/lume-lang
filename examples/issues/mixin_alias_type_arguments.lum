@@ -5,7 +5,7 @@ module examples/issues/mixin_alias_type_arguments
 
 mixin IdentityParts {
     fn identity[T](value T) -> T = value
-    fn pair[A, B](left A, right B) -> Pair[A, B] = (left, right)
+    fn pair[A, B](left A, right B) -> Pair[A, B] = Pair(left, right)
     fn index -> Int = 0
 }
 

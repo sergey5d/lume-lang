@@ -27,5 +27,5 @@ fn describePair(value PairBox) -> Int =
 fn main {
     println(describeFlag(BoolBox.Wrap(true)))
     println(describeFlag(BoolBox.Wrap(false)))
-    println(describePair(PairBox.Full((4, 5))))
+    println(describePair(PairBox.Full(Pair(4, 5))))
 }

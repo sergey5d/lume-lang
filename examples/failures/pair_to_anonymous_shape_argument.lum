@@ -5,5 +5,5 @@ fn describe(user { name Str, age Int }) -> Str =
     user.name + " " + user.age
 
 fn main {
-    println(describe(("Cara", 14)))
+    println(describe(Pair("Cara", 14)))
 }

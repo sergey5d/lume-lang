@@ -10646,7 +10646,7 @@ mod tests {
                 println(keys.size)
                 println(lookup[right] ?? "missing")
                 println(wrappedLeft == wrappedRight)
-                println((left, 2) == (right, 2))
+                println(Pair(left, 2) == Pair(right, 2))
                 println(chosenLeft == chosenRight)
                 println(wrappedKeys.size)
                 println(wrappedLookup[wrappedRight] ?? "missing")
@@ -11717,7 +11717,7 @@ mod tests {
 
             fn main() -> Unit {
                 tracker = Guard {}
-                result = match (0, 0) {
+                result = match Pair(0, 0) {
                     case (0, _) | (_, 0) if tracker.allowed() => "accepted"
                     case _ => "rejected"
                 }

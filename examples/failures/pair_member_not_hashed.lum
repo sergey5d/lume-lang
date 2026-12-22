@@ -6,6 +6,6 @@ class MutableReference {
 }
 
 fn main {
-    key Pair[MutableReference, Int] = (MutableReference(1), 2)
+    key Pair[MutableReference, Int] = Pair(MutableReference(1), 2)
     _ = [key: "value"]
 }

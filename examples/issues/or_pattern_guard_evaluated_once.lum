@@ -14,7 +14,7 @@ class Guard {
 
 fn main {
     tracker = Guard {}
-    result = match (0, 0) {
+    result = match Pair(0, 0) {
         case (0, _) | (_, 0) if tracker.allowed() => "accepted"
         case _ => "rejected"
     }

@@ -32,7 +32,7 @@ fn main {
     println(repeated)
 
     # yield and yield ... mix freely in one body
-    letters = for let (letter, count) <- [("a", 1), ("b", 2), ("c", 3)] {
+    letters = for let (letter, count) <- [Pair("a", 1), Pair("b", 2), Pair("c", 3)] {
         yield ...for _ <- Range(0, count) yield letter
     }
     println(letters)

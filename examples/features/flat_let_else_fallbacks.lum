@@ -58,7 +58,7 @@ fn main {
     assert(displayName == "Unknown")
 
     maybePair Pair[Int, Int]? = None
-    let Some { value as pair } = maybePair else (1, 2)
+    let Some { value as pair } = maybePair else Pair(1, 2)
     assert(pair.first == 1 && pair.second == 2)
 
     values [Int] = []

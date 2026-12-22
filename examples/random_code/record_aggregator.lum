@@ -100,7 +100,7 @@ class RecordAggregator {
             if rollup.isEmpty {
                 []
             } else {
-                [(key, rollup!)]
+                [Pair(key, rollup!)]
             }
         }
 
