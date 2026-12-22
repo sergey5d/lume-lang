@@ -1705,10 +1705,11 @@ interface Positioned {
 }
 ```
 
-A bracket touching a function, method, or getter name begins a generic
-clause; after a space it is the return type, so `fn empty[T] [T] = []` is
-generic in `T` and returns a vector. A getter's clause may only hold `when`
-conditions, which make the getter available on receivers that satisfy them:
+A bracket after a function, method, or getter name begins a generic clause,
+with or without a space before it; return types always follow `->`, so
+`fn empty[T] -> [T] = []` is generic in `T` and returns a vector. A getter's
+clause may only hold `when` conditions, which make the getter available on
+receivers that satisfy them:
 
 ```txt
 class Pair[L, R] {
@@ -1762,17 +1763,22 @@ renderText fn(Str) -> Str = formatter.render  # selects render(Str)
 untyped = formatter.render                 # error: ambiguous callable reference
 ```
 
-Horizontal whitespace before a function or method parameter list is
-insignificant. The formatter removes it and uses the touching form as canonical
-style:
+Horizontal whitespace before a declaration's generic clause or parameter list
+is insignificant. The formatter removes it and uses the touching form as
+canonical style:
 
 ```txt
 fn calculate(input Int) -> Int = input
 fn convert[T](input T) -> T = input
 
-fn calculate (input Int) Int = input  # valid; formats as calculate(...)
-fn convert[T] (input T) T = input     # valid; formats as convert[T](...)
+fn calculate (input Int) -> Int = input   # valid; formats as calculate(...)
+fn convert [T] (input T) -> T = input     # valid; formats as convert[T](...)
+class Box [T] { value T }                 # valid; formats as Box[T]
 ```
+
+Inside a type body the arrow tells a spaced getter clause from a field's
+bracketed type: `same [when L = R] -> L = left` declares a getter, and
+`values [Int] = []` declares a field.
 
 Getters are read through ordinary member access and still lower to
 zero-argument methods at runtime:
@@ -4940,9 +4946,9 @@ Operator declarations use symbolic `fn` forms on interfaces and classes. Shared
 declared-union behavior belongs in an extension block on the union:
 
 ```txt
-fn +(other Vec) Vec = Vec(this[0] + other[0], this[1] + other[1])
-fn -() Vec = Vec(-this[0], -this[1])
-fn -> [](index Int) Int = this.items[index]
+fn +(other Vec) -> Vec = Vec(this[0] + other[0], this[1] + other[1])
+fn -() -> Vec = Vec(-this[0], -this[1])
+fn [](index Int) -> Int = this.items[index]
 ```
 
 Current operator overloading constraints:

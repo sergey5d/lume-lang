@@ -1,0 +1,32 @@
+# FMT_SKIP
+# EXPECT:
+# 3
+# 1
+# 4
+# 7
+# 2
+
+# Deliberately not in canonical form: horizontal whitespace before a generic
+# clause is accepted on functions, methods, getters and type declarations, and
+# `lume fmt` would remove it. The canonical spellings touch: `fn id[T]`,
+# `class Box[T]`, `same[when L = R]`.
+
+fn id [T](value T) -> T = value
+
+class Box [L, R] {
+    left L
+    right R
+    values [Int] = [4]
+
+    fn pick [U](value U) -> U = value
+    same [when L = R] -> L = left
+}
+
+fn main {
+    println(id [Int](3))
+    box = Box(1, 1)
+    println(box.same)
+    println(box.values[0])
+    println(box.pick [Int](7))
+    println(id(1) + id(1))
+}

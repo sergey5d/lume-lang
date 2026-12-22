@@ -1,4 +1,3 @@
-use super::support::spans_touch;
 use super::types::ParsedGenericClause;
 use super::*;
 
@@ -585,15 +584,14 @@ impl<'a> Parser<'a> {
             );
             span
         };
-        let (name, name_span) = self.parse_callable_name("expected function name")?;
-        // A bracket touching the name is the generic clause; after a space it
-        // is a bracketed return type such as `[Int]`.
-        let generic_clause =
-            if self.at(TokenKind::LBracket) && spans_touch(name_span, self.current_span()) {
-                self.parse_generic_clause()?
-            } else {
-                ParsedGenericClause::default()
-            };
+        let (name, _) = self.parse_callable_name("expected function name")?;
+        // A bracket after the name is the generic clause, with or without a
+        // space: return types follow `->`, so nothing else can start here.
+        let generic_clause = if self.at(TokenKind::LBracket) {
+            self.parse_generic_clause()?
+        } else {
+            ParsedGenericClause::default()
+        };
         // The empty parameter list is optional on declarations: `fn name T`.
         let params = if self.at(TokenKind::LParen) {
             self.parse_param_list()?
@@ -1339,12 +1337,14 @@ impl<'a> Parser<'a> {
             (span, false)
         };
         let (name, name_span) = self.parse_callable_name("expected method name")?;
-        let generic_clause =
-            if self.at(TokenKind::LBracket) && spans_touch(name_span, self.current_span()) {
-                self.parse_generic_clause()?
-            } else {
-                ParsedGenericClause::default()
-            };
+        // A bracket after the name is the generic clause, spaced or not; a
+        // field's bracketed type never reaches here because fields have no
+        // `fn` and no return arrow.
+        let generic_clause = if self.at(TokenKind::LBracket) {
+            self.parse_generic_clause()?
+        } else {
+            ParsedGenericClause::default()
+        };
         let has_generic_clause =
             !generic_clause.params.is_empty() || !generic_clause.conditions.is_empty();
         let head_end = if has_generic_clause {

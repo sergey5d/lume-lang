@@ -182,13 +182,12 @@ impl<'a> Parser<'a> {
         if !parser.at(TokenKind::Identifier) {
             return false;
         }
-        let Some((_, name_span)) = parser.parse_callable_name("expected getter name") else {
+        if parser.parse_callable_name("expected getter name").is_none() {
             return false;
-        };
-        if parser.at(TokenKind::LBracket)
-            && spans_touch(name_span, parser.current_span())
-            && parser.parse_generic_clause().is_none()
-        {
+        }
+        // The arrow decides: `same [when L = R] -> L` is a getter with a
+        // spaced clause, while `values [Int] = []` is a field of vector type.
+        if parser.at(TokenKind::LBracket) && parser.parse_generic_clause().is_none() {
             return false;
         }
         parser.at(TokenKind::Arrow)
