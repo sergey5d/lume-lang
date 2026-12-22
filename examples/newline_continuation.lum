@@ -142,7 +142,7 @@ fn main {
 
     var continuedForLet = 0
     for let (left, right) <-
-        [(2, 3)] {
+        [Pair(2, 3)] {
             continuedForLet +=
                 left + right
         }

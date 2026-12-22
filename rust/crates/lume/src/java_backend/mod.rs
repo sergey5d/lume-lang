@@ -2619,7 +2619,7 @@ class RuntimeBox {
     maybe Option[Str]
     result Result[Int, Str]
     either Either[Str, Int]
-    pair [Int, Str]
+    pair Pair[Int, Str]
 }
 
 object Routes {
@@ -3192,18 +3192,18 @@ fn main() -> Unit {
             r#"
 module demo/pairdestructuring
 
-fn pick(flag Bool) -> [Int, Int] =
+fn pick(flag Bool) -> Pair[Int, Int] =
     if flag {
-        (1, 2)
+        Pair(1, 2)
     } else {
-        (3, 4)
+        Pair(3, 4)
     }
 
 fn main() -> Unit {
     let (left Int, right Int) = pick(true)
     println(left + right)
 
-    pair [Int, Str] = (5, "right")
+    pair Pair[Int, Str] = Pair(5, "right")
     number Int = pair.first
     text Str = pair.second
     println(number, text)
@@ -5543,8 +5543,8 @@ fn scalarFallback(value Int?) -> Int {
     item
 }
 
-fn pairFallback(value Option[[Int, Int]]) -> Int {
-    let Some { value as pair } = value else (5, 6)
+fn pairFallback(value Option[Pair[Int, Int]]) -> Int {
+    let Some { value as pair } = value else Pair(5, 6)
     pair.first + pair.second
 }
 
@@ -5888,7 +5888,7 @@ fn captured(flag Bool, value Option[Int]) -> Int = {
 
 fn compute(flag Bool) -> Result[Int, Str] = {
     box Box = Box(try succeed(4))
-    let (left Int, right Int) = if flag { (box.value, 2) } else { (1, 3) }
+    let (left Int, right Int) = if flag { Pair(box.value, 2) } else { Pair(1, 3) }
     selected Int = if flag {
         value Int = try succeed(left)
         value
@@ -6551,7 +6551,7 @@ fn pointX(point Point) -> Int = point.x
 fn makePoint() -> Point = Point { y: 2, x: 1 }
 fn at(values [Int], index Int) -> Int = values[index]
 fn isText(value Any) -> Bool = value is Str
-fn pair() -> [Int, Str] = (1, "one")
+fn pair() -> Pair[Int, Str] = Pair(1, "one")
 fn mapping() -> [Str: Int] = ["one": 1]
 fn required(value Int?) -> Int = value!
 fn text(value Int) -> Str = value.toStr()
@@ -8248,8 +8248,8 @@ type LookupKey =
     | object Default {}
 
 fn main() -> Unit {
-    positions [[Int, Int]: Str] = [(10, 20): "start"]
-    println(positions[(10, 20)]!)
+    positions [Pair[Int, Int]: Str] = [Pair(10, 20): "start"]
+    println(positions[Pair(10, 20)]!)
 
     number LookupKey = LookupKey.Number(7)
     sameNumber LookupKey = LookupKey.Number(7)
@@ -10319,7 +10319,7 @@ fn add(left Int, right Int) -> Int {
     result
 }
 
-fn choose(tracker GuardTracker) -> Str = match (0, 0) {
+fn choose(tracker GuardTracker) -> Str = match Pair(0, 0) {
     case (0, _) | (_, 0) if tracker.allowed() => "accepted"
     case _ => "rejected"
 }
@@ -10385,7 +10385,7 @@ fn main() -> Int {
     println(fromValue.payload.x, fromLiteral.payload.x)
 
     expressionTracker = GuardTracker {}
-    expressionResult = match (0, 0) {
+    expressionResult = match Pair(0, 0) {
         case (0, _) | (_, 0) if expressionTracker.allowed() => "accepted"
         case _ => "rejected"
     }
@@ -10395,7 +10395,7 @@ fn main() -> Int {
     println(choose(returnTracker), returnTracker.calls)
 
     statementTracker = GuardTracker {}
-    match (0, 0) {
+    match Pair(0, 0) {
         case (0, _) | (_, 0) if statementTracker.allowed() => println("accepted")
         case _ => println("statement rejected", statementTracker.calls)
     }

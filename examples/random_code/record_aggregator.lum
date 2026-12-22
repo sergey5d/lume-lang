@@ -94,13 +94,13 @@ class RecordAggregator {
 
     fn getRollup(key Str) -> Rollup? = getRollup(key, None)
 
-    private fn rollups(range IntRange?) -> [[Str, Rollup]] =
+    private fn rollups(range IntRange?) -> [Pair[Str, Rollup]] =
         rollupMap.keys().flatMap { key =>
             rollup = getRollup(key, range)
             if rollup.isEmpty {
                 []
             } else {
-                [(key, rollup!)]
+                [Pair(key, rollup!)]
             }
         }
 

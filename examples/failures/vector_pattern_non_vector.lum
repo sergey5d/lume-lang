@@ -2,7 +2,7 @@
 # .*sequence pattern requires a Vector or Array value, got 'Pair\[Int, Int\]'.*
 
 fn main {
-    pair = (1, 2)
+    pair = Pair(1, 2)
     let [left, right] = pair else return {}
 
     println(left + right)

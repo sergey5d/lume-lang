@@ -17086,8 +17086,8 @@ shape Point {
 fn main() -> Unit {
     grouped [Str] = ([])
     groupedPoint Point = (new(1, 2))
-    configuration [[Str], Bool] = ([], false)
-    pair [Point, Point] = (new(1, 2), new(3, 4))
+    configuration Pair[[Str], Bool] = Pair([], false)
+    pair Pair[Point, Point] = Pair(new(1, 2), new(3, 4))
     points [Point] = for value <- [1, 2] yield new(value, 0)
     rows [[Int]] = for value <- [1, 2] yield []
     filtered [Point] = for value <- [1, 2] {
@@ -17712,10 +17712,10 @@ fn requireEq[T with Eq[T]](value T) -> Unit = {}
 fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
 fn main() -> Unit {
-    pair = (10, "ten")
+    pair = Pair(10, "ten")
     requireEq(pair)
     requireHash(pair)
-    _ [[Int, Str]: Str] = [pair: "pair"]
+    _ [Pair[Int, Str]: Str] = [pair: "pair"]
 
     key LookupKey = LookupKey.Number(10)
     requireEq(key)
@@ -17743,8 +17743,8 @@ type UnsafeKey =
 fn requireHash[T with Hashed[T]](value T) -> Unit = {}
 
 fn main() -> Unit {
-    pair = (MutableReference(1), 2)
-    _ = pair == (MutableReference(1), 2)
+    pair = Pair(MutableReference(1), 2)
+    _ = pair == Pair(MutableReference(1), 2)
     requireHash(pair)
 
     key UnsafeKey = UnsafeKey.Wrapped(MutableReference(1))
@@ -20534,7 +20534,7 @@ class Box {
 }
 
 fn main() -> Unit {
-    pair [Int, Str] = Box(1, "x")
+    pair Pair[Int, Str] = Box(1, "x")
 }
 "#,
         );
@@ -20589,7 +20589,7 @@ fn main() -> Int {
         let program = parse_inline(
             r#"
 fn main() -> Unit {
-    point { x Int, y Int } = (4, 5)
+    point { x Int, y Int } = Pair(4, 5)
 }
 "#,
         );
@@ -21139,7 +21139,7 @@ fn consumeAnonymous(value { x Int, y Int }) -> Int = value.x
             "fn main() { points Set[Point] = Set()\npoints.add(Point3D(1, 2, 3)) }",
             "fn main() { values [Point: Str] = []\nvalues[Point3D(1, 2, 3)] := \"invalid\" }",
             "fn main() { original = Point3D(1, 2, 3)\npoint Point | Label = original }",
-            "fn main() { original = Point3D(1, 2, 3)\npair [Point, Int] = (original, 0) }",
+            "fn main() { original = Point3D(1, 2, 3)\npair Pair[Point, Int] = Pair(original, 0) }",
             "fn main() { original = Point3D(1, 2, 3)\ncontainer { point { x Int, y Int } } = { point: original } }",
         ] {
             let result = check_program(&parse_inline(&format!("{declarations}\n{source}")));
@@ -21273,7 +21273,7 @@ fn main() -> Unit {
             "fn main() { team Team = { leader: new(\"Ada\") } }",
             "fn main() { team Team = { leader: { name: \"Ada\" } } }",
             "fn main() { users [User] = [{ name: \"Ada\" }] }",
-            "fn main() { pair [User, User] = (new(\"Ada\"), new(\"Lin\")) }",
+            "fn main() { pair Pair[User, User] = Pair(new(\"Ada\"), new(\"Lin\")) }",
             "fn main() { user User = if true { { name: \"Ada\" } } else { User(\"Lin\") } }",
             "fn main() { values [Str: User] = []\nvalues[\"key\"] := new(\"Ada\") }",
             "fn other(user User = { name: \"Ada\" }) {}",
@@ -21644,7 +21644,7 @@ class User {
 }
 
 fn main() -> Unit {
-    user User = ("Ada", 42)
+    user User = Pair("Ada", 42)
 }
 "#,
         );
@@ -21714,7 +21714,7 @@ fn main() -> Unit {
         let program = parse_inline(
             r#"
 fn main() -> Unit {
-    pair [Int, Str] = (1, "x")
+    pair Pair[Int, Str] = Pair(1, "x")
     if let (left, right) = pair {
         OS.println(left, right)
     }
@@ -21798,8 +21798,8 @@ class User {
 }
 
 fn main() -> Unit {
-    maybePair Option[[Int, Int]] = None
-    let Some { value as pair } = maybePair else (1, 2)
+    maybePair Option[Pair[Int, Int]] = None
+    let Some { value as pair } = maybePair else Pair(1, 2)
 
     candidate Any = 0
     let User { name, value } = candidate else {
@@ -21827,7 +21827,7 @@ class User {
 
 fn main() -> Unit {
     candidate Any = 0
-    let User { name, value } = candidate else ("fallback", 22)
+    let User { name, value } = candidate else Pair("fallback", 22)
     OS.println(name, value)
 }
 "#,
@@ -21925,13 +21925,13 @@ fn readWrapped(candidate User?) -> Str {
                 "\"Unknown\"",
             ),
             (
-                "[[Str, Int], Int]",
+                "Pair[Pair[Str, Int], Int]",
                 "((name, _), _) = candidate",
                 "\"Unknown\"",
             ),
             ("[[Str]]", "[[name], _] = candidate", "\"Unknown\""),
             (
-                "Option[[Str, Int]]",
+                "Option[Pair[Str, Int]]",
                 "Some { value: (name, _) } = candidate",
                 "\"Unknown\"",
             ),
@@ -22004,7 +22004,7 @@ fn read(candidate Any, maybe Int?, items [Any]) {
     let Some { value Int as number } = maybe else 0
     let ^short = maybe else 0
     let [first Int, ...rest] = items else { first: 0, rest: [] }
-    let (left, right) = (1, 2) else { left: 0, right: 0 }
+    let (left, right) = Pair(1, 2) else { left: 0, right: 0 }
     let Some { value: _ as renamed } = maybe else 0
 }
 "#,
@@ -22538,7 +22538,7 @@ fn main() -> Unit {
         let program = parse_inline(
             r#"
 fn main() -> Int {
-    pair [Int, Int] = (4, 5)
+    pair Pair[Int, Int] = Pair(4, 5)
     let (left, right) = pair
     return left + right
 }
@@ -23880,7 +23880,7 @@ fn main() -> Unit {
                 "generic_bound_not_satisfied",
             ),
             (
-                "type Same[A, B when A = B] = [A, B]\nfn invalid(value Same[Int, Str]) {}",
+                "type Same[A, B when A = B] = Pair[A, B]\nfn invalid(value Same[Int, Str]) {}",
                 "generic_equality_not_satisfied",
             ),
         ] {

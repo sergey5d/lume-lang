@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*brackets hold one element type `\[T\]` or a key and value `\[K: V\]`; a pair type is written `Pair\[A, B\]`.*
+
+# Brackets are for vectors and maps; the pair type is named.
+fn main {
+    pair [Int, Str] = Pair(7, "seven")
+    println(pair.first)
+}

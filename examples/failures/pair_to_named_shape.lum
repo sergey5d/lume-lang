@@ -7,5 +7,5 @@ shape Point {
 }
 
 fn main {
-    point Point = (1, 2)
+    point Point = Pair(1, 2)
 }

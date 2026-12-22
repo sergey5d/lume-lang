@@ -20,7 +20,7 @@ shape Point {
     y Int
 
     total -> Int = this.x + this.y
-    coordinates -> [Int, Int] = (this.x, this.y)
+    coordinates -> Pair[Int, Int] = Pair(this.x, this.y)
 }
 
 class Factory {

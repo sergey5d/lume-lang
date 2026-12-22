@@ -38,11 +38,11 @@ class AppleShape {
 }
 
 class PairHolder {
-    pair [Int, Int]
+    pair Pair[Int, Int]
 }
 
 class PairShape {
-    pair [Int, Int]
+    pair Pair[Int, Int]
 }
 
 type InnerFlag =
@@ -62,7 +62,7 @@ type MaybeAmount =
     | object NoneX {}
 
 type MaybePair =
-    class SomeX { value [Int, Int] }
+    class SomeX { value Pair[Int, Int] }
     | object NoneX {}
 
 class FlagBox {
@@ -95,35 +95,35 @@ fn main {
     }
     println(classInShape)
 
-    pairInPair = match ((1, 2), 3) {
+    pairInPair = match Pair(Pair(1, 2), 3) {
         case ((left, right), tail) => "pair in pair " + left + " " + right + " " + tail
     }
     println(pairInPair)
 
-    pairPairPair = match ((20, 21), (22, 23)) {
+    pairPairPair = match Pair(Pair(20, 21), Pair(22, 23)) {
         case ((left1, right1), (left2, right2)) => "pair pair pair " + left1 + " " + right1 + " " + left2 + " " + right2
     }
     println(pairPairPair)
 
-    pairHolder = PairHolder { pair: (4, 5) }
+    pairHolder = PairHolder { pair: Pair(4, 5) }
     pairInClass = match pairHolder {
         case PairHolder { pair: (left, right) } => "pair in class " + left + " " + right
     }
     println(pairInClass)
 
     apple6 = Apple(6)
-    classInPair = match (apple6, 9) {
+    classInPair = match Pair(apple6, 9) {
         case (Apple { size }, tail) => "class in pair " + size + " " + tail
     }
     println(classInPair)
 
     amount8 = Amount(8, "eur")
-    shapeInPair = match (amount8, 0) {
+    shapeInPair = match Pair(amount8, 0) {
         case (Amount { count, label }, _) => "shape in pair " + count + " " + label
     }
     println(shapeInPair)
 
-    pairShape = PairShape { pair: (10, 11) }
+    pairShape = PairShape { pair: Pair(10, 11) }
     pairInShape = match pairShape {
         case PairShape { pair: (left, right) } => "pair in shape " + left + " " + right
     }
@@ -150,7 +150,7 @@ fn main {
     }
     println(shapeInUnion)
 
-    pairInUnion = match MaybePair.SomeX((14, 15)) {
+    pairInUnion = match MaybePair.SomeX(Pair(14, 15)) {
         case MaybePair.SomeX { value: (left, right) } => "pair in union " + left + " " + right
         case MaybePair.NoneX => "pair in union none"
     }
@@ -170,7 +170,7 @@ fn main {
     }
     println(unionInShape)
 
-    unionInPair = match (InnerFlag.Off, 16) {
+    unionInPair = match Pair(InnerFlag.Off, 16) {
         case (InnerFlag.On, value) => "union in pair on " + value
         case (InnerFlag.Off, value) => "union in pair off " + value
     }

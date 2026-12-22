@@ -17,7 +17,7 @@ fn namesFromBlock(users [User]) -> [Str] {
 }
 
 fn main {
-    pairs = [(1, 2), (3, 4)]
+    pairs = [Pair(1, 2), Pair(3, 4)]
     users = [User("Ada", 36), User("Lin", 28)]
 
     sums = for let (left, right) <- pairs yield left + right

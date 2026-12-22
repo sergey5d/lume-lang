@@ -24,7 +24,7 @@ fn main {
         "primary": user.name,
     ]
 
-    pair = (
+    pair = Pair(
         labels["primary"]!,
         user.scores.size,
     )

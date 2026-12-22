@@ -59,13 +59,13 @@ fn main {
     bucket = LeakyBucket(5, 1)
 
     # Each pair is (time, request cost).
-    requests [[Int, Int]] = [
-        (0, 3),
-        (0, 2),
-        (0, 1),
-        (2, 2),
-        (3, 3),
-        (7, 5)
+    requests [Pair[Int, Int]] = [
+        Pair(0, 3),
+        Pair(0, 2),
+        Pair(0, 1),
+        Pair(2, 2),
+        Pair(3, 3),
+        Pair(7, 5)
     ]
 
     for request <- requests {

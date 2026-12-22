@@ -34,8 +34,8 @@ fn recordFallback(value Any) -> Str {
     field1 + " " + length
 }
 
-fn pairFallback(value [Str, Str]?) -> Str {
-    let Some { value as pair } = value else ("positional1", "positional2")
+fn pairFallback(value Pair[Str, Str]?) -> Str {
+    let Some { value as pair } = value else Pair("positional1", "positional2")
     pair.first + " " + pair.second
 }
 
@@ -69,7 +69,7 @@ fn main {
     missing Any = 0
     println("record", recordFallback(present))
     println("record", recordFallback(missing))
-    println("pair", pairFallback(Some(("Ada", "3"))))
+    println("pair", pairFallback(Some(Pair("Ada", "3"))))
     println("pair", pairFallback(None))
     println("new", contextualNewFallback(missing))
 

@@ -480,7 +480,7 @@ impl<'a> Parser<'a> {
         self.diagnostics.push(
             Diagnostic::error(
                 "tuple_type",
-                "Lume has no tuple types; write '[A, B]' for a pair, or a shape with named fields",
+                "Lume has no tuple types; write 'Pair[A, B]' for a pair, or a shape with named fields",
                 start.cover(end),
             )
             .with_help("a parenthesized type groups one type; parameter lists belong to callables"),
@@ -551,34 +551,34 @@ impl<'a> Parser<'a> {
                     span: start.cover(end),
                 });
             }
-            if self.match_token(TokenKind::Comma) {
-                // `[A, B]` is the pair type `Pair[A, B]`.
-                self.skip_newlines();
-                let second = self.parse_type_ref()?;
-                let mut extra: Option<Span> = None;
+            if self.at(TokenKind::Comma) {
+                // `[A, B]` is not a type: brackets hold one element type or a
+                // key and value. The pair type is spelled `Pair[A, B]`; the
+                // first two elements recover as one so later checks continue.
+                let mut elements = vec![first];
                 while self.match_token(TokenKind::Comma) {
                     self.skip_newlines();
                     if self.at(TokenKind::RBracket) {
                         break;
                     }
-                    let element = self.parse_type_ref()?;
-                    extra = Some(match extra {
-                        None => element.span(),
-                        Some(span) => span.cover(element.span()),
-                    });
+                    elements.push(self.parse_type_ref()?);
                 }
-                if let Some(span) = extra {
-                    self.diagnostics.push(Diagnostic::error(
-                        "pair_type_arity",
-                        "a pair type has two elements; three or more values need a shape with named fields",
-                        span,
-                    ));
-                }
-                let end = self.consume(TokenKind::RBracket, "expected ']' after pair type")?;
+                let end = self.consume(TokenKind::RBracket, "expected ']' after bracket type")?;
+                let span = start.cover(end);
+                let message = if elements.len() == 2 {
+                    "brackets hold one element type `[T]` or a key and value `[K: V]`; a pair type is written `Pair[A, B]`"
+                } else {
+                    "brackets hold one element type `[T]` or a key and value `[K: V]`; a pair type is written `Pair[A, B]`, and three or more values need a shape with named fields"
+                };
+                self.diagnostics
+                    .push(Diagnostic::error("bracket_type_elements", message, span));
+                let mut elements = elements.into_iter();
+                let first = elements.next().expect("first bracket element");
+                let second = elements.next().expect("second bracket element");
                 return Some(TypeRef::Named {
                     name: "Pair".to_string(),
                     args: vec![first, second],
-                    span: start.cover(end),
+                    span,
                 });
             }
             let end = self.consume(TokenKind::RBracket, "expected ']' after vector type")?;

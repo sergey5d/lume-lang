@@ -2,6 +2,6 @@
 # destructuring bindings require 'let (...) = value' or 'let { ... } = value'
 
 fn main() {
-    pair = (1, "x")
+    pair = Pair(1, "x")
     left, right = pair
 }

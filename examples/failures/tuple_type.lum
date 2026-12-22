@@ -1,4 +1,4 @@
 # FAIL_REGEX:
-# .*Lume has no tuple types; write '\[A, B\]' for a pair, or a shape with named fields.*
+# .*Lume has no tuple types; write 'Pair\[A, B\]' for a pair, or a shape with named fields.*
 
 fn describe(value (Int, Str)) {}

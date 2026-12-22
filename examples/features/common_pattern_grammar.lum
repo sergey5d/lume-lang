@@ -35,7 +35,7 @@ fn main -> Int {
         case None => {}
     }
 
-    pair [Any, Str] = (Any(5), "value")
+    pair Pair[Any, Str] = Pair(Any(5), "value")
     match pair {
         case (_ Int, _) => println("pair wildcard")
         case _ => {}

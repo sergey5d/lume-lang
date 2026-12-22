@@ -13,7 +13,7 @@ class User {
     name Str
 }
 
-fn nestedPair(pair [Int?, Str]) -> Int {
+fn nestedPair(pair Pair[Int?, Str]) -> Int {
     let (Some { value }, label) = pair else return -1
     value + label.size
 }
@@ -42,13 +42,13 @@ fn main {
     labels = for let User { name as itemName } as item <- [User("Cara")] yield itemName + item.name
     println("yield", labels[0])
 
-    let (left, right) as pair = (10, 20)
+    let (left, right) as pair = Pair(10, 20)
     println("pair", left, right, pair.first, pair.second)
 
-    sums = for let (x, y) as item <- [(1, 2), (3, 4)] yield x + y + item.first
+    sums = for let (x, y) as item <- [Pair(1, 2), Pair(3, 4)] yield x + y + item.first
     println("pair yield", sums[0], sums[1])
     missing Int? = None
-    println("nested", nestedPair((Some(5), "ok")), nestedPair((missing, "no")))
+    println("nested", nestedPair(Pair(Some(5), "ok")), nestedPair(Pair(missing, "no")))
 
     match unknown {
         case User { name as matchName } as matchUser =>

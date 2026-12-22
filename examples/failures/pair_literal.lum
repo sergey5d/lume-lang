@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*parentheses group one value; a pair is constructed with `Pair\(a, b\)`.*
+
+# Parentheses only group; a pair is built by naming its shape.
+fn main {
+    pair = (7, "seven")
+    println(pair.first)
+}

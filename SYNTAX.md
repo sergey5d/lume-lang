@@ -64,7 +64,7 @@ syntax. The remaining collection classes are provided by the standard library.
 Vector and map shorthand can be nested, for example:
 
 - `[[Int]]`
-- `[[[[Str, Int]]]]`
+- `[[[Pair[Str, Int]]]]`
 - `[Str: [Int]]`
 - `[Str: [Int: Bool]]`
 
@@ -95,23 +95,29 @@ public shape Pair[A, B] {
 }
 ```
 
-`[A, B]` is the pair type `Pair[A, B]`, and the literal `(a, b)` constructs
-`Pair(a, b)`. Read a pair through `first` and `second` or destructure it with
-the positional pattern `(a, b)`:
+The pair type is written `Pair[A, B]` and a pair is constructed by name,
+`Pair(a, b)`; there is no pair literal. Read a pair through `first` and
+`second` or destructure it with the positional pattern `(a, b)`:
 
 ```txt
-pair [Int, Str] = (7, "seven")
+pair Pair[Int, Str] = Pair(7, "seven")
 number Int = pair.first
 let (count, label) = pair
 ```
 
-A parenthesized type such as `(Int, Str)` is an error; three or more related
-values use a shape with named fields rather than a wider pair, and that shape
-declares `unpack(...)` when it should destructure positionally:
+Brackets in a type hold one element type (`[T]`, a vector) or a key and
+value (`[K: V]`, a map); `[Int, Str]` is a `bracket_type_elements` error that
+names `Pair[Int, Str]`. A parenthesized type such as `(Int, Str)` is an error
+too, and so is a parenthesized value list such as `(1, 2)`: parentheses group
+one expression, and `(a, b)` is a `pair_literal` error that names `Pair(a, b)`.
+Three or more related values use a shape with named fields rather than a wider
+pair, and that shape declares `unpack(...)` when it should destructure
+positionally:
 
 ```txt
 point { x Int, y Int, z Int } = { x: 1, y: 2, z: 3 }
-value = (1, 2, 3)              # invalid: a pair has two elements
+value = (1, 2)                     # invalid: write Pair(1, 2)
+value = Pair(1, 2, 3)              # invalid: a pair has two fields
 ```
 
 Function types:
@@ -1308,7 +1314,7 @@ new(value, other)                # positional construction; parentheses, not bra
 
 ```txt
 result = {
-    let (left, right) = (1, 2)   # block: the first entry is not a labeled field
+    let (left, right) = Pair(1, 2)   # block: the first entry is not a labeled field
     left + right
 }
 
@@ -1349,7 +1355,7 @@ fn makePoint(x Int, y Int) -> Point = { x: x, y: y }
 rollups[key] := { count: 0, total: 0 }
 describe({ name: "Cara", age: 14 })        # parameter supplies the schema
 fn narrow -> Rollup? = source().map(r => { ...r })
-pair [Point, Point] = ({ x: 1, y: 2 }, { x: 3, y: 4 })
+pair Pair[Point, Point] = Pair({ x: 1, y: 2 }, { x: 3, y: 4 })
 points [Point] = for value <- [1, 2] yield { x: value, y: 0 }
 
 anonymous = { x: 10, y: 20 }                 # inferred anonymous shape
@@ -1415,7 +1421,7 @@ declaration order, and an explicitly written anonymous schema in its written
 field order. `new(...)` needs a target with such an order: a class only through
 the direct-declaration shorthand, a shape through any expected type. It cannot
 invent field names or infer an anonymous shape, and it cannot target an
-interface, `Any`, a union, or an unconstrained type parameter. A pair literal
+interface, `Any`, a union, or an unconstrained type parameter. `Pair(...)`
 constructs only `Pair`, never another shape or class:
 
 ```txt
@@ -1423,11 +1429,11 @@ user User = User("Ada", 10)
 worker Worker = new("Ada", 42)
 point { x Int, y Int } = new(10, 20)
 reversed { y Int, x Int } = new(1, 2)  # y = 1, x = 2
-pair [Point, Point] = (new(1, 2), new(3, 4))
+pair Pair[Point, Point] = Pair(new(1, 2), new(3, 4))
 
 save(new("Ada", 42))              # invalid when save expects a class; use User("Ada", 42)
 unknown = new(1, 2)               # invalid: no concrete expected target
-user User = ("Ada", 10)           # invalid: Pair -> class
+user User = Pair("Ada", 10)       # invalid: Pair -> class
 ```
 
 **Inputs.** Omitted inputs use their declared field or parameter defaults; every
@@ -1637,8 +1643,8 @@ arrow: a field has a type (`total Int = 0`, or `total = 0` with the type
 inferred), a getter has a return type, and `->` always marks a result:
 
 ```txt
-fn coordinates -> [Int, Int] = (x, y)   # method returning a pair
-coordinates -> [Int, Int] = (x, y)      # getter returning a pair
+fn coordinates -> Pair[Int, Int] = Pair(x, y)   # method returning a pair
+coordinates -> Pair[Int, Int] = Pair(x, y)      # getter returning a pair
 
 fn values -> [Int] = items              # method returning a vector
 values -> [Int] = items                 # getter returning a vector
@@ -1699,10 +1705,11 @@ interface Positioned {
 }
 ```
 
-A bracket touching a function, method, or getter name begins a generic
-clause; after a space it is the return type, so `fn empty[T] [T] = []` is
-generic in `T` and returns a vector. A getter's clause may only hold `when`
-conditions, which make the getter available on receivers that satisfy them:
+A bracket after a function, method, or getter name begins a generic clause,
+with or without a space before it; return types always follow `->`, so
+`fn empty[T] -> [T] = []` is generic in `T` and returns a vector. A getter's
+clause may only hold `when` conditions, which make the getter available on
+receivers that satisfy them:
 
 ```txt
 class Pair[L, R] {
@@ -1756,17 +1763,22 @@ renderText fn(Str) -> Str = formatter.render  # selects render(Str)
 untyped = formatter.render                 # error: ambiguous callable reference
 ```
 
-Horizontal whitespace before a function or method parameter list is
-insignificant. The formatter removes it and uses the touching form as canonical
-style:
+Horizontal whitespace before a declaration's generic clause or parameter list
+is insignificant. The formatter removes it and uses the touching form as
+canonical style:
 
 ```txt
 fn calculate(input Int) -> Int = input
 fn convert[T](input T) -> T = input
 
-fn calculate (input Int) Int = input  # valid; formats as calculate(...)
-fn convert[T] (input T) T = input     # valid; formats as convert[T](...)
+fn calculate (input Int) -> Int = input   # valid; formats as calculate(...)
+fn convert [T] (input T) -> T = input     # valid; formats as convert[T](...)
+class Box [T] { value T }                 # valid; formats as Box[T]
 ```
+
+Inside a type body the arrow tells a spaced getter clause from a field's
+bracketed type: `same [when L = R] -> L = left` declares a getter, and
+`values [Int] = []` declares a field.
 
 Getters are read through ordinary member access and still lower to
 zero-argument methods at runtime:
@@ -3078,7 +3090,7 @@ computed and pair keys do not need a separate marker:
 ```txt
 dynamic = "name"
 scores [Str: Int] = [dynamic: 10, makeKey(): 20]
-positions [[Int, Int]: Str] = [(10, 20): "start"]
+positions [Pair[Int, Int]: Str] = [Pair(10, 20): "start"]
 ```
 
 Map entries and spreads are comma-separated and may be interleaved. Spreading
@@ -3125,7 +3137,7 @@ fn process(
 
 fn(Int,) -> Int
 Box[Int,]
-(1, 2,)
+Pair(1, 2,)
 let (left, right,) = pair
 ```
 
@@ -3152,21 +3164,23 @@ contexts; `Set[T]`, `Array[T]`, and custom collection types retain their own
 construction syntax. If overloaded vector and map parameters both match `[]`,
 the call is ambiguous and requires an intermediate typed binding.
 
-Pair literal:
+Pair construction:
 
 ```txt
-(1, "x")
-pair [Str, Int] = ("a", 1)
+Pair(1, "x")
+pair Pair[Str, Int] = Pair("a", 1)
 ```
 
-A pair literal has exactly two elements; a trailing comma is accepted after
-them. Parentheses around one value group an expression, and a singleton
-`(value,)` is an error:
+A pair is constructed by name like any other shape, and `Pair` takes exactly
+two arguments; a trailing comma is accepted after them. Parentheses only group
+one expression: a parenthesized list `(a, b)` and a singleton `(value,)` are
+errors:
 
 ```txt
-(1, 2,)                      # valid
-value = (1,)                 # invalid: remove the comma
-value = (1, 2, 3)            # invalid: use a shape with named fields
+Pair(1, 2,)                      # valid
+value = (1, 2)                   # invalid: write Pair(1, 2)
+value = (1,)                     # invalid: remove the comma
+value = Pair(1, 2, 3)            # invalid: use a shape with named fields
 ```
 
 Pairs have no bracket access; read `pair.first` and `pair.second`, or
@@ -3198,11 +3212,11 @@ literals, and construction field lists:
 - `[key: value]` constructs a map entry
 - `field: value` binds a value to a construction field
 
-Pair values inside field initializers use the pair literal:
+Pair values inside field initializers are constructed by name:
 
 ```txt
 holder = Holder {
-    entry: ("a", 1)
+    entry: Pair("a", 1)
 }
 ```
 
@@ -3495,7 +3509,7 @@ Plain `let` is the irrefutable binding form. Use it when the pattern is known
 to match:
 
 ```txt
-pair [Int, Int] = (1, 2)
+pair Pair[Int, Int] = Pair(1, 2)
 let (left, right) = pair
 ```
 
@@ -3621,7 +3635,7 @@ A pair is still one value when that binding itself has a pair type:
 ```txt
 let item <- maybeItem else defaultItem
 
-let Some { value as pair } = maybePair else (1, 2)
+let Some { value as pair } = maybePair else Pair(1, 2)
 ```
 
 A flat pattern or grouped extraction with multiple bindings requires a shape
@@ -3654,7 +3668,7 @@ must be assignable to its corresponding binding type. A pair is never
 distributed positionally across multiple bindings:
 
 ```txt
-let User { name, value } = candidate else (defaultName, defaultValue)
+let User { name, value } = candidate else Pair(defaultName, defaultValue)
 # error: use a shape with fields {name, value}
 ```
 
@@ -4077,7 +4091,7 @@ used as an expression, so flattening across loops is always written down:
 
 ```txt
 pairs = for x <- xs {
-    yield ...for y <- ys yield (x, y)
+    yield ...for y <- ys yield Pair(x, y)
 }
 ```
 
@@ -4452,7 +4466,7 @@ Positional destructuring reads the members a shape or class lists in its
 `unpack(first, second)`, so `(a, b)` patterns read pairs:
 
 ```txt
-let (left Int, right Str) = (5, "hello")
+let (left Int, right Str) = Pair(5, "hello")
 let (x, y) = Point(1, 2)       # Point declares unpack(x, y)
 let (id, _) = user             # User declares unpack(id, fullName)
 ```
@@ -4826,7 +4840,7 @@ fn cache[T with Hashed[T]](key T) = {}
 
 cache(CacheKey(StableId(1), 2))
 
-pair = (StableId(1), 2)
+pair = Pair(StableId(1), 2)
 cache(pair)
 
 type LookupKey =
@@ -4932,9 +4946,9 @@ Operator declarations use symbolic `fn` forms on interfaces and classes. Shared
 declared-union behavior belongs in an extension block on the union:
 
 ```txt
-fn +(other Vec) Vec = Vec(this[0] + other[0], this[1] + other[1])
-fn -() Vec = Vec(-this[0], -this[1])
-fn -> [](index Int) Int = this.items[index]
+fn +(other Vec) -> Vec = Vec(this[0] + other[0], this[1] + other[1])
+fn -() -> Vec = Vec(-this[0], -this[1])
+fn [](index Int) -> Int = this.items[index]
 ```
 
 Current operator overloading constraints:

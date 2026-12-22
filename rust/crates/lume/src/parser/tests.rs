@@ -563,7 +563,7 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) { while flag do\n if flag then break }",
         "fn run(value Int?) { if let item <- value then println(item) }",
         "fn run(value Int?) { while let item <- value do println(item) }",
-        "fn run(values [[Int, Int]]) { for let (x, y) <- values do println(x + y) }",
+        "fn run(values [Pair[Int, Int]]) { for let (x, y) <- values do println(x + y) }",
         "fn run(values [{ x Int }]) { for let { x } <- values do println(x) }",
         "fn run(flag Bool) { result = { if flag then 1 else 2 } }",
     ] {
@@ -1194,7 +1194,7 @@ fn apply(def fn(Int) -> Int) -> Int = def(5)
 fn main() {
     def Reader = Reader("value")
     println(def.read())
-    pair = (1, 2)
+    pair = Pair(1, 2)
     let (def, other) = pair
 }
 "#,
@@ -1260,7 +1260,7 @@ fn callable_lookahead_does_not_reclassify_pair_or_function_fields() {
     let result = parse(
         r#"
 class Holder {
-    pair [Int, Int]
+    pair Pair[Int, Int]
     mapper fn(Int) -> Int
 }
 "#,
@@ -1272,7 +1272,7 @@ class Holder {
 fn rejects_for_positional_destructuring_in_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) -> Unit {
+fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for (value, idx) <- rows {
         OS.println(value, idx)
     }
@@ -1293,7 +1293,7 @@ fn run(rows Vector[[Int, Int]]) -> Unit {
 fn parses_for_let_positional_destructuring_generator() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) -> Unit {
+fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for let (value, idx) <- rows {
         println(value + idx)
     }
@@ -1483,7 +1483,7 @@ fn run(values Vector[Option[Int]]) -> Unit {
 fn rejects_for_positional_destructuring_without_parentheses() {
     let result = parse(
         r#"
-fn run(rows Vector[[Int, Int]]) -> Unit {
+fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for value, idx <- rows {
         OS.println(value, idx)
     }
@@ -1547,7 +1547,7 @@ fn run(items [Int]) -> [Int] = for (item <- items) yield {
 fn parses_loop_expression_with_bindings_and_nested_yield() {
     let result = parse(
         r#"
-fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
+fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
     values = for pair <- pairs {
         let (left Int, right Int) = pair
         sum = left + right
@@ -1603,7 +1603,7 @@ fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
 fn parses_loop_expression_with_let_destructuring_generators() {
     let result = parse(
         r#"
-fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
+fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
     values = for let (left, right) <- pairs {
         yield ...for let { age Int } <- users yield left + right + age
     }
@@ -1654,7 +1654,7 @@ fn run(pairs Vector[[Int, Int]], users Vector[User]) -> [Int] {
 fn parses_short_for_yield_with_let_destructuring_generator() {
     let result = parse(
         r#"
-fn pairSums(pairs [[Int, Int]]) -> [Int] =
+fn pairSums(pairs [Pair[Int, Int]]) -> [Int] =
     for let (left, right) <- pairs yield left + right
 
 fn ages(users [User]) -> [Int] =
@@ -2863,7 +2863,7 @@ fn parses_shape_literal_forms() {
         other => panic!("expected named shape literal, got {other:#?}"),
     }
 
-    for source in ["(name, age)", r#"(1, "x")"#] {
+    for source in ["Pair(name, age)", r#"Pair(1, "x")"#] {
         match parse_expr_only(source) {
             Expr::Call { callee, args, .. } => {
                 assert!(matches!(callee.as_ref(), Expr::Identifier { name, .. } if name == "Pair"));
@@ -2873,7 +2873,7 @@ fn parses_shape_literal_forms() {
         }
     }
 
-    match parse_expr_only(r#"{ entry: ("a", 1) }"#) {
+    match parse_expr_only(r#"{ entry: Pair("a", 1) }"#) {
         Expr::RecordLiteral { fields, values, .. } => {
             assert!(values.is_empty());
             assert_eq!(fields.len(), 1);
@@ -3236,7 +3236,7 @@ fn rejects_expression_level_shape_forms() {
 
 #[test]
 fn parses_bracket_map_literal_as_map_construction() {
-    match parse_expr_only(r#"["fixed": 1, dynamicKey: 2, makeKey(): 3, (x, y): 4]"#) {
+    match parse_expr_only(r#"["fixed": 1, dynamicKey: 2, makeKey(): 3, Pair(x, y): 4]"#) {
         Expr::Call {
             callee,
             args,
@@ -3264,12 +3264,12 @@ fn allows_trailing_commas_in_delimited_forms() {
         "class Box[T when T with Eq[T],] { value T }",
         "fn identity(value Int,) -> Int = value",
         "fn useCallback(callback fn(Int,) -> Int) -> Int = callback(1)",
-        "type Twin = [Int, Str,]",
+        "type Twin = Pair[Int, Str,]",
         "class Box[T] { value T }\nfn main() -> Unit { box Box[Int,] = Box(1) }",
         "fn consume(left Int, right Int) -> Unit {}\nfn main() -> Unit { consume(1, 2,) }",
-        "fn main() -> Unit { pair = (1, 2,) }",
+        "fn main() -> Unit { pair = Pair(1, 2,) }",
         "fn main() -> Unit { mapper = (left, right,) => left + right }",
-        "fn main() -> Unit { let (left, right,) = (1, 2) }",
+        "fn main() -> Unit { let (left, right,) = Pair(1, 2) }",
         "fn main(value Int?) -> Unit { match value { case Some { value as item, } => println(item) case None => {} } }",
         "fn main(values [Int]) -> Unit { match values { case [left, right,] => println(left + right) case _ => {} } }",
         "class User { name Str age Int }\nfn main(user User) -> Unit { match user { case User { name, } => println(name) case _ => {} } }",
@@ -3318,13 +3318,19 @@ fn rejects_singleton_parenthesized_forms() {
 fn rejects_tuple_types_and_wide_pair_literals() {
     for (source, code) in [
         ("fn describe(value (Str, Int)) -> Unit {}", "tuple_type"),
+        ("fn main() -> Unit { value = (1, 2) }", "pair_literal"),
+        ("fn main() -> Unit { value = (1, 2, 3) }", "pair_literal"),
         (
-            "fn main() -> Unit { value = (1, 2, 3) }",
-            "pair_literal_arity",
+            "fn main() -> Unit { pairs = [(1, 2), Pair(3, 4)] }",
+            "pair_literal",
         ),
         (
-            "fn main() -> Unit { value [Int, Str, Bool] = (1, \"x\") }",
-            "pair_type_arity",
+            "fn main() -> Unit { value [Int, Str, Bool] = Pair(1, \"x\") }",
+            "bracket_type_elements",
+        ),
+        (
+            "fn main() -> Unit { value [Int, Str] = Pair(1, \"x\") }",
+            "bracket_type_elements",
         ),
     ] {
         let result = parse(source);
@@ -4443,7 +4449,7 @@ class SomeClass {
     field2 Str
 }
 
-fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) -> Unit {
+fn run(value Any, left Str?, right Str?, maybePair Pair[Str, Str]?) -> Unit {
     let SomeClass { field1, field2 as length } = value else {
         field1: "fallback"
         length: "fallback"
@@ -4452,7 +4458,7 @@ fn run(value Any, left Str?, right Str?, maybePair [Str, Str]?) -> Unit {
         first: "left"
         second: "right"
     }
-    let Some { value as pair } = maybePair else ("left", "right")
+    let Some { value as pair } = maybePair else Pair("left", "right")
     let item <- left else "fallback"
     let {
         a <- left
@@ -4926,8 +4932,8 @@ fn run(users [User]) -> [Str] =
 fn composes_positional_patterns_with_aliases_and_refutable_elements() {
     let result = parse(
         r#"
-fn run(pair [Int?, Str], pairs [[Int, Int]]) -> [Int] {
-    let (left, right) as whole = (10, 20)
+fn run(pair Pair[Int?, Str], pairs [Pair[Int, Int]]) -> [Int] {
+    let (left, right) as whole = Pair(10, 20)
     let (Some { value }, label) = pair else return []
     return for let (x, y) as item <- pairs yield x + y + item.first + value + label.size
 }
@@ -5911,7 +5917,7 @@ fn parses_pair_unpacking_inside_block_expression() {
         r#"
 fn main() -> Unit {
     result = {
-        let (left, right) = (1, 2)
+        let (left, right) = Pair(1, 2)
         left + right
     }
     println(result)
@@ -5929,7 +5935,7 @@ fn consume(block fn(Int) -> Int) -> Int = block(5)
 
 fn main() -> Unit {
     result = consume { value =>
-        let (left, right) = (1, 2)
+        let (left, right) = Pair(1, 2)
         value + left + right
     }
     println(result)
@@ -5980,7 +5986,7 @@ fn rejects_bare_multiple_initializers_for_one_binding() {
 fn rejects_comma_separated_assignments() {
     for source in [
         "fn main() { left, right := right, left }",
-        "fn main() { left, right := (1, 2) }",
+        "fn main() { left, right := Pair(1, 2) }",
         "fn main() { left := 1, 2 }",
         "fn main() { left, right += 1, 2 }",
         "class Pair {\nleft Int\nright Int\nnew() { this.left, this.right = 1, 2 }\n}",
@@ -6200,7 +6206,7 @@ class Store[T] {
     matrix [[T]]
 }
 
-fn wrap(input Map[Str, [Int]]) -> [[[[Str, Int]]]] {
+fn wrap(input Map[Str, [Int]]) -> [[[Pair[Str, Int]]]] {
     cache Map[Str, [Int]] = input
     return []
 }
@@ -6747,7 +6753,7 @@ fn classify(value Any) -> Int {
 fn parses_newline_continuation_after_assignment_and_extraction_operators() {
     let result = parse(
         r#"
-fn run(maybe Int?, values [Int], pairs [[Int, Int]]) -> Unit {
+fn run(maybe Int?, values [Int], pairs [Pair[Int, Int]]) -> Unit {
     var total = 0
     total :=
         10
@@ -6799,7 +6805,7 @@ fn run(maybe Int?, values [Int], pairs [[Int, Int]]) -> Unit {
 
 #[test]
 fn parses_newline_after_yield_without_extending_body() {
-    for header in ["item <- [1, 2]", "let (item, _) <- [(1, 2)]"] {
+    for header in ["item <- [1, 2]", "let (item, _) <- [Pair(1, 2)]"] {
         for expression in [
             "item * 2",
             "{ value: item }.value",
@@ -7647,7 +7653,7 @@ fn parses_complete_types_as_explicit_generic_call_arguments() {
     ));
 
     for (source, expected) in [
-        ("keepValue[[Int, Str]](pair)", "pair"),
+        ("keepValue[Pair[Int, Str]](pair)", "pair"),
         ("keepValue[{ value Int }](record)", "record"),
         ("keepValue[Int | Str](value)", "union"),
         ("keepValue[[Str: Int]](lookup)", "map"),
@@ -7919,12 +7925,12 @@ fn distinguishes_methods_from_getters_by_keyword() {
     let result = parse(
         r#"
 interface Positioned {
-    coordinates -> [Int, Int]
+    coordinates -> Pair[Int, Int]
 }
 
 class Accessors {
-    fn coordinates() -> [Int, Int] = (1, 2)
-    coordinateValue -> [Int, Int] = (1, 2)
+    fn coordinates() -> Pair[Int, Int] = Pair(1, 2)
+    coordinateValue -> Pair[Int, Int] = Pair(1, 2)
     fn values() -> [Int] = [1]
     valueList -> [Int] = [1]
     fn callback() -> fn() -> Int = () => 41
@@ -8053,6 +8059,50 @@ fn main {
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+}
+
+#[test]
+fn generic_clauses_accept_horizontal_whitespace_before_the_bracket() {
+    let result = parse(
+        r#"
+fn id [T](value T) -> T = value
+
+class Box [L, R] {
+    left L
+    values [Int] = []
+
+    fn pick [U](value U) -> U = value
+    same [when L = R] -> L = left
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(id) = &program.items[0] else {
+        panic!("expected function");
+    };
+    assert_eq!(id.type_params.len(), 1);
+    let Item::Type(class) = &program.items[1] else {
+        panic!("expected class");
+    };
+    assert_eq!(class.type_params.len(), 2);
+    let TypeMember::Field(values) = &class.members[1] else {
+        panic!(
+            "expected a field for the spaced bracket type, got {:#?}",
+            class.members[1]
+        );
+    };
+    assert!(matches!(&values.ty, Some(TypeRef::Named { name, .. }) if name == "Vector"));
+    let TypeMember::Method(pick) = &class.members[2] else {
+        panic!("expected method");
+    };
+    assert_eq!(pick.type_params.len(), 1);
+    assert!(!pick.getter);
+    let TypeMember::Method(same) = &class.members[3] else {
+        panic!("expected getter");
+    };
+    assert!(same.getter);
+    assert_eq!(same.type_conditions.len(), 1);
 }
 
 #[test]

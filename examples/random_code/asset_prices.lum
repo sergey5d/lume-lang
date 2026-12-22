@@ -17,14 +17,14 @@ class AssetPrices {
         "SOL-EUR-4",
         "XTZ-SOL-8"
     ]
-    asset2PriceMap [Str: [[Str, Float]]]
+    asset2PriceMap [Str: [Pair[Str, Float]]]
 
     new() {
         this.asset2PriceMap = this.makePrices()
     }
 
-    fn makePrices -> [Str: [[Str, Float]]] {
-        result [Str: [[Str, Float]]] = []
+    fn makePrices -> [Str: [Pair[Str, Float]]] {
+        result [Str: [Pair[Str, Float]]] = []
 
         for asset <- this.assets {
 
@@ -42,20 +42,20 @@ class AssetPrices {
                 result.put(fromAsset, [])
             }
             fromPrices = result.get(fromAsset) !
-            fromPrices.add((split[1], price))
+            fromPrices.add(Pair(split[1], price))
 
             if !result.contains(toAsset) {
                 result.put(toAsset, [])
             }
 
             toPrices = result.get(toAsset) ?? panic("expected destination price list")
-            toPrices.add((fromAsset, price))
+            toPrices.add(Pair(fromAsset, price))
         }
 
         result
     }
 
-    fn makeResult(prices [[[Str, Str], Float]]) -> Str {
+    fn makeResult(prices [Pair[Pair[Str, Str], Float]]) -> Str {
         strings [Str] = prices.map(entry => match entry {
             case ((from, to), price) => from + " -> " + to + " at " + price
         })
@@ -63,7 +63,7 @@ class AssetPrices {
         strings.makeStr(",")
     }
 
-    fn findPrice(currAsset Str, endAsset Str, visited Set[Str], prices [[[Str, Str], Float]]) -> [Str]? {
+    fn findPrice(currAsset Str, endAsset Str, visited Set[Str], prices [Pair[Pair[Str, Str], Float]]) -> [Str]? {
 
         permutations = try this.asset2PriceMap.get(currAsset)
 
@@ -77,7 +77,7 @@ class AssetPrices {
             }
 
             newPrices = Vector.from(prices)
-            newPrices.add(((currAsset, toAsset), price))
+            newPrices.add(Pair(Pair(currAsset, toAsset), price))
 
             if toAsset == endAsset {
                 results.add(this.makeResult(newPrices))

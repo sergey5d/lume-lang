@@ -8,7 +8,7 @@ type BoolBox =
     | object Empty {}
 
 type PairBox =
-    class Full { value [Int, Int] }
+    class Full { value Pair[Int, Int] }
     | object NoneX {}
 
 fn describeFlag(value BoolBox) -> Int =
@@ -27,5 +27,5 @@ fn describePair(value PairBox) -> Int =
 fn main {
     println(describeFlag(BoolBox.Wrap(true)))
     println(describeFlag(BoolBox.Wrap(false)))
-    println(describePair(PairBox.Full((4, 5))))
+    println(describePair(PairBox.Full(Pair(4, 5))))
 }

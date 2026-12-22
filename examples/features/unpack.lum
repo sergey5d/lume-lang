@@ -55,7 +55,7 @@ fn main {
     }
 
     # Pair declares `unpack(first, second)` in the stdlib.
-    pairs = [(1, "one"), (2, "two")]
+    pairs = [Pair(1, "one"), Pair(2, "two")]
     for let (number, label) <- pairs {
         println(number, label)
     }

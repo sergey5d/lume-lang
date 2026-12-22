@@ -10,13 +10,13 @@ fn requireEq[T with Eq[T]](value T) = {}
 fn requireHash[T with Hashed[T]](value T) = {}
 
 fn main {
-    position = (10, 20)
+    position = Pair(10, 20)
     requireEq(position)
     requireHash(position)
     _ = position.hash()
 
-    positions [[Int, Int]: Str] = [position: "start"]
-    println(positions[(10, 20)]!)
+    positions [Pair[Int, Int]: Str] = [position: "start"]
+    println(positions[Pair(10, 20)]!)
 
     number LookupKey = LookupKey.Number(7)
     sameNumber LookupKey = LookupKey.Number(7)
