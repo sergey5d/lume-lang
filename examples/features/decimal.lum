@@ -43,7 +43,7 @@ fn main {
     assert(1.00d.toStr() == "1.00")
     assert(identity(1.25d) == withDefault())
     assert(Price(1.0d) == Price(1.00d))
-    assert((1.0d, 2d) == (1.00d, 2.0d))
+    assert(Pair(1.0d, 2d) == Pair(1.00d, 2.0d))
     assert(price.runtimeType.name! == "Decimal")
     assert(typeOf[Decimal].name! == "Decimal")
     erased Any = price

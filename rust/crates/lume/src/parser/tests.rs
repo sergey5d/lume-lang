@@ -1194,7 +1194,7 @@ fn apply(def fn(Int) -> Int) -> Int = def(5)
 fn main() {
     def Reader = Reader("value")
     println(def.read())
-    pair = (1, 2)
+    pair = Pair(1, 2)
     let (def, other) = pair
 }
 "#,
@@ -2863,7 +2863,7 @@ fn parses_shape_literal_forms() {
         other => panic!("expected named shape literal, got {other:#?}"),
     }
 
-    for source in ["(name, age)", r#"(1, "x")"#] {
+    for source in ["Pair(name, age)", r#"Pair(1, "x")"#] {
         match parse_expr_only(source) {
             Expr::Call { callee, args, .. } => {
                 assert!(matches!(callee.as_ref(), Expr::Identifier { name, .. } if name == "Pair"));
@@ -2873,7 +2873,7 @@ fn parses_shape_literal_forms() {
         }
     }
 
-    match parse_expr_only(r#"{ entry: ("a", 1) }"#) {
+    match parse_expr_only(r#"{ entry: Pair("a", 1) }"#) {
         Expr::RecordLiteral { fields, values, .. } => {
             assert!(values.is_empty());
             assert_eq!(fields.len(), 1);
@@ -3236,7 +3236,7 @@ fn rejects_expression_level_shape_forms() {
 
 #[test]
 fn parses_bracket_map_literal_as_map_construction() {
-    match parse_expr_only(r#"["fixed": 1, dynamicKey: 2, makeKey(): 3, (x, y): 4]"#) {
+    match parse_expr_only(r#"["fixed": 1, dynamicKey: 2, makeKey(): 3, Pair(x, y): 4]"#) {
         Expr::Call {
             callee,
             args,
@@ -3267,9 +3267,9 @@ fn allows_trailing_commas_in_delimited_forms() {
         "type Twin = Pair[Int, Str,]",
         "class Box[T] { value T }\nfn main() -> Unit { box Box[Int,] = Box(1) }",
         "fn consume(left Int, right Int) -> Unit {}\nfn main() -> Unit { consume(1, 2,) }",
-        "fn main() -> Unit { pair = (1, 2,) }",
+        "fn main() -> Unit { pair = Pair(1, 2,) }",
         "fn main() -> Unit { mapper = (left, right,) => left + right }",
-        "fn main() -> Unit { let (left, right,) = (1, 2) }",
+        "fn main() -> Unit { let (left, right,) = Pair(1, 2) }",
         "fn main(value Int?) -> Unit { match value { case Some { value as item, } => println(item) case None => {} } }",
         "fn main(values [Int]) -> Unit { match values { case [left, right,] => println(left + right) case _ => {} } }",
         "class User { name Str age Int }\nfn main(user User) -> Unit { match user { case User { name, } => println(name) case _ => {} } }",
@@ -3318,16 +3318,18 @@ fn rejects_singleton_parenthesized_forms() {
 fn rejects_tuple_types_and_wide_pair_literals() {
     for (source, code) in [
         ("fn describe(value (Str, Int)) -> Unit {}", "tuple_type"),
+        ("fn main() -> Unit { value = (1, 2) }", "pair_literal"),
+        ("fn main() -> Unit { value = (1, 2, 3) }", "pair_literal"),
         (
-            "fn main() -> Unit { value = (1, 2, 3) }",
-            "pair_literal_arity",
+            "fn main() -> Unit { pairs = [(1, 2), Pair(3, 4)] }",
+            "pair_literal",
         ),
         (
-            "fn main() -> Unit { value [Int, Str, Bool] = (1, \"x\") }",
+            "fn main() -> Unit { value [Int, Str, Bool] = Pair(1, \"x\") }",
             "bracket_type_elements",
         ),
         (
-            "fn main() -> Unit { value [Int, Str] = (1, \"x\") }",
+            "fn main() -> Unit { value [Int, Str] = Pair(1, \"x\") }",
             "bracket_type_elements",
         ),
     ] {
@@ -4456,7 +4458,7 @@ fn run(value Any, left Str?, right Str?, maybePair Pair[Str, Str]?) -> Unit {
         first: "left"
         second: "right"
     }
-    let Some { value as pair } = maybePair else ("left", "right")
+    let Some { value as pair } = maybePair else Pair("left", "right")
     let item <- left else "fallback"
     let {
         a <- left
@@ -4931,7 +4933,7 @@ fn composes_positional_patterns_with_aliases_and_refutable_elements() {
     let result = parse(
         r#"
 fn run(pair Pair[Int?, Str], pairs [Pair[Int, Int]]) -> [Int] {
-    let (left, right) as whole = (10, 20)
+    let (left, right) as whole = Pair(10, 20)
     let (Some { value }, label) = pair else return []
     return for let (x, y) as item <- pairs yield x + y + item.first + value + label.size
 }
@@ -5915,7 +5917,7 @@ fn parses_pair_unpacking_inside_block_expression() {
         r#"
 fn main() -> Unit {
     result = {
-        let (left, right) = (1, 2)
+        let (left, right) = Pair(1, 2)
         left + right
     }
     println(result)
@@ -5933,7 +5935,7 @@ fn consume(block fn(Int) -> Int) -> Int = block(5)
 
 fn main() -> Unit {
     result = consume { value =>
-        let (left, right) = (1, 2)
+        let (left, right) = Pair(1, 2)
         value + left + right
     }
     println(result)
@@ -5984,7 +5986,7 @@ fn rejects_bare_multiple_initializers_for_one_binding() {
 fn rejects_comma_separated_assignments() {
     for source in [
         "fn main() { left, right := right, left }",
-        "fn main() { left, right := (1, 2) }",
+        "fn main() { left, right := Pair(1, 2) }",
         "fn main() { left := 1, 2 }",
         "fn main() { left, right += 1, 2 }",
         "class Pair {\nleft Int\nright Int\nnew() { this.left, this.right = 1, 2 }\n}",
@@ -6803,7 +6805,7 @@ fn run(maybe Int?, values [Int], pairs [Pair[Int, Int]]) -> Unit {
 
 #[test]
 fn parses_newline_after_yield_without_extending_body() {
-    for header in ["item <- [1, 2]", "let (item, _) <- [(1, 2)]"] {
+    for header in ["item <- [1, 2]", "let (item, _) <- [Pair(1, 2)]"] {
         for expression in [
             "item * 2",
             "{ value: item }.value",
@@ -7927,8 +7929,8 @@ interface Positioned {
 }
 
 class Accessors {
-    fn coordinates() -> Pair[Int, Int] = (1, 2)
-    coordinateValue -> Pair[Int, Int] = (1, 2)
+    fn coordinates() -> Pair[Int, Int] = Pair(1, 2)
+    coordinateValue -> Pair[Int, Int] = Pair(1, 2)
     fn values() -> [Int] = [1]
     valueList -> [Int] = [1]
     fn callback() -> fn() -> Int = () => 41

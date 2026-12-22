@@ -50,7 +50,7 @@ fn main -> Int {
 
     combos = for left <- [1, 2] {
         yield ...for right <- [10, 20] {
-            let (base, extra) = (left, right)
+            let (base, extra) = Pair(left, right)
             combo = base + extra
             yield combo
         }
@@ -62,7 +62,7 @@ fn main -> Int {
 
     println("combo size " + combos.size)
 
-    pairs [Pair[Int, Int]] = [(1, 2), (3, 4)]
+    pairs [Pair[Int, Int]] = [Pair(1, 2), Pair(3, 4)]
     for let (left, right) <- pairs {
         println("pair " + (left + right))
     }

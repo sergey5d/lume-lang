@@ -199,8 +199,9 @@ for inference, forwarding, and the Java interop boundary.
 
 ### 12. Positional Views
 
-Tuples were removed in favour of the stdlib `Pair[A, B]` shape (the `(a, b)`
-literal; brackets are for vectors and maps only) and positional patterns over
+Tuples were removed in favour of the stdlib `Pair[A, B]` shape (constructed
+as `Pair(a, b)`; parentheses only group, and brackets are for vectors and maps
+only) and positional patterns over
 any shape or class that declares `unpack(a, b, ...)`, which read the listed
 fields and getters in that order; methods and the constructor cannot be
 listed. A type without `unpack` destructures by name only, and anonymous

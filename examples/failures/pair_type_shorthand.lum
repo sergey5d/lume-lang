@@ -3,6 +3,6 @@
 
 # Brackets are for vectors and maps; the pair type is named.
 fn main {
-    pair [Int, Str] = (7, "seven")
+    pair [Int, Str] = Pair(7, "seven")
     println(pair.first)
 }

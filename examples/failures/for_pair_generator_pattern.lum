@@ -2,7 +2,7 @@
 # .*for generator must bind a plain identifier or '_' before '<-'.*
 
 fn main() {
-    pairs [Pair[Int, Int]] = [(1, 2)]
+    pairs [Pair[Int, Int]] = [Pair(1, 2)]
 
     for (left, right) <- pairs {
         println(left + right)

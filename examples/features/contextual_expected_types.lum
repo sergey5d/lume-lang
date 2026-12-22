@@ -16,9 +16,9 @@ shape Point {
 
 fn main {
     grouped [Str] = ([])
-    configuration Pair[[Str], Bool] = ([], false)
+    configuration Pair[[Str], Bool] = Pair([], false)
     groupedPoint Point = (new(1, 2))
-    pair Pair[Point, Point] = (new(1, 2), new(3, 4))
+    pair Pair[Point, Point] = Pair(new(1, 2), new(3, 4))
     points [Point] = for value <- [1, 2] yield new(value, 0)
     rows [[Int]] = for value <- [1, 2] yield []
     optionalSource Int? = Some(1)

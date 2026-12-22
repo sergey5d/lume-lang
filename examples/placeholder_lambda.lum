@@ -19,7 +19,7 @@ fn main {
     str Str = "haha"
     words = [str]
     sizes = words.map(word => word.size)
-    pairs = [("a", 1), ("bb", 2)]
+    pairs = [Pair("a", 1), Pair("bb", 2)]
     pairMapped = pairs.map(pair => {
         let (key, value) = pair
         key.size + value

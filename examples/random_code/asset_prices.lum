@@ -42,14 +42,14 @@ class AssetPrices {
                 result.put(fromAsset, [])
             }
             fromPrices = result.get(fromAsset) !
-            fromPrices.add((split[1], price))
+            fromPrices.add(Pair(split[1], price))
 
             if !result.contains(toAsset) {
                 result.put(toAsset, [])
             }
 
             toPrices = result.get(toAsset) ?? panic("expected destination price list")
-            toPrices.add((fromAsset, price))
+            toPrices.add(Pair(fromAsset, price))
         }
 
         result
@@ -77,7 +77,7 @@ class AssetPrices {
             }
 
             newPrices = Vector.from(prices)
-            newPrices.add(((currAsset, toAsset), price))
+            newPrices.add(Pair(Pair(currAsset, toAsset), price))
 
             if toAsset == endAsset {
                 results.add(this.makeResult(newPrices))

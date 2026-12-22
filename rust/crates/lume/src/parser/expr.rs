@@ -2210,7 +2210,7 @@ impl<'a> Parser<'a> {
                         "a parenthesized expression groups one value; remove the trailing comma",
                         first_comma,
                     )
-                    .with_help("write '(a, b)' for a pair"),
+                    .with_help("write 'Pair(a, b)' for a pair"),
                 );
                 return Some(Expr::Group {
                     inner: Box::new(items.pop()?),
@@ -2225,20 +2225,22 @@ impl<'a> Parser<'a> {
                 }
                 items.push(self.parse_expr()?);
             }
-            let end = self.consume(TokenKind::RParen, "expected ')' after pair literal")?;
+            let end = self.consume(
+                TokenKind::RParen,
+                "expected ')' after parenthesized expression",
+            )?;
             let span = start.cover(end);
-            if items.len() != 2 {
-                self.diagnostics.push(
-                    Diagnostic::error(
-                        "pair_literal_arity",
-                        "'(a, b)' constructs a Pair; three or more values need a shape with named fields",
-                        span,
-                    )
-                    .with_help("write '{ first: a, second: b, third: c }' or declare a shape"),
-                );
-                return None;
-            }
-            // `(a, b)` is positional construction of the stdlib `Pair` shape.
+            // `(a, b)` is not a value: parentheses group one expression, and a
+            // pair is constructed by name. The first two items recover as
+            // `Pair(a, b)` so later checks continue.
+            let message = if items.len() == 2 {
+                "parentheses group one value; a pair is constructed with `Pair(a, b)`"
+            } else {
+                "parentheses group one value; a pair is constructed with `Pair(a, b)`, and three or more values need a shape with named fields"
+            };
+            self.diagnostics
+                .push(Diagnostic::error("pair_literal", message, span));
+            items.truncate(2);
             return Some(Expr::Call {
                 callee: Box::new(Expr::Identifier {
                     name: "Pair".to_string(),

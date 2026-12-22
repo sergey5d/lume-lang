@@ -29,26 +29,26 @@ shape Flagged {
 }
 
 fn main -> Int {
-    let (a Int, b Str) = (5, "hehe")
+    let (a Int, b Str) = Pair(5, "hehe")
     println("pair", a, b)
 
-    let (inferredPairLeft, inferredPairRight) = (6, "there")
+    let (inferredPairLeft, inferredPairRight) = Pair(6, "there")
     println("pair inferred", inferredPairLeft, inferredPairRight)
 
-    let (mixedPairLeft Int, mixedPairRight) = (8, "mixed")
+    let (mixedPairLeft Int, mixedPairRight) = Pair(8, "mixed")
     println("pair mixed", mixedPairLeft, mixedPairRight)
 
-    let (mixedPair2Left Int, mixedPair2Right Str) = (9, "mixed2")
+    let (mixedPair2Left Int, mixedPair2Right Str) = Pair(9, "mixed2")
     println("pair mixed2", mixedPair2Left, mixedPair2Right)
 
-    let (literalPairLeft, literalPairRight) = (20, "pair")
+    let (literalPairLeft, literalPairRight) = Pair(20, "pair")
     println("pair literal", literalPairLeft, literalPairRight)
 
-    explicitPair Pair[Int, Str] = (30, "explicit")
+    explicitPair Pair[Int, Str] = Pair(30, "explicit")
     let (explicitPairLeft, explicitPairRight) = explicitPair
     println("pair explicit", explicitPairLeft, explicitPairRight)
 
-    let (_, skippedOnlyPairValue) = (21, "unused")
+    let (_, skippedOnlyPairValue) = Pair(21, "unused")
     println("pair skip only", skippedOnlyPairValue)
 
     # Three or more values need a shape that declares `unpack`; positional
@@ -61,13 +61,13 @@ fn main -> Int {
     println("shape full arity", fullArityValue)
 
     let (ifPairLeft Int, ifPairRight Int) = if true {
-        (1, 2)
+        Pair(1, 2)
     } else {
-        (3, 4)
+        Pair(3, 4)
     }
     println("pair if", ifPairLeft, ifPairRight)
 
-    indexed Pair[Int, Str] = (41, "indexed")
+    indexed Pair[Int, Str] = Pair(41, "indexed")
     indexedNumber Int = indexed.first
     indexedText Str = indexed.second
     println("pair fields", indexedNumber, indexedText)
