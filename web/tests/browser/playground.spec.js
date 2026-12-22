@@ -67,7 +67,7 @@ test('clear output removes the printed output and return value without changing 
 for (const [example, expected] of [
   ['hello', 'Total: 10'],
   ['guards', '-1 negative\n0 zero\n1 positive\nCount: 3\nFinished'],
-  ['records', 'North costs 12.50\nSouth costs 8.25\nTotal: 20.75\nLookup: South costs 8.25\nEntries: 2'],
+  ['records', 'North costs 12.50 - premium\nSouth costs 8.25 - standard\nTotal: 20.75\nLookup: South costs 8.25\nEntries: 2'],
   ['modules', 'Price: 20.000'],
   ['json', 'Total: 12'],
   ['extraction', 'Option: 5\nMissing option: 0\nResult: 12\nInvalid JSON: true\nEither: 9\nLeft: true'],

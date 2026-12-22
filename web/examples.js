@@ -42,6 +42,9 @@ fn main {
     name Str
     price Decimal
 
+    # A getter has a return arrow and no parameters; read it like a field.
+    tier -> Str = if this.price > 10d then "premium" else "standard"
+
     fn describe -> Str =
         this.name + " costs " + this.price.toStr()
 }
@@ -52,7 +55,7 @@ fn main {
     south = Quote("South", 8.25d)
     quotes = [north, south]
     for quote <- quotes {
-        println(quote.describe())
+        println(quote.describe(), "-", quote.tier)
     }
 
     total = quotes.fold(0d, (sum, quote) => sum + quote.price)
