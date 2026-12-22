@@ -1713,10 +1713,53 @@ fn should_write_horizontal_space(
     }
 
     if current.kind == TokenKind::LBracket {
-        return had_space;
+        return had_space && !is_declaration_generic_clause(tokens, current_index);
     }
 
     had_space || requires_horizontal_space(previous.kind, current.kind)
+}
+
+/// `fn id [T]`, `class Box [T]` and `same [when L = R] -> L` are generic
+/// clauses written with a space; the touching form is canonical. A field's
+/// bracketed type (`values [Int] = []`) keeps its space: no declaration
+/// keyword precedes the name and no return arrow follows the bracket.
+fn is_declaration_generic_clause(tokens: &[&Token], lbracket_index: usize) -> bool {
+    if lbracket_index < 1 || tokens[lbracket_index - 1].kind != TokenKind::Identifier {
+        return false;
+    }
+    if lbracket_index >= 2
+        && matches!(
+            tokens[lbracket_index - 2].kind,
+            TokenKind::Keyword(
+                Keyword::Fn
+                    | Keyword::Class
+                    | Keyword::Shape
+                    | Keyword::Interface
+                    | Keyword::Mixin
+                    | Keyword::Object
+                    | Keyword::Type
+                    | Keyword::Ext
+            )
+        )
+    {
+        return true;
+    }
+    let mut depth = 0usize;
+    for (index, token) in tokens.iter().enumerate().skip(lbracket_index) {
+        match token.kind {
+            TokenKind::LBracket => depth += 1,
+            TokenKind::RBracket => {
+                depth -= 1;
+                if depth == 0 {
+                    return tokens
+                        .get(index + 1)
+                        .is_some_and(|next| next.kind == TokenKind::Arrow);
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn is_selective_import_line(tokens: &[&Token]) -> bool {
@@ -2034,6 +2077,14 @@ mod tests {
         assert_formatted(
             "fn status() -> Str = \"ok\"\nfn empty[T]() -> [T] = []\nfn run() {\nprintln(status())\n}\nclass Vec {\nx Int\nfn -() -> Vec = Vec(-this.x)\nfn label() -> Str = \"vec\"\nfn make[T]() -> [T] = []\nsize -> Int = 1\n}\ninterface Labeled {\nfn label() -> Str\n}\n",
             "fn status -> Str = \"ok\"\nfn empty[T] -> [T] = []\nfn run {\n    println(status())\n}\nclass Vec {\n    x Int\n    fn -() -> Vec = Vec(-this.x)\n    fn label -> Str = \"vec\"\n    fn make[T] -> [T] = []\n    size -> Int = 1\n}\ninterface Labeled {\n    fn label -> Str\n}\n",
+        );
+    }
+
+    #[test]
+    fn removes_whitespace_before_declaration_generic_clauses() {
+        assert_formatted(
+            "fn id [T](value T) -> T = value\nclass Box [L, R] {\nleft L\nvalues [Int] = []\nfn pick [U](value U) -> U = value\nsame [when L = R] -> L = left\n}\ntype Twin [T] = Pair[T, T]\n",
+            "fn id[T](value T) -> T = value\nclass Box[L, R] {\n    left L\n    values [Int] = []\n    fn pick[U](value U) -> U = value\n    same[when L = R] -> L = left\n}\ntype Twin[T] = Pair[T, T]\n",
         );
     }
 

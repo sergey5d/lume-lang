@@ -8062,6 +8062,50 @@ fn main {
 }
 
 #[test]
+fn generic_clauses_accept_horizontal_whitespace_before_the_bracket() {
+    let result = parse(
+        r#"
+fn id [T](value T) -> T = value
+
+class Box [L, R] {
+    left L
+    values [Int] = []
+
+    fn pick [U](value U) -> U = value
+    same [when L = R] -> L = left
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(id) = &program.items[0] else {
+        panic!("expected function");
+    };
+    assert_eq!(id.type_params.len(), 1);
+    let Item::Type(class) = &program.items[1] else {
+        panic!("expected class");
+    };
+    assert_eq!(class.type_params.len(), 2);
+    let TypeMember::Field(values) = &class.members[1] else {
+        panic!(
+            "expected a field for the spaced bracket type, got {:#?}",
+            class.members[1]
+        );
+    };
+    assert!(matches!(&values.ty, Some(TypeRef::Named { name, .. }) if name == "Vector"));
+    let TypeMember::Method(pick) = &class.members[2] else {
+        panic!("expected method");
+    };
+    assert_eq!(pick.type_params.len(), 1);
+    assert!(!pick.getter);
+    let TypeMember::Method(same) = &class.members[3] else {
+        panic!("expected getter");
+    };
+    assert!(same.getter);
+    assert_eq!(same.type_conditions.len(), 1);
+}
+
+#[test]
 fn parses_zero_parameter_declarations_without_parens() {
     let result = parse(
         r#"
