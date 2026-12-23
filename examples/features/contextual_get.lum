@@ -6,5 +6,5 @@ fn echo(get Int) -> Int = get
 
 fn main {
     println(echo(5))
-    println(echo(get = 5))
+    println(echo(get: 5))
 }

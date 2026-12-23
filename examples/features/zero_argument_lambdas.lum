@@ -105,7 +105,7 @@ fn main {
     unchanged = present.orElse(prepareFallback(effects))
     assert(unchanged! == 1)
     assert(effects.calls == 5)
-    failure Result[Unit, Str] = ensure(error = { => "failure" }, condition = false)
+    failure Result[Unit, Str] = ensure(error: { => "failure" }, condition: false)
     assert(failure.expectErr() == "failure")
     println("zero argument lambdas ok")
 }

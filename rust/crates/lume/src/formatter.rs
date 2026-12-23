@@ -2413,8 +2413,8 @@ fn main {
     #[test]
     fn preserves_interleaved_named_argument_and_shape_spread_order() {
         assert_formatted(
-            "fn main {\nreport(\"ready\",...options(),error=mark(5),...more())\nreport(\n\"ready\",\n...options(),\nerror=mark(5),\n...more(),\namount=mark(11)\n)\n}\n",
-            "fn main {\n    report(\"ready\", ...options(), error = mark(5), ...more())\n    report(\n        \"ready\",\n        ...options(),\n        error = mark(5),\n        ...more(),\n        amount = mark(11)\n    )\n}\n",
+            "fn main {\nreport(\"ready\",...options(),error:mark(5),...more())\nreport(\n\"ready\",\n...options(),\nerror:mark(5),\n...more(),\namount:mark(11)\n)\n}\n",
+            "fn main {\n    report(\"ready\", ...options(), error: mark(5), ...more())\n    report(\n        \"ready\",\n        ...options(),\n        error: mark(5),\n        ...more(),\n        amount: mark(11)\n    )\n}\n",
         );
     }
 

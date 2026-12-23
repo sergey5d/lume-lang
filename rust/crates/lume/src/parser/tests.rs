@@ -3030,6 +3030,33 @@ fn parses_punned_qualified_and_generic_constructors() {
 }
 
 #[test]
+fn named_arguments_use_a_colon() {
+    let Expr::Call { args, .. } = parse_expr_only("format(\"item\", value: 5, type: 7)") else {
+        panic!("expected a call");
+    };
+    let names: Vec<Option<&str>> = args.iter().map(|arg| arg.name.as_deref()).collect();
+    assert_eq!(names, vec![None, Some("value"), Some("type")]);
+
+    // The old `name = value` spelling is reported and still bound by name, so
+    // later checks see the call the author meant.
+    let file = SourceFile::new("test.lum", "format(value = 5)");
+    let lexed = lex(&file);
+    let mut parser = Parser::new(&lexed.tokens);
+    let Some(Expr::Call { args, .. }) = parser.parse_expr() else {
+        panic!("expected a call");
+    };
+    assert_eq!(args[0].name.as_deref(), Some("value"));
+    assert!(
+        parser
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "named_argument_equals"),
+        "{:#?}",
+        parser.diagnostics
+    );
+}
+
+#[test]
 fn rejects_member_expression_punning() {
     for source in ["Rollup { source.total }"] {
         let file = SourceFile::new("test.lum", source);
@@ -7755,7 +7782,7 @@ fn main() -> Unit {
     get = Box()
     value = get.get()
     positional = identity(5)
-    named = identity(get = 6)
+    named = identity(get: 6)
     match Some(value) {
         case Some { value as get } => println(get)
         case None => {}

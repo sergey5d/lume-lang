@@ -71,12 +71,12 @@ fn invalid_native_calls_use_normal_argument_validation() {
     let source = directory.join("main.lum");
     for (expression, code) in [
         (
-            "Vector.fill(misspelled = 2, value = 1)",
+            "Vector.fill(misspelled: 2, value: 1)",
             "unknown_argument_name",
         ),
         ("Vector.fill(\"two\", 1)", "invalid_argument_type"),
         ("Option.when(true, 1, 2)", "invalid_argument_count"),
-        ("Int.parse(misspelled = \"1\")", "unknown_argument_name"),
+        ("Int.parse(misspelled: \"1\")", "unknown_argument_name"),
         ("\"text\".trim(1)", "invalid_argument_count"),
         ("Regex.compile(\"a\")", "undefined_name"),
         ("Json.decode[Int](\"1\")", "undefined_name"),
