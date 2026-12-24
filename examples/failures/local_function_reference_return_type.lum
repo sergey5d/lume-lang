@@ -1,0 +1,14 @@
+# FAIL_REGEX:
+# cannot assign value of type 'fn\(Int\) -> Int' to binding 'g' of type 'fn\(Int\) -> Bool'
+
+# The expected type fixes the parameters; the body still decides the return
+# type, and `x` with `x Int` is `Int`, not `Bool`.
+fn run -> Bool {
+    fn identity(x) -> _ = x
+    g fn(Int) -> Bool = identity
+    g(1)
+}
+
+fn main {
+    println(run())
+}

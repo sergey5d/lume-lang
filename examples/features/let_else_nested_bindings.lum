@@ -1,11 +1,11 @@
-module examples/features/let_else_nested_bindings
-
 # EXPECT:
 # Paris
 # Paris Rue
 # Unknown
 # Ada calls 0
 # Unknown calls 1
+
+module examples/features/let_else_nested_bindings
 
 class Address {
     street Str

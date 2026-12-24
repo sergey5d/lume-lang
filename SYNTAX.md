@@ -1710,8 +1710,16 @@ Rules:
   annotation at that call. Other calls never fill the gap, and no union or
   `Any` is inferred.
 - Used as a value, the function needs an expected function type that fixes
-  every omitted parameter: `f fn(Int) -> Int = identity` selects the `Int`
-  specialization. A bare `g = identity` is `unresolved_local_function_type`.
+  every omitted parameter: a typed binding `f fn(Int) -> Int = identity`, a
+  typed parameter, a typed collection element or a declared return type all
+  select the `Int` specialization, and `fn(Str) -> Str` selects another from
+  the same declaration. The expected parameter types are fixed, the body
+  decides the return type, and a mismatch such as `g fn(Int) -> Bool =
+  identity` is the usual `invalid_binding_type`. A bare `g = identity`, a
+  use where `Any` is expected such as `println(identity)`, or passing it to
+  another omitted parameter is `unresolved_local_function_type`; an expected
+  function type with a different number of parameters is
+  `local_function_arity_mismatch`.
 - Recursion requires every parameter type. A local function that omits one
   and calls itself, directly or through another local function, is
   `recursive_local_function_parameters` at the recursive call, even when the

@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# local function 'identity' infers its parameter types from each use; call it, or give this use a function type such as 'fn\(T\) -> ...'
+
+# `println` expects `Any`, which is not a function type, so no specialization
+# can be selected.
+fn main {
+    fn identity(x) -> _ = x
+    println(identity)
+}

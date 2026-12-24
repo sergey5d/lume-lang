@@ -1,5 +1,3 @@
-module examples/features/local_function_specialization
-
 # EXPECT:
 # first second
 # int 1 str ok int 2
@@ -7,6 +5,8 @@ module examples/features/local_function_specialization
 # p1p1 pz
 # 7 1
 # shouting
+
+module examples/features/local_function_specialization
 
 # A local function may omit parameter types. The compiler checks its body once
 # per distinct combination of argument types it is called with (issue 73).

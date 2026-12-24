@@ -9968,6 +9968,16 @@ mod tests {
         false
     }
 
+    /// Returns an example header that appears after the first code line,
+    /// where `parse_comment_block` no longer looks for it.
+    fn misplaced_example_header(src: &str) -> Option<&'static str> {
+        const HEADERS: [&str; 4] = ["# EXPECT:", "# TEST_EXPECT:", "# FAIL:", "# FAIL_REGEX:"];
+        src.lines()
+            .map(str::trim)
+            .skip_while(|line| line.is_empty() || line.starts_with('#'))
+            .find_map(|line| HEADERS.into_iter().find(|header| line == *header))
+    }
+
     fn parse_comment_block(src: &str, header: &str) -> Option<String> {
         let lines: Vec<&str> = src.split('\n').collect();
         let mut start = None;
@@ -12268,6 +12278,13 @@ $name
                     failures.push(format!(
                         "{}\nfailure example declares no `# FAIL:` or `# FAIL_REGEX:` header (the header stands alone on its line; the expected text follows on `#` lines)",
                         relative
+                    ));
+                } else if let Some(header) = misplaced_example_header(&text) {
+                    // Headers are read only above the first code line, so a
+                    // header below `module` would skip the example silently.
+                    failures.push(format!(
+                        "{}\nexample declares `{}` after its first code line, so it would never run; move the header above the `module` line",
+                        relative, header
                     ));
                 }
                 continue;

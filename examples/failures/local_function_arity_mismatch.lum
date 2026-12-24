@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# local function 'identity' takes 1 parameter, but this use expects 'fn\(Int, Int\) -> Int' with 2
+
+# The expected function type must have as many parameters as the declaration.
+fn run -> Int {
+    fn identity(x) -> _ = x
+    g fn(Int, Int) -> Int = identity
+    g(1, 2)
+}
+
+fn main {
+    println(run())
+}

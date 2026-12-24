@@ -1,0 +1,40 @@
+# EXPECT:
+# 2 a1
+# 3 2.5
+# [2,4] 6
+# 11 7
+
+module examples/features/local_function_references
+
+# A local function with omitted parameter types has no type of its own. Used
+# as a value, it needs an expected function type, which selects one
+# specialization (issue 73).
+
+# A declared return type is an expected function type.
+fn make -> fn(Int) -> Int {
+    fn inner(x) -> _ = x + 1
+    inner
+}
+
+fn main {
+    fn step(x) -> _ = x + 1
+
+    # A typed binding fixes the parameters; the body decides the return type,
+    # so `fn(Str) -> Str` selects a string specialization of the same helper.
+    f fn(Int) -> Int = step
+    s fn(Str) -> Str = step
+    println(f(1).toStr() + " " + s("a"))
+
+    # Two expected types give two specializations from one declaration.
+    g fn(Int) -> Int = step
+    h fn(Float) -> Float = step
+    println(g(2).toStr() + " " + h(1.5).toStr())
+
+    # A typed parameter of a method or function, and a typed collection
+    # element, are expected function types too.
+    fn apply(op fn(Int) -> Int, value Int) -> Int = op(value)
+    ops [fn(Int) -> Int] = [step]
+    println([1, 3].map(step).toStr() + " " + apply(step, 5).toStr())
+
+    println(ops[0](10).toStr() + " " + make()(6).toStr())
+}

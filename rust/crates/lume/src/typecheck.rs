@@ -5126,6 +5126,23 @@ impl<'a> Checker<'a> {
         expected: &Ty,
     ) -> Ty {
         let decl = self.local_templates[template].decl.clone();
+        if let Ty::Function(expected_params, _) = expected
+            && expected_params.len() != decl.params.len()
+        {
+            self.add_error(
+                "local_function_arity_mismatch",
+                format!(
+                    "local function '{}' takes {} parameter{}, but this use expects '{}' with {}",
+                    decl.name,
+                    decl.params.len(),
+                    if decl.params.len() == 1 { "" } else { "s" },
+                    expected.describe(),
+                    expected_params.len()
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        }
         let key = match expected {
             Ty::Function(expected_params, _) if expected_params.len() == decl.params.len() => {
                 let key = decl
@@ -23067,16 +23084,39 @@ fn run -> Str {
             bare.diagnostics
         );
 
-        let partial = check_program(&parse_inline(
+        let arity = check_program(&parse_inline(
             "fn run -> Int {\n    fn identity(x) -> _ = x\n    g fn(Int, Int) -> Int = identity\n    g(1, 2)\n}",
         ));
+        assert_eq!(arity.diagnostics.len(), 1, "{:#?}", arity.diagnostics);
+        assert_eq!(arity.diagnostics[0].code, "local_function_arity_mismatch");
+        assert_eq!(
+            arity.diagnostics[0].message,
+            "local function 'identity' takes 1 parameter, but this use expects 'fn(Int, Int) -> Int' with 2"
+        );
+
+        let any = check_program(&parse_inline(
+            "fn run {\n    fn identity(x) -> _ = x\n    println(identity)\n}",
+        ));
+        assert_eq!(any.diagnostics.len(), 1, "{:#?}", any.diagnostics);
+        assert_eq!(any.diagnostics[0].code, "unresolved_local_function_type");
+
+        let nested = check_program(&parse_inline(
+            "fn run -> Int {\n    fn identity(x) -> _ = x\n    fn apply(g, v Int) -> Int = g(v)\n    apply(identity, 1)\n}",
+        ));
+        assert_eq!(nested.diagnostics.len(), 1, "{:#?}", nested.diagnostics);
+        assert_eq!(nested.diagnostics[0].code, "unresolved_local_function_type");
+
+        let ret = check_program(&parse_inline(
+            "fn run -> Bool {\n    fn identity(x) -> _ = x\n    g fn(Int) -> Bool = identity\n    g(1)\n}",
+        ));
+        assert_eq!(ret.diagnostics.len(), 1, "{:#?}", ret.diagnostics);
+        assert_eq!(ret.diagnostics[0].code, "invalid_binding_type");
         assert!(
-            partial
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "unresolved_local_function_type"),
+            ret.diagnostics[0]
+                .message
+                .contains("'fn(Int) -> Int' to binding 'g' of type 'fn(Int) -> Bool'"),
             "{:#?}",
-            partial.diagnostics
+            ret.diagnostics
         );
     }
 
