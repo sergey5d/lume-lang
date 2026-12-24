@@ -2423,28 +2423,9 @@ impl<'a> FunctionLowerer<'a> {
             })
             .collect::<Vec<_>>();
 
-        let expected = if bindings.len() == 1 {
-            Some(bindings[0].ty.clone())
-        } else {
-            let tail = block
-                .statements
-                .last()
-                .and_then(|statement| match statement {
-                    Stmt::Expr(statement) => Some(&statement.expr),
-                    _ => None,
-                });
-            match tail {
-                Some(Expr::RecordLiteral { .. }) => Some(ir::Type::Record(
-                    bindings
-                        .iter()
-                        .map(|binding| ir::NamedType {
-                            name: binding.name.clone(),
-                            ty: binding.ty.clone(),
-                        })
-                        .collect(),
-                )),
-                _ => None,
-            }
+        let expected = match bindings {
+            [binding] => Some(binding.ty.clone()),
+            _ => None,
         };
         let value = self.lower_block_value_with_expected(block, expected.as_ref());
 
@@ -2466,6 +2447,8 @@ impl<'a> FunctionLowerer<'a> {
             return;
         }
 
+        // The checker only lets a value fallback through for exactly one
+        // binding; with several bindings the fallback must exit above.
         if let [binding] = bindings {
             self.push_statement(ir::Statement {
                 span: Some(block.span),
@@ -2474,24 +2457,6 @@ impl<'a> FunctionLowerer<'a> {
                     value: ir::RValue::Use(value),
                 },
             });
-        } else {
-            for binding in bindings {
-                let field = self.emit_temp_from_rvalue(
-                    ir::RValue::Field {
-                        base: value.clone(),
-                        name: binding.name.clone(),
-                    },
-                    binding.ty.clone(),
-                    Some(block.span),
-                );
-                self.push_statement(ir::Statement {
-                    span: Some(block.span),
-                    kind: ir::StatementKind::Assign {
-                        target: ir::Place::Local(binding.local),
-                        value: ir::RValue::Use(field),
-                    },
-                });
-            }
         }
         self.terminate(ir::Terminator::goto(continue_block));
     }

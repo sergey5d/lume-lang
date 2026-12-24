@@ -3671,56 +3671,74 @@ sequence, or payload pattern inside that layer is nested destructuring and
 requires an exiting fallback instead. `<-` extraction and `^pattern` each count as an
 unpacking layer. In grouped `let`, every clause must satisfy the same rule.
 
-When the fallback supplies a value, it is evaluated lazily only after a failed
-match. A flat pattern with one binding accepts one assignable fallback value.
-A pair is still one value when that binding itself has a pair type:
+When the fallback supplies a value, it is evaluated lazily, exactly once, and
+only after a failed match. A flat pattern with **one binding** accepts one
+fallback value assignable to that binding. Renames, wildcards and literal
+checks add no bindings, and a pair is still one value when the binding itself
+has a pair type:
 
 ```txt
 let item <- maybeItem else defaultItem
-
+let User { name as customerName } = candidate else "Unknown"
+let [first, _] = values else 0
 let Some { value as pair } = maybePair else Pair(1, 2)
 ```
 
-A flat pattern or grouped extraction with multiple bindings requires a shape
-whose fields exactly match the introduced local names:
+A pattern or grouped `let` with **zero or several bindings** must exit instead
+(`return`, `break`, `continue`, or a `Never` expression). A value is never
+split across bindings, so a shape literal, a variable, or a call whose fields
+happen to match the local names is `invalid_let_else_fallback`:
 
 ```txt
-let User { name, label as title } = value else {
-    name: "Unknown"
-    title: "Untitled"
-}
-
-let User { name, value } = candidate else {
-    name = defaultName
-    value = defaultValue
-    { name: name, value: value }
-}
+let User { name, age } = candidate else { name: "Unknown", age: 0 }   # error
 
 let {
     user <- maybeUser
     account <- maybeAccount
-} else {
-    user: fallbackUser
-    account: fallbackAccount
-}
+} else { user: defaultUser, account: defaultAccount }                  # error
 ```
 
-Shape values map by local binding names, including aliases (`title` above), not
-by source field names. The shape field set must match exactly, and every field
-must be assignable to its corresponding binding type. A pair is never
-distributed positionally across multiple bindings:
+The distributed form read badly in two ways: renaming a binding forced a
+matching change in the fallback, and a grouped extraction that partly
+succeeded replaced the successful values too. Select a complete value first
+and then destructure it, or exit when any required extraction fails:
 
 ```txt
-let User { name, value } = candidate else Pair(defaultName, defaultValue)
-# error: use a shape with fields {name, value}
+user = maybeUser ?? defaultUser
+let { name, age } = user
+
+let {
+    user <- maybeUser
+    account <- maybeAccount
+} else return Err("missing information")
 ```
 
-For example:
+Use independent `??` defaults when each successful value should be kept, and
+an explicit `match` for all-or-nothing replacement.
+
+Nested patterns use the exiting form even when they introduce one name, so the
+recipient of a fallback value is always a binding at the top of the pattern:
 
 ```txt
-let Some { value: User { name } } = candidate else return # valid
-let Some { value: User { name } } = candidate else "Unknown" # invalid
-let User { name } <- maybeUser else "Unknown" # invalid: extraction plus destructuring
+let Some { value: User { name } } = candidate else return       # valid
+let Some { value: User { name } } = candidate else "Unknown"    # invalid
+let User { name } <- maybeUser else "Unknown"                   # invalid: extraction plus destructuring
+```
+
+Expanding a field into a nested pattern does not keep the field itself bound.
+`field: pattern` selects the field for the inner pattern; only the inner
+pattern's names come into scope. Add `as` to bind the whole field next to its
+components:
+
+```txt
+let User { address } = candidate else return
+# binds address
+
+let User { address: Address { street, city } } = candidate else return
+# binds street and city; reading address is undefined_name
+
+let User { address: Address { street, city } as address } = candidate else return
+# binds street, city and address
 ```
 
 Use `match` when a nested match needs a default result:
@@ -4391,7 +4409,9 @@ case Err { error }
 
 The forms compose recursively. `field: pattern` may contain a literal,
 positional, list, type, union-alternative, class, shape, or another record
-pattern.
+pattern. The field before the `:` is a selector, not a binding:
+`User { location: Location { city } }` binds `city` only. Write
+`User { location: Location { city } as location }` to bind the field as well.
 
 Rules:
 
