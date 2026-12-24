@@ -2337,7 +2337,7 @@ impl<'a> Checker<'a> {
                 self.add_error(
                     "unresolved_return_type",
                     format!(
-                        "cannot infer the return type of local function '{}'; write it after '->' instead of '_'",
+                        "cannot infer the return type of local function '{}'; replace '_' after '->' with the return type",
                         function.name
                     ),
                     function.span,
