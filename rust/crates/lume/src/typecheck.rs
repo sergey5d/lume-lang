@@ -33,12 +33,15 @@ pub struct PathCheckResult {
     pub warnings: Vec<crate::resolver::LocatedDiagnostic>,
 }
 
-pub(crate) type YieldTypes = HashMap<(usize, usize), TypeRef>;
-pub(crate) type CheckedYieldTypes = HashMap<PathBuf, YieldTypes>;
+/// Types the checker settles that later phases need, keyed by source span:
+/// the item type of a `for` used as an expression, and the inferred return
+/// type of a local function declared with `-> _`.
+pub(crate) type CheckedTypes = HashMap<(usize, usize), TypeRef>;
+pub(crate) type CheckedTypeTable = HashMap<PathBuf, CheckedTypes>;
 
 pub(crate) struct CheckedGraph {
     pub(crate) result: PathCheckResult,
-    pub(crate) yield_types: CheckedYieldTypes,
+    pub(crate) checked_types: CheckedTypeTable,
 }
 
 pub fn check_program(program: &Program) -> CheckResult {
@@ -81,34 +84,34 @@ pub(crate) fn check_graph(graph: ModuleGraph, root_path: PathBuf) -> Result<Chec
                 diagnostics: resolve_errors,
                 warnings,
             },
-            yield_types: HashMap::new(),
+            checked_types: HashMap::new(),
         });
     }
 
     let mut world = World::from_graph(graph, root_path)?;
 
     let mut diagnostics = Vec::new();
-    let mut yield_types = HashMap::new();
+    let mut checked_types = HashMap::new();
     for module_path in world.order.clone() {
         let Some(module) = world.modules.get(&module_path) else {
             continue;
         };
         let display_path = module.display_path.clone();
-        let (module_diagnostics, module_warnings, checked_globals, module_yield_types) = {
+        let (module_diagnostics, module_warnings, checked_globals, module_checked_types) = {
             let mut checker = Checker::new(&world, module);
             checker.check_module();
             (
                 checker.diagnostics,
                 checker.warnings,
                 checker.globals,
-                checker.checked_yield_types,
+                checker.checked_types,
             )
         };
         world
             .checked_globals
             .insert(module_path.clone(), checked_globals);
-        if !module_yield_types.is_empty() {
-            yield_types.insert(module_path, module_yield_types);
+        if !module_checked_types.is_empty() {
+            checked_types.insert(module_path, module_checked_types);
         }
         diagnostics.extend(module_diagnostics.into_iter().map(|diagnostic| {
             crate::resolver::LocatedDiagnostic {
@@ -129,7 +132,7 @@ pub(crate) fn check_graph(graph: ModuleGraph, root_path: PathBuf) -> Result<Chec
             diagnostics,
             warnings,
         },
-        yield_types,
+        checked_types,
     })
 }
 
@@ -137,8 +140,8 @@ fn default_inline_ambient() -> AmbientInfo {
     AmbientInfo::from_declarations(crate::stdlib::declarations())
 }
 
-fn checked_yield_type_ref(ty: &Ty, span: crate::source::Span) -> TypeRef {
-    let convert = |ty| checked_yield_type_ref(ty, span);
+fn checked_type_ref(ty: &Ty, span: crate::source::Span) -> TypeRef {
+    let convert = |ty| checked_type_ref(ty, span);
     match ty {
         Ty::Unknown | Ty::Wildcard | Ty::Capture(_) => TypeRef::Wildcard { span },
         Ty::Never => TypeRef::Named {
@@ -1748,7 +1751,13 @@ struct Checker<'a> {
     defer_depth: usize,
     /// Open loop expressions whose bodies may `yield`; see `YieldFrame`.
     yield_frames: Vec<YieldFrame>,
-    checked_yield_types: YieldTypes,
+    checked_types: CheckedTypes,
+    /// Return types seen while checking a local function declared `-> _`;
+    /// `None` outside such a function.
+    inferred_returns: Option<Vec<Ty>>,
+    /// Set by the local function statement just before `check_function` so the
+    /// function may spell its return type `_`.
+    checking_local_function: bool,
     next_capture_id: usize,
     capture_labels: HashMap<usize, String>,
     globals: HashMap<String, ValueInfo>,
@@ -1777,7 +1786,9 @@ impl<'a> Checker<'a> {
             local_functions_allowed: false,
             loop_depth: 0,
             yield_frames: Vec::new(),
-            checked_yield_types: HashMap::new(),
+            checked_types: HashMap::new(),
+            inferred_returns: None,
+            checking_local_function: false,
             defer_depth: 0,
             next_capture_id: 0,
             capture_labels: HashMap::new(),
@@ -1796,7 +1807,9 @@ impl<'a> Checker<'a> {
         self.check_api_type_visibility();
         for item in &self.module.program.items {
             match item {
-                Item::Function(function) => self.check_function(function),
+                Item::Function(function) => {
+                    self.check_function(function);
+                }
                 Item::TypeAlias(alias) => self.check_type_alias(alias),
                 Item::Type(decl) => self.check_type_decl(decl),
                 Item::Extension(block) => self.check_extension(block),
@@ -2267,25 +2280,37 @@ impl<'a> Checker<'a> {
         self.pop_scope();
     }
 
-    fn check_function(&mut self, function: &FunctionDecl) {
+    /// Checks a function body against its declared return type and returns
+    /// that type. A local function declared `-> _` has its return type
+    /// inferred instead: the result is the join of its reachable returns and
+    /// final expression, recorded in `checked_types` for later phases.
+    fn check_function(&mut self, function: &FunctionDecl) -> Ty {
         let previous_return = self.current_return.clone();
+        let previous_inferred = self.inferred_returns.take();
         let previous_defer_depth = self.defer_depth;
         let previous_callable_depth = self.callable_depth;
+        let local = std::mem::take(&mut self.checking_local_function);
+        let infer_return = local && matches!(function.return_type, Some(TypeRef::Wildcard { .. }));
         self.push_ast_type_params(&function.type_params, &function.type_conditions);
         self.validate_generic_clause(&function.type_params, &function.type_conditions);
         if let Some(return_type) = &function.return_type {
-            self.validate_type_ref_generic_applications(return_type);
+            self.validate_type_annotation(return_type, infer_return);
         }
         for param in &function.params {
             if let Some(ty) = &param.ty {
                 self.validate_type_ref_generic_applications(ty);
             }
         }
-        let expected_return = function
-            .return_type
-            .as_ref()
-            .map(|ty| self.ty_from_type_ref(ty))
-            .unwrap_or_else(Ty::unit);
+        let expected_return = if infer_return {
+            self.inferred_returns = Some(Vec::new());
+            Ty::Unknown
+        } else {
+            function
+                .return_type
+                .as_ref()
+                .map(|ty| self.ty_from_type_ref(ty))
+                .unwrap_or_else(Ty::unit)
+        };
         self.current_return = expected_return.clone();
         self.defer_depth = 0;
         self.callable_depth += 1;
@@ -2304,23 +2329,49 @@ impl<'a> Checker<'a> {
             self.define_local(&param.name, ty, false);
         }
         let actual = self.check_callable_body(&function.body);
-        self.require_assignable(
-            &actual,
-            &expected_return,
-            function.span,
-            "invalid_return_type",
-            format!(
-                "function '{}' returns '{}' but is declared as '{}'",
-                function.name,
-                actual.describe(),
-                expected_return.describe()
-            ),
-        );
+        let result = if infer_return {
+            let mut returns = self.inferred_returns.take().unwrap_or_default();
+            returns.push(actual);
+            let inferred = join_many_types(&returns);
+            if self.ty_is_incomplete(&inferred) {
+                self.add_error(
+                    "unresolved_return_type",
+                    format!(
+                        "cannot infer the return type of local function '{}'; write it after '->' instead of '_'",
+                        function.name
+                    ),
+                    function.span,
+                );
+                Ty::Unknown
+            } else {
+                self.checked_types.insert(
+                    (function.span.start, function.span.end),
+                    checked_type_ref(&inferred, function.span),
+                );
+                inferred
+            }
+        } else {
+            self.require_assignable(
+                &actual,
+                &expected_return,
+                function.span,
+                "invalid_return_type",
+                format!(
+                    "function '{}' returns '{}' but is declared as '{}'",
+                    function.name,
+                    actual.describe(),
+                    expected_return.describe()
+                ),
+            );
+            expected_return
+        };
         self.pop_scope();
         self.pop_type_params();
         self.current_return = previous_return;
+        self.inferred_returns = previous_inferred;
         self.defer_depth = previous_defer_depth;
         self.callable_depth = previous_callable_depth;
+        result
     }
 
     fn check_type_decl(&mut self, decl: &TypeDecl) {
@@ -3308,6 +3359,7 @@ impl<'a> Checker<'a> {
 
     fn check_method(&mut self, method: &MethodDecl, owner: &TypeSig) {
         let previous_return = self.current_return.clone();
+        let previous_inferred = self.inferred_returns.take();
         let previous_owner = self.current_owner.clone();
         let previous_method = self.current_method.clone();
         let previous_getter = self.current_getter;
@@ -3393,6 +3445,7 @@ impl<'a> Checker<'a> {
         self.pop_scope();
         self.pop_type_params();
         self.current_return = previous_return;
+        self.inferred_returns = previous_inferred;
         self.current_owner = previous_owner;
         self.current_method = previous_method;
         self.current_getter = previous_getter;
@@ -4595,15 +4648,30 @@ impl<'a> Checker<'a> {
                     );
                 }
                 let sig = function_sig_from_function(function, &[]);
+                let params: Vec<Ty> = sig.params.iter().map(|param| param.ty.clone()).collect();
+                let infer_return = matches!(function.return_type, Some(TypeRef::Wildcard { .. }));
+                // While the body is checked a recursive call has an unknown
+                // result, which the join ignores; the binding is refreshed with
+                // the inferred type once the body has been checked.
+                let provisional = if infer_return {
+                    Ty::Unknown
+                } else {
+                    sig.ret.clone()
+                };
                 self.define_local(
                     &function.name,
-                    Ty::Function(
-                        sig.params.iter().map(|param| param.ty.clone()).collect(),
-                        Box::new(sig.ret.clone()),
-                    ),
+                    Ty::Function(params.clone(), Box::new(provisional)),
                     false,
                 );
-                self.check_function(function);
+                self.checking_local_function = true;
+                let result = self.check_function(function);
+                if infer_return {
+                    self.define_local(
+                        &function.name,
+                        Ty::Function(params, Box::new(result)),
+                        false,
+                    );
+                }
                 Ty::unit()
             }
         }
@@ -6633,8 +6701,8 @@ impl<'a> Checker<'a> {
                 }
                 let item = frame.item.unwrap_or(Ty::Unknown);
                 if !matches!(item, Ty::Unknown) {
-                    self.checked_yield_types
-                        .insert((span.start, span.end), checked_yield_type_ref(&item, *span));
+                    self.checked_types
+                        .insert((span.start, span.end), checked_type_ref(&item, *span));
                 }
                 Ty::list(item)
             }
@@ -6669,6 +6737,7 @@ impl<'a> Checker<'a> {
 
         self.push_scope();
         let previous_return = self.current_return.clone();
+        let previous_inferred = self.inferred_returns.take();
         let previous_callable_depth = self.callable_depth;
         let previous_loop_depth = self.loop_depth;
         self.current_return = expected_ret.clone().unwrap_or(Ty::Unknown);
@@ -6695,6 +6764,7 @@ impl<'a> Checker<'a> {
             }
         }
         self.current_return = previous_return;
+        self.inferred_returns = previous_inferred;
         self.callable_depth = previous_callable_depth;
         self.loop_depth = previous_loop_depth;
         self.yield_frames = previous_yield_frames;
@@ -10917,7 +10987,15 @@ impl<'a> Checker<'a> {
 
     fn check_try_expr(&mut self, value: &Expr, span: crate::source::Span) -> Ty {
         if self.current_return == Ty::Unknown {
-            self.add_error("invalid_try", "try used outside callable body", span);
+            if self.inferred_returns.is_some() {
+                self.add_error(
+                    "invalid_try",
+                    "try propagates into the enclosing return type, which a local function declared '-> _' does not have yet; write the return type",
+                    span,
+                );
+            } else {
+                self.add_error("invalid_try", "try used outside callable body", span);
+            }
             return Ty::Unknown;
         }
 
@@ -11021,6 +11099,9 @@ impl<'a> Checker<'a> {
         let actual = value
             .map(|expr| self.check_expr_against(expr, &expected))
             .unwrap_or_else(Ty::unit);
+        if let Some(returns) = &mut self.inferred_returns {
+            returns.push(actual.clone());
+        }
         self.require_assignable(
             &actual,
             &expected,
@@ -12659,7 +12740,14 @@ impl<'a> Checker<'a> {
                     self.probe_match_result_type(&statement.cases, &value_ty, &locals)
                 }
                 Stmt::LocalFunction(function) => {
-                    let sig = function_sig_from_function(function, &[]);
+                    let mut sig = function_sig_from_function(function, &[]);
+                    if matches!(function.return_type, Some(TypeRef::Wildcard { .. })) {
+                        sig.ret = self
+                            .checked_types
+                            .get(&(function.span.start, function.span.end))
+                            .map(|inferred| convert_type_ref(inferred, &HashSet::new()))
+                            .unwrap_or(Ty::Unknown);
+                    }
                     locals.insert(function.name.clone(), function_sig_type(&sig));
                     Ty::unit()
                 }
@@ -13791,11 +13879,26 @@ impl<'a> Checker<'a> {
     }
 
     fn validate_type_ref_generic_applications(&mut self, reference: &TypeRef) {
+        self.validate_type_annotation(reference, false);
+    }
+
+    /// `_` stands for an unknown type argument (`Vector[_]`); as a complete
+    /// type it is accepted only where the caller allows it, namely a local
+    /// function's inferred return type.
+    fn validate_type_annotation(&mut self, reference: &TypeRef, wildcard_allowed: bool) {
         match reference {
-            TypeRef::Wildcard { .. } => {}
+            TypeRef::Wildcard { span } => {
+                if !wildcard_allowed {
+                    self.add_error(
+                        "wildcard_type_annotation",
+                        "'_' is not a type here; write the type, or use '_' as a type argument such as 'Vector[_]'",
+                        *span,
+                    );
+                }
+            }
             TypeRef::Named { name, args, span } => {
                 for arg in args {
-                    self.validate_type_ref_generic_applications(arg);
+                    self.validate_type_annotation(arg, true);
                 }
                 if self.is_type_param(name) {
                     return;
@@ -13883,18 +13986,18 @@ impl<'a> Checker<'a> {
             }
             TypeRef::Record { fields, .. } => {
                 for field in fields {
-                    self.validate_type_ref_generic_applications(&field.ty);
+                    self.validate_type_annotation(&field.ty, false);
                 }
             }
             TypeRef::Function { params, ret, .. } => {
                 for param in params {
-                    self.validate_type_ref_generic_applications(param);
+                    self.validate_type_annotation(param, false);
                 }
-                self.validate_type_ref_generic_applications(ret);
+                self.validate_type_annotation(ret, false);
             }
             TypeRef::Union { members, .. } => {
                 for member in members {
-                    self.validate_type_ref_generic_applications(member);
+                    self.validate_type_annotation(member, false);
                 }
             }
         }
@@ -13902,6 +14005,25 @@ impl<'a> Checker<'a> {
 
     fn pop_type_params(&mut self) {
         self.type_params.pop();
+    }
+
+    /// True when a type still holds a placeholder later phases cannot name: an
+    /// unknown, a wildcard, an existential capture, or a type parameter that
+    /// is not in scope, such as the `T` of a bare `None`.
+    fn ty_is_incomplete(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Unknown | Ty::Wildcard | Ty::Capture(_) => true,
+            Ty::Never => false,
+            Ty::TypeParam(name) => !self.is_type_param(name),
+            Ty::Named(_, args) | Ty::Union(args) => {
+                args.iter().any(|arg| self.ty_is_incomplete(arg))
+            }
+            Ty::Record(fields) => fields.iter().any(|(_, ty)| self.ty_is_incomplete(ty)),
+            Ty::Function(params, ret) => {
+                params.iter().any(|param| self.ty_is_incomplete(param))
+                    || self.ty_is_incomplete(ret)
+            }
+        }
     }
 
     fn is_type_param(&self, name: &str) -> bool {
@@ -22275,6 +22397,132 @@ fn contains(range Option[Int], value Int) -> Bool {
         );
         let result = check_program(&program);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn infers_local_function_return_types() {
+        let program = parse_inline(
+            r#"
+fn lookup(id Int) -> Str? = if id == 1 then Some("one") else None
+
+class Handler {
+    fn shouldRetry(status Int, attempts Int) -> Bool {
+        fn policy(code Int) -> _ = {
+            retryable: code == 429
+            limit: 3
+        }
+
+        rule = policy(status)
+        rule.retryable && attempts < rule.limit
+    }
+}
+
+fn main {
+    fn find(id Int) -> _ = lookup(id)
+    fn classify(n Int) -> _ {
+        if n < 0 {
+            return "negative"
+        }
+        if n == 0 then return "zero"
+        "positive"
+    }
+    fn pairUp(a Int, b Str) -> _ = Pair(a, b)
+    found Str = find(1) ?? "none"
+    label Str = classify(0)
+    second Str = pairUp(1, "x").second
+    println(found, label, second)
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn rejects_wildcard_as_a_complete_type_outside_local_function_returns() {
+        for source in [
+            "fn f -> _ = 1",
+            "class A {\n    fn f -> _ = 1\n}",
+            "class A {\n    g -> _ = 1\n}",
+            "interface I {\n    fn f -> _\n}",
+            "fn f(x _) -> Int = 1",
+            "fn main {\n    x _ = 1\n}",
+            "shape S { x _ }",
+            "fn main {\n    fn h(cb fn(_) -> Int) -> Int = 1\n}",
+            "fn main {\n    fn h(cb fn(Int) -> _) -> Int = 1\n}",
+            "fn main {\n    fn h -> { x _ } = { x: 1 }\n}",
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "wildcard_type_annotation"),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+        for source in [
+            "fn main {\n    values [_] = [1, 2]\n    println(values.size)\n}",
+            "fn main {\n    fn helper -> _ = 1\n    println(helper())\n}",
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result.diagnostics.is_empty(),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn reports_local_function_return_types_that_cannot_be_inferred() {
+        for (source, code) in [
+            (
+                "fn main {\n    fn left -> _ = Left(5)\n    println(left())\n}",
+                "unresolved_return_type",
+            ),
+            (
+                "fn main {\n    fn spin -> _ = spin()\n    println(spin())\n}",
+                "unresolved_return_type",
+            ),
+            (
+                "fn main {\n    fn maybe(flag Bool) -> _ = if flag then Some(1) else None\n    println(maybe(true))\n}",
+                "unresolved_return_type",
+            ),
+            (
+                "fn risky(value Int?) -> Int? {\n    fn inner -> _ = try value\n    inner()\n}",
+                "invalid_try",
+            ),
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == code),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_local_function_return_types_are_still_enforced() {
+        let program =
+            parse_inline("fn main {\n    fn helper -> Int = \"x\"\n    println(helper())\n}");
+        let result = check_program(&program);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "invalid_return_type"),
+            "{:#?}",
+            result.diagnostics
+        );
     }
 
     #[test]
