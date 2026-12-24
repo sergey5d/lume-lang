@@ -1,0 +1,101 @@
+module examples/features/local_function_specialization
+
+# EXPECT:
+# first second
+# int 1 str ok int 2
+# 2 hi 6
+# p1p1 pz
+# 7 1
+# shouting
+
+# A local function may omit parameter types. The compiler checks its body once
+# per distinct combination of argument types it is called with (issue 73).
+
+class SomeService {
+    fn invoke -> Str = "first"
+}
+
+class AnotherService {
+    fn invoke -> Str = "second"
+}
+
+class IntSink {
+    fn send(value Int) -> Str = "int " + value.toStr()
+}
+
+class StrSink {
+    fn send(value Str) -> Str = "str " + value
+}
+
+class Counter { var value Int = 0 }
+
+# Neither service declares a shared interface; each call checks `b.invoke()`
+# for its own receiver type.
+fn services -> Str {
+    fn invoke(b) -> Str = b.invoke()
+    first = invoke(SomeService {})
+    second = invoke(AnotherService {})
+    first + " " + second
+}
+
+# Two omitted parameters: only the combinations actually requested are
+# checked, here (IntSink, Int) and (StrSink, Str). The third call reuses the first.
+fn sinks -> Str {
+    fn send(target, value) -> Str = target.send(value)
+    a = send(IntSink(), 1)
+    b = send(StrSink(), "ok")
+    c = send(IntSink(), 2)
+    a + " " + b + " " + c
+}
+
+# `-> _` infers the return type per specialization, and a function-typed
+# binding selects the specialization it names.
+fn identities -> Str {
+    fn identity(x) -> _ = x
+    n = identity(1)
+    s = identity("hi")
+    f fn(Int) -> Int = identity
+    (n + 1).toStr() + " " + s + " " + (f(5) + 1).toStr()
+}
+
+# Explicit and inferred parameters mix; only `x` varies.
+fn mixed(prefix Str) -> Str {
+    fn repeat(x, count Int) -> Str {
+        var out = ""
+        var left = count
+        while left > 0 {
+            out += prefix + x.toStr()
+            left -= 1
+        }
+        out
+    }
+    repeat(1, 2) + " " + repeat("z", 1)
+}
+
+# Each argument is evaluated exactly once, and captures are preserved.
+fn once -> Str {
+    calls = Counter()
+    fn tick -> Int {
+        calls.value += 1
+        calls.value + 6
+    }
+    fn describe(x) -> Str = x.toStr()
+    result = describe(tick())
+    result + " " + calls.value.toStr()
+}
+
+# An unused helper is never specialized.
+fn unused -> Str {
+    fn never(x) -> Str = x.whatever()
+    fn shout(text) -> Str = text.toUpper()
+    shout("shouting").toLower()
+}
+
+fn main {
+    println(services())
+    println(sinks())
+    println(identities())
+    println(mixed("p"))
+    println(once())
+    println(unused())
+}

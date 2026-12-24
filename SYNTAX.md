@@ -1070,7 +1070,8 @@ Anonymous shape construction, anonymous `object` expressions, and lambdas
 remain valid in executable blocks because they construct values without
 introducing named declarations. Local functions are allowed only directly in a
 function, method, constructor, getter, or lambda body, and only they may infer
-their return type with `-> _` (see [Functions and Methods](#functions-and-methods)). A `fn` inside an `if`,
+their return type with `-> _` or omit parameter types (see
+[Functions and Methods](#functions-and-methods)). A `fn` inside an `if`,
 `while`, `for`, `match` arm, or another nested block is invalid; move it to the
 direct callable body.
 
@@ -1655,6 +1656,74 @@ argument elsewhere (`Vector[_]`, see [Wildcard Capture](#wildcard-capture)); as 
 complete type on a top-level function, method, getter, interface signature,
 parameter, field, binding, or inside a function type it is the error
 `wildcard_type_annotation`.
+
+### Local Functions with Omitted Parameter Types
+
+Parameters of top-level functions and methods always carry a type; a parameter
+without one is `missing_parameter_type`. A nonrecursive **local** function may
+leave parameter types out. The compiler then treats the declaration as a
+template: each distinct combination of argument types it is used with checks
+the body once with those types substituted, and the program contains one
+typed copy per combination.
+
+```txt
+class SomeService {
+    fn invoke -> Str = "first"
+}
+
+class AnotherService {
+    fn invoke -> Str = "second"
+}
+
+fn run -> Str {
+    fn invoke(b) -> Str = b.invoke()
+
+    first = invoke(SomeService {})      # checks b.invoke() with b SomeService
+    second = invoke(AnotherService {})  # checks it again with b AnotherService
+    first + second
+}
+```
+
+Neither class needs a shared interface. `invoke(42)` is an error in the body,
+`type 'Int' has no field or method 'invoke'`, with a note naming the
+specialization and the call that requested it.
+
+Rules:
+
+- The argument types select the specialization. Repeated calls with the same
+  types reuse it; different types check the body again, independently and in
+  any order. Several omitted parameters specialize only the combinations
+  actually requested, never every pairing. An unused helper is never
+  specialized; its declaration is still checked for generic-clause and
+  return-type errors.
+- Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
+  varies. Explicit parameters check their arguments as usual.
+- Every argument is checked and evaluated exactly once, and the body sees the
+  same captured values as any local function.
+- The return rules above apply per specialization: `-> T` checks every
+  specialization against `T`, `-> _` infers each one separately
+  (`fn identity(x) -> _ = x` gives `identity(1)` type `Int` and
+  `identity("hi")` type `Str`), and no arrow means `Unit`.
+- An argument whose type needs context, such as `[]` or a lambda without
+  parameter types, cannot supply a parameter type; the compiler reports
+  `unresolved_argument_type` (or the argument's own error) and asks for an
+  annotation at that call. Other calls never fill the gap, and no union or
+  `Any` is inferred.
+- Used as a value, the function needs an expected function type that fixes
+  every omitted parameter: `f fn(Int) -> Int = identity` selects the `Int`
+  specialization. A bare `g = identity` is `unresolved_local_function_type`.
+- Recursion requires every parameter type. A local function that omits one
+  and calls itself, directly or through another local function, is
+  `recursive_local_function_parameters` at the recursive call, even when the
+  argument types never change or the return type is explicit. Typed recursive
+  helpers follow the ordinary rules.
+
+```txt
+fn countDown(n) -> Int = if n == 0 then 0 else countDown(n - 1)          # error
+fn countDownTyped(n Int) -> Int = if n == 0 then 0 else countDownTyped(n - 1)
+```
+
+`lume fmt` leaves omitted parameter types out.
 
 Prefer omitting `Unit` in named declarations, although writing it explicitly
 is valid. Function types follow the same rule: a callback that returns no

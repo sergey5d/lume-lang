@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# local function 'identity' infers its parameter types from each use; call it, or give this use a function type such as 'fn\(T\) -> ...'
+
+# A bare binding has no function type to select a specialization from.
+fn run -> Int {
+    fn identity(x) -> _ = x
+    g = identity
+    g(1)
+}
+
+fn main {
+    println(run())
+}

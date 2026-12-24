@@ -2553,6 +2553,14 @@ fn main {
     }
 
     #[test]
+    fn preserves_omitted_local_parameter_types() {
+        assert_formatted(
+            "fn run -> Int {\nfn helper(x,   count   Int) -> _ = x\nfn pair(a,b)->Int=1\nhelper(1, 2) + pair(1, 2)\n}\n",
+            "fn run -> Int {\n    fn helper(x, count Int) -> _ = x\n    fn pair(a, b) -> Int = 1\n    helper(1, 2) + pair(1, 2)\n}\n",
+        );
+    }
+
+    #[test]
     fn preserves_inferred_local_function_return_types() {
         assert_formatted(
             "fn main {\nfn helper   ->   _ = 1\nfn box -> _={x:1}\nprintln(helper(), box().x)\n}\n",
