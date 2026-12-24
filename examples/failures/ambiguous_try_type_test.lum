@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# 'try' next to 'is' is ambiguous: the operator could apply before or after the unwrap
+
+# A type test after a `try` operand needs the same grouping as an operator.
+fn describe(value Any?) -> Str? {
+    if try value is Str then Some("text") else Some("other")
+}
+
+fn main {
+    println(describe(Some("x")))
+}

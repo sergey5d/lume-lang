@@ -808,6 +808,52 @@ impl<'a> Parser<'a> {
         true
     }
 
+    /// A binary operator right after a `try` operand reads two ways:
+    /// `try a + b` could unwrap `a` or unwrap the sum. Issue 69 chose to
+    /// require explicit grouping, so the operator is reported here.
+    pub(super) fn reject_try_operand_continuation(&mut self) -> bool {
+        if !Self::continues_try_operand(self.current_kind()) {
+            return false;
+        }
+        let token = self.current().clone();
+        self.diagnostics.push(
+            Diagnostic::error(
+                "ambiguous_try_operand",
+                format!(
+                    "'try' next to '{}' is ambiguous: the operator could apply before or after the unwrap",
+                    token.lexeme
+                ),
+                token.span,
+            )
+            .with_help(format!(
+                "write '(try value) {op} other' to unwrap first, or 'try (value {op} other)' to unwrap the result",
+                op = token.lexeme
+            )),
+        );
+        true
+    }
+
+    fn continues_try_operand(kind: TokenKind) -> bool {
+        matches!(
+            kind,
+            TokenKind::Plus
+                | TokenKind::Minus
+                | TokenKind::Star
+                | TokenKind::Slash
+                | TokenKind::Percent
+                | TokenKind::QuestionQuestion
+                | TokenKind::EqEq
+                | TokenKind::NotEq
+                | TokenKind::Less
+                | TokenKind::LessEq
+                | TokenKind::Greater
+                | TokenKind::GreaterEq
+                | TokenKind::AndAnd
+                | TokenKind::OrOr
+                | TokenKind::Keyword(Keyword::Is)
+        )
+    }
+
     fn continues_if_branch(kind: TokenKind) -> bool {
         matches!(
             kind,
@@ -1122,6 +1168,9 @@ impl<'a> Parser<'a> {
             self.skip_newlines();
             let value = self.parse_unary_expr()?;
             let span = start.cover(value.span());
+            if !matches!(value, Expr::Try { .. }) {
+                self.reject_try_operand_continuation();
+            }
             return Some(Expr::Try {
                 value: Box::new(value),
                 span,

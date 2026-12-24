@@ -657,6 +657,65 @@ fn rejects_operations_after_braced_if_branches() {
 }
 
 #[test]
+fn rejects_binary_operators_after_try_operands() {
+    for (source, operator) in [
+        ("fn run(a Int?) -> Int? = Some(try a + 1)", "+"),
+        ("fn run(a Int?) -> Int? = Some(try a * 2 + 1)", "*"),
+        ("fn run(a Int?, b Int) -> Int? = Some(b + try a + 1)", "+"),
+        ("fn run(a Int?, b Int?) -> Int? = Some(try a + try b)", "+"),
+        ("fn run(a Int?) -> Bool? = Some(try a == 1)", "=="),
+        ("fn run(a Int?) -> Bool? = Some(try a < 1)", "<"),
+        ("fn run(a Any?) -> Bool? = Some(try a is Str)", "is"),
+        (
+            "fn run(a Int?, b Bool) -> Bool? = Some(try a > 0 && b)",
+            ">",
+        ),
+        ("fn run(a Int??) -> Int? = Some(try a ?? 0)", "??"),
+        ("fn run(a Int?) -> Int? = Some(try a.abs() - 1)", "-"),
+        ("fn run(a Int?, c Int) -> Int? = f(try a + 1, c)", "+"),
+        ("fn run(a Int?) -> Int? = Some(try try a + 1)", "+"),
+        ("fn run(a Int?) -> Int? = Some(try a +\n 1)", "+"),
+    ] {
+        let result = parse(source);
+        let found: Vec<_> = result
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "ambiguous_try_operand")
+            .collect();
+        assert_eq!(found.len(), 1, "{source}\n{:#?}", result.diagnostics);
+        assert_eq!(
+            found[0].message,
+            format!(
+                "'try' next to '{operator}' is ambiguous: the operator could apply before or after the unwrap"
+            ),
+            "{source}"
+        );
+    }
+    for source in [
+        "fn run(a Int?) -> Int? = Some((try a) + 1)",
+        "fn run(a Int?) -> Int? = Some(try (a + 1))",
+        "fn run(a Int?, b Int) -> Int? = Some(b + try a)",
+        "fn run(a Int?, b Int?) -> Int? = Some((try a) + try b)",
+        "fn run(a Int?, b Int?) -> Int? = Some(try (if a.isSome() then a else b))",
+        "fn run(a Int?) -> Int? = Some(try a.abs().toInt())",
+        "fn run(a Int?, c Int) -> Int? = f(try a, c + 1)",
+        "fn run(a Int?) -> [Int]? = Some([try a, 1 + 2])",
+        "fn run(a Int?) -> Int? = Some(-try a)",
+        "fn run(a Int?) -> Int? { value = try a\n Some(value + 1) }",
+    ] {
+        let result = parse(source);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code != "ambiguous_try_operand"),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
+    }
+}
+
+#[test]
 fn short_if_statement_bodies_keep_empty_blocks_and_control_flow() {
     for source in [
         "fn run() { if true then {} }",
