@@ -3806,6 +3806,23 @@ type:
 
 The success type may differ; the propagated failure side must still be compatible.
 
+`try` binds like the other unary prefixes, so `try a.b(c)` unwraps the whole
+postfix chain. A binary operator directly after the operand reads two ways,
+`(try a) + b` or `try (a + b)`, so the parser rejects it with
+`ambiguous_try_operand` and points at the operator. Write the grouping:
+
+```txt
+total = (try a) + 1          # unwrap, then add
+total = try (a + 1)          # add, then unwrap the result
+total = (try a) + try b      # the last try has nothing after it
+```
+
+The rule is syntactic and covers `+ - * / %`, comparisons, `== !=`, `&& ||`,
+`??` and `is`. `b + try a` is fine because nothing follows the operand;
+`b + try a + 1` is rejected. `f(try a + 1, c)` is rejected because the
+operator sits inside the argument. `try a + try b` is rejected at the first
+`+`. The formatter keeps the parentheses.
+
 Failure mapping is ordinary container transformation before `try`:
 
 ```txt
@@ -4945,7 +4962,7 @@ Expression precedence, from highest to lowest:
 | --- | --- | --- |
 | Primary | literals, groups, blocks, value-producing control flow | n/a |
 | Postfix | calls, member access, indexing, slicing, `!` | left |
-| Unary | `-`, `!`, `^`, `try` | right |
+| Unary | `-`, `!`, `^`, `try` (`try` followed by a binary operator is `ambiguous_try_operand`) | right |
 | Multiplicative | `*`, `/`, `%` | left |
 | Additive | `+`, `-` | left |
 | Comparison | `<`, `<=`, `>`, `>=` | non-associative |
