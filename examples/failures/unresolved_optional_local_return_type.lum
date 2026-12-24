@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# cannot infer the return type of local function 'maybe'.*
+
+# A bare `None` carries no element type, so the branches do not settle on
+# one Option type; write `-> Int?`.
+fn main {
+    fn maybe(flag Bool) -> _ = if flag then Some(1) else None
+    println(maybe(true))
+}

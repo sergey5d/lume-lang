@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# cannot infer the return type of local function 'spin'.*
+
+# A function whose only result is its own call never settles on a type.
+fn main {
+    fn spin -> _ = spin()
+    println(spin())
+}

@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# .*'_' is not a type here; write the type.*
+
+# Only a local function may infer its return type with `_`.
+fn answer -> _ = 42
+
+fn main {
+    println(answer())
+}

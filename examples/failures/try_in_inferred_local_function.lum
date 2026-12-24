@@ -1,0 +1,12 @@
+# FAIL_REGEX:
+# try propagates into the enclosing return type, which a local function declared '-> _' does not have yet; write the return type
+
+# `try` needs to know the enclosing return type to propagate into it.
+fn risky(value Int?) -> Int? {
+    fn inner -> _ = try value
+    inner()
+}
+
+fn main {
+    println(risky(Some(1)))
+}

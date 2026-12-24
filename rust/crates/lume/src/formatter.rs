@@ -2553,6 +2553,14 @@ fn main {
     }
 
     #[test]
+    fn preserves_inferred_local_function_return_types() {
+        assert_formatted(
+            "fn main {\nfn helper   ->   _ = 1\nfn box -> _={x:1}\nprintln(helper(), box().x)\n}\n",
+            "fn main {\n    fn helper -> _ = 1\n    fn box -> _ = { x: 1 }\n    println(helper(), box().x)\n}\n",
+        );
+    }
+
+    #[test]
     fn formats_complete_short_if_branches_in_block_tails() {
         assert_formatted(
             "fn choose(flag Bool) -> {x Int} {\nif flag then {x:1} else {x:2}\n}\nfn answer(flag Bool) -> Int {\nif flag then {40} else {0}\n}\nfn fallback(flag Bool) -> Int = (if flag then {1} else {2}) + 3\n",

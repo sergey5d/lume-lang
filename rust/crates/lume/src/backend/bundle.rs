@@ -62,7 +62,7 @@ pub(crate) fn build_backend_bundle_from_graph(
         .get(&root_path)
         .ok_or_else(|| format!("loaded root module missing {}", root_path.display()))?;
     let root_display_path = root_module.display_path.clone();
-    let ast = merged_runtime_program(&graph, &root_path, &checked.yield_types)?;
+    let ast = merged_runtime_program(&graph, &root_path, &checked.checked_types)?;
 
     let lowered = lower_program(&ast);
     if !lowered.diagnostics.is_empty() {

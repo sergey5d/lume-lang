@@ -1,0 +1,16 @@
+# FAIL_REGEX:
+# cannot infer the return type of local function 'handleFail'; write it after '->' instead of '_'
+
+# `Left(5)` fixes only the left side of an Either; the right side stays
+# unknown, so the function needs its return type written out.
+fn doSomething {
+    println("working")
+}
+
+fn main {
+    fn handleFail -> _ {
+        doSomething()
+        Left(5)
+    }
+    println(handleFail())
+}

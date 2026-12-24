@@ -27,7 +27,7 @@ use crate::{
     resolver::{LoadedModule, LocatedDiagnostic, ModuleGraph, load_module_graph},
     runtime,
     source::{LineColumn, Span},
-    typecheck::{CheckedYieldTypes, YieldTypes, check_graph},
+    typecheck::{CheckedTypeTable, CheckedTypes, check_graph},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -138,7 +138,7 @@ pub fn run_path_with_args(
         .modules
         .get(&root_path)
         .ok_or_else(|| format!("loaded root module missing {}", root_path.display()))?;
-    let program = merged_runtime_program(&graph, &root_path, &checked.yield_types)?;
+    let program = merged_runtime_program(&graph, &root_path, &checked.checked_types)?;
 
     let lowered = lower_program(&program);
     if !lowered.diagnostics.is_empty() {
@@ -194,7 +194,7 @@ pub fn test_path(path: impl AsRef<Path>) -> Result<PathRunResult, String> {
         .modules
         .get(&root_path)
         .ok_or_else(|| format!("loaded root module missing {}", root_path.display()))?;
-    let program = merged_runtime_program(&graph, &root_path, &checked.yield_types)?;
+    let program = merged_runtime_program(&graph, &root_path, &checked.checked_types)?;
 
     let lowered = lower_program(&program);
     if !lowered.diagnostics.is_empty() {
@@ -235,7 +235,7 @@ pub fn test_path(path: impl AsRef<Path>) -> Result<PathRunResult, String> {
 pub(crate) fn merged_runtime_program(
     graph: &ModuleGraph,
     root: &PathBuf,
-    yield_types: &CheckedYieldTypes,
+    checked_types: &CheckedTypeTable,
 ) -> Result<ast::Program, String> {
     let mut order = Vec::new();
     let mut seen = HashSet::new();
@@ -261,7 +261,7 @@ pub(crate) fn merged_runtime_program(
             graph,
             true,
             &function_names,
-            yield_types.get(root),
+            checked_types.get(root),
         )
         .items,
     );
@@ -278,7 +278,7 @@ pub(crate) fn merged_runtime_program(
                 graph,
                 false,
                 &function_names,
-                yield_types.get(&path),
+                checked_types.get(&path),
             )
             .items,
         );
@@ -349,7 +349,7 @@ fn runtime_function_names(
 struct RuntimeModule<'a> {
     module: &'a LoadedModule,
     names: HashMap<(usize, usize), String>,
-    yield_types: Option<&'a YieldTypes>,
+    checked_types: Option<&'a CheckedTypes>,
 }
 
 impl std::ops::Deref for RuntimeModule<'_> {
@@ -365,7 +365,7 @@ fn prepare_runtime_module(
     graph: &ModuleGraph,
     is_root: bool,
     function_names: &RuntimeFunctionNames,
-    yield_types: Option<&YieldTypes>,
+    checked_types: Option<&CheckedTypes>,
 ) -> ast::Program {
     let mut program = module.program.clone();
     let mut names = HashMap::new();
@@ -389,7 +389,7 @@ fn prepare_runtime_module(
     let module = RuntimeModule {
         module,
         names,
-        yield_types,
+        checked_types,
     };
     rewrite_program_for_runtime(&mut program, &module, graph);
     program.imports.clear();
@@ -510,6 +510,15 @@ fn rewrite_function_for_runtime(
         }
     }
     if let Some(ret) = &mut function.return_type {
+        // A local function declared `-> _` takes the return type the checker
+        // inferred, so later phases see a complete signature.
+        if matches!(ret, ast::TypeRef::Wildcard { .. })
+            && let Some(inferred) = module
+                .checked_types
+                .and_then(|types| types.get(&(function.span.start, function.span.end)))
+        {
+            *ret = inferred.clone();
+        }
         rewrite_type_ref_for_runtime(ret, module);
     }
     rewrite_callable_body_for_runtime(&mut function.body, module, graph);
@@ -922,7 +931,7 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
             span,
         } => {
             if let Some(item) = module
-                .yield_types
+                .checked_types
                 .and_then(|types| types.get(&(span.start, span.end)))
             {
                 let mut item = item.clone();

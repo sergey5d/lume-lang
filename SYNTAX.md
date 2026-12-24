@@ -1069,7 +1069,8 @@ fn process {
 Anonymous shape construction, anonymous `object` expressions, and lambdas
 remain valid in executable blocks because they construct values without
 introducing named declarations. Local functions are allowed only directly in a
-function, method, constructor, getter, or lambda body. A `fn` inside an `if`,
+function, method, constructor, getter, or lambda body, and only they may infer
+their return type with `-> _` (see [Functions and Methods](#functions-and-methods)). A `fn` inside an `if`,
 `while`, `for`, `match` arm, or another nested block is invalid; move it to the
 direct callable body.
 
@@ -1627,6 +1628,33 @@ The compiler does not infer a named function or method's return type from its
 body; any callable that produces a value must declare that return type. This keeps signatures stable
 when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
+
+The one exception is a local function, whose callers sit next to it. A local
+function may write `_` as its whole return type to have it inferred from its
+reachable `return` values and final expression:
+
+```txt
+fn shouldRetry(status Int, attempts Int) -> Bool {
+    fn policy(code Int) -> _ = {
+        retryable: code == 429
+        limit: 3
+    }
+
+    rule = policy(status)                  # { retryable Bool, limit Int }
+    rule.retryable && attempts < rule.limit
+}
+```
+
+Inference adds and removes nothing: `fn find(id Int) -> _ = lookup(id)` returns
+exactly what `lookup` returns, `Str?` included. Omitting the arrow still means
+`Unit`, and an explicit `-> T` still checks the body against `T`. When the
+body does not settle a single complete type, as with `Left(5)` alone, a bare
+`None` in one branch, a call to the function itself, or `try`, the compiler reports
+`unresolved_return_type` and asks for the type. `_` is an existential type
+argument elsewhere (`Vector[_]`, see [Wildcard Capture](#wildcard-capture)); as a
+complete type on a top-level function, method, getter, interface signature,
+parameter, field, binding, or inside a function type it is the error
+`wildcard_type_annotation`.
 
 Prefer omitting `Unit` in named declarations, although writing it explicitly
 is valid. Function types follow the same rule: a callback that returns no
