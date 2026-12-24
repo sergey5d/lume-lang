@@ -1,0 +1,19 @@
+# FAIL_REGEX:
+# invalid_let_else_fallback at .*: let else fallback for 2 bindings \('name', 'age'\) must exit control flow; a value can replace only one binding.*
+
+class User {
+    name Str
+    age Int
+}
+
+# Select a complete value first, then destructure it:
+#     user = candidate ?? User("Unknown", 0)
+#     let { name, age } = user
+fn main {
+    candidate Any = 0
+    let User { name, age } = candidate else {
+        name: "Unknown"
+        age: 0
+    }
+    println(name, age)
+}

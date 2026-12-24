@@ -5548,21 +5548,10 @@ fn pairFallback(value Option[Pair[Int, Int]]) -> Int {
     pair.first + pair.second
 }
 
-fn shapeFallback(left Int?, right Int?) -> Int {
-    let {
-        a <- left
-        b <- right
-    } else {
-        a: 7
-        b: 8
-    }
-    a + b
-}
-
 fn main() -> Int =
     explicit(Some(4)) + pair(Some(2), Some(3)) + pair(Some(2), None) +
         prefix([Some(1), Some(2), None, Some(9)]) + scalarFallback(None) +
-        pairFallback(None) + shapeFallback(Some(99), None)
+        pairFallback(None)
 "#,
         )
         .expect("write source");
@@ -5576,7 +5565,6 @@ fn main() -> Int =
         assert!(module.contains("if (!(__let"), "{module}");
         assert!(module.contains("instanceof Option.Some<?>"), "{module}");
         assert!(module.contains("boolean __letMatched"), "{module}");
-        assert!(module.contains("lume.core.LumeShape"), "{module}");
         assert!(module.contains("break;"), "{module}");
         assert!(!module.contains("__block"), "{module}");
 
@@ -5597,7 +5585,7 @@ fn main() -> Int =
             );
             assert_eq!(
                 String::from_utf8(output.stdout).expect("Java stdout utf8"),
-                "44\n"
+                "29\n"
             );
         }
 

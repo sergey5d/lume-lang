@@ -4820,99 +4820,26 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let record_expected = Ty::Record(
-            bindings
-                .iter()
-                .map(|(name, value)| (name.clone(), value.ty.clone()))
-                .collect(),
-        );
-        let tail = block
-            .statements
-            .last()
-            .and_then(|statement| match statement {
-                Stmt::Expr(statement) => Some(&statement.expr),
-                _ => None,
-            });
-        if tail.is_none() {
-            self.check_block(block);
-            self.add_error(
-                "invalid_let_else_fallback",
-                "let else fallback must end in a value expression or exit control flow",
-                block.span,
-            );
+        // Several bindings: the fallback has to leave this control-flow path.
+        // A value could only replace all of them at once, which hides which
+        // binding receives what and discards any clause that did match.
+        if matches!(self.check_block(block), Ty::Never) {
             return;
         }
-        let expected = match tail {
-            Some(Expr::RecordLiteral { .. }) => Some(&record_expected),
-            _ => None,
-        };
-        let actual = match expected {
-            Some(expected) => self.check_block_against(block, expected),
-            None => self.check_block(block),
-        };
-
-        if matches!(actual, Ty::Never) {
-            return;
-        }
-        match &actual {
-            _ if self.shape_target_fields(&actual).is_some() => {
-                let fields = self.shape_target_fields(&actual).unwrap_or_default();
-                let expected_names = bindings
-                    .iter()
-                    .map(|(name, _)| name.as_str())
-                    .collect::<Vec<_>>();
-                let actual_names = fields
-                    .iter()
-                    .map(|field| field.name.as_str())
-                    .collect::<Vec<_>>();
-                if expected_names.len() != actual_names.len()
-                    || expected_names
-                        .iter()
-                        .any(|name| !actual_names.contains(name))
-                {
-                    self.add_error(
-                        "invalid_let_else_fallback",
-                        format!(
-                            "shape fallback fields must exactly match let bindings: expected {{{}}}, got {{{}}}",
-                            expected_names.join(", "),
-                            actual_names.join(", ")
-                        ),
-                        block.span,
-                    );
-                    return;
-                }
-                for (name, value) in bindings {
-                    if let Some(field) = fields.iter().find(|field| field.name == *name) {
-                        self.require_assignable(
-                            &field.ty,
-                            &value.ty,
-                            block.span,
-                            "invalid_let_else_fallback",
-                            format!(
-                                "shape fallback field '{}' has type '{}' but binding expects '{}'",
-                                name,
-                                field.ty.describe(),
-                                value.ty.describe()
-                            ),
-                        );
-                    }
-                }
-            }
-            _ => self.add_error(
-                "invalid_let_else_fallback",
-                format!(
-                    "let else fallback for {} bindings must produce a shape with fields {{{}}}, got '{}'",
-                    bindings.len(),
-                    bindings
-                        .iter()
-                        .map(|(name, _)| name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    actual.describe()
-                ),
-                block.span,
+        let names = bindings
+            .iter()
+            .map(|(name, _)| format!("'{name}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.add_error(
+            "invalid_let_else_fallback",
+            format!(
+                "let else fallback for {} bindings ({}) must exit control flow; a value can replace only one binding. Select a complete value first, 'whole = source ?? fallback', then destructure it, or exit with 'return'",
+                bindings.len(),
+                names
             ),
-        }
+            block.span,
+        );
     }
 
     fn check_pattern_binding_stmt(&mut self, stmt: &PatternBindingStmt) {
@@ -21911,7 +21838,7 @@ fn main() -> Unit {
     }
 
     #[test]
-    fn allows_single_value_and_named_shape_let_else_fallbacks() {
+    fn allows_single_binding_let_else_value_fallbacks() {
         let program = parse_inline(
             r#"
 class User {
@@ -21924,13 +21851,12 @@ fn main() -> Unit {
     let Some { value as pair } = maybePair else Pair(1, 2)
 
     candidate Any = 0
-    let User { name, value } = candidate else {
-        name = "fallback"
-        value = 22
-        { name: name, value: value }
-    }
+    let User { name as customerName } = candidate else "Unknown"
 
-    OS.println(pair, name, value)
+    values [Int] = []
+    let [first, _] = values else 0
+
+    OS.println(pair, customerName, first)
 }
 "#,
         );
@@ -21958,9 +21884,9 @@ fn main() -> Unit {
         assert!(
             result.diagnostics.iter().any(|diag| {
                 diag.code == "invalid_let_else_fallback"
-                    && diag
-                        .message
-                        .contains("expected {name, value}, got {first, second}")
+                    && diag.message.contains(
+                        "fallback for 2 bindings ('name', 'value') must exit control flow",
+                    )
             }),
             "{:#?}",
             result.diagnostics
@@ -22125,13 +22051,130 @@ fn read(candidate Any, maybe Int?, items [Any]) {
     let User { name as displayName } = candidate else "Unknown"
     let Some { value Int as number } = maybe else 0
     let ^short = maybe else 0
-    let [first Int, ...rest] = items else { first: 0, rest: [] }
-    let (left, right) = Pair(1, 2) else { left: 0, right: 0 }
+    let [first Int, ...] = items else 0
+    let (left, _) = Pair(1, 2) else 0
     let Some { value: _ as renamed } = maybe else 0
 }
 "#,
         );
         let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn rejects_value_fallbacks_for_multiple_bindings() {
+        for (head, fallback) in [
+            (
+                "User { name, age } = candidate",
+                "{ name: \"Unknown\", age: 0 }",
+            ),
+            (
+                "User { name as customerName, age } = candidate",
+                "{ customerName: \"Unknown\", age: 0 }",
+            ),
+            ("User { name, age } = candidate", "defaults"),
+            ("User { name, age } = candidate", "makeDefaults()"),
+            ("User { name, age } = candidate", "User(\"Unknown\", 0)"),
+            ("[first, ...rest] = items", "{ first: 0, rest: [] }"),
+            ("(left, right) = pair", "{ left: 0, right: 0 }"),
+            (
+                "{\n        a <- maybeA\n        b <- maybeB\n    }",
+                "{ a: 1, b: 2 }",
+            ),
+            (
+                "{\n        a <- maybeA\n        b <- maybeB\n    }",
+                "defaults",
+            ),
+        ] {
+            let source = format!(
+                "class User {{\n    name Str\n    age Int\n}}\nshape Defaults {{\n    name Str\n    age Int\n}}\nfn makeDefaults() -> Defaults = Defaults(\"Unknown\", 0)\nfn read(candidate Any, items [Int], pair Pair[Int, Int]?, maybeA Int?, maybeB Int?, defaults Defaults) {{\n    let {head} else {fallback}\n}}"
+            );
+            let result = check_program(&parse_inline(&source));
+            let found: Vec<_> = result
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "invalid_let_else_fallback")
+                .collect();
+            assert_eq!(found.len(), 1, "{source}\n{:#?}", result.diagnostics);
+            assert!(
+                found[0]
+                    .message
+                    .contains("must exit control flow; a value can replace only one binding"),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn allows_exiting_fallbacks_for_multiple_bindings() {
+        let program = parse_inline(
+            r#"
+class User {
+    name Str
+    age Int
+}
+
+fn read(candidate Any, maybeA Int?, maybeB Int?) -> Str {
+    let User { name, age } = candidate else return "Unknown"
+    let {
+        a <- maybeA
+        b <- maybeB
+    } else return "missing"
+    name + age.toStr() + a.toStr() + b.toStr()
+}
+
+fn sum(values [Int?]) -> Int {
+    var total = 0
+    for value <- values {
+        let {
+            left <- value
+            right <- value
+        } else continue
+        total += left + right
+    }
+    total
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn nested_record_patterns_bind_only_inner_names_unless_aliased() {
+        let without_alias = parse_inline(
+            r#"
+class Address { city Str }
+class User { address Address }
+
+fn read(candidate Any) -> Str {
+    let User { address: Address { city } } = candidate else return "Unknown"
+    city + address.city
+}
+"#,
+        );
+        let result = check_program(&without_alias);
+        assert!(
+            result.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "undefined_name" && diagnostic.message.contains("address")
+            }),
+            "{:#?}",
+            result.diagnostics
+        );
+
+        let with_alias = parse_inline(
+            r#"
+class Address { city Str }
+class User { address Address }
+
+fn read(candidate Any) -> Str {
+    let User { address: Address { city } as address } = candidate else return "Unknown"
+    city + address.city
+}
+"#,
+        );
+        let result = check_program(&with_alias);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     }
 

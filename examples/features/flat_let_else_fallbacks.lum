@@ -62,14 +62,12 @@ fn main {
     assert(pair.first == 1 && pair.second == 2)
 
     values [Int] = []
-    let [first, ...rest] = values else { first: 3, rest: [4] }
-    assert(first == 3 && rest[0] == 4)
+    let [first, ...] = values else 3
+    assert(first == 3)
 
-    other Int? = None
-    let {
-        left <- other
-        right <- other
-    } else { left: 5, right: 6 }
+    maybePoint Pair[Int, Int]? = None
+    point = maybePoint ?? Pair(5, 6)
+    let (left, right) = point
     assert(left == 5 && right == 6)
 
     calls = Counter()
