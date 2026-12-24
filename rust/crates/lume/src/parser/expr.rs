@@ -157,7 +157,12 @@ impl<'a> Parser<'a> {
         } else if short_body {
             ElseExprBranch::Block(self.parse_complete_inline_body("else", true)?)
         } else {
-            ElseExprBranch::Block(self.parse_block_or_inline_expr_body("else")?)
+            let braced = self.at(TokenKind::LBrace);
+            let block = self.parse_block_or_inline_expr_body("else")?;
+            if braced && self.reject_if_branch_continuation() {
+                return None;
+            }
+            ElseExprBranch::Block(block)
         };
         let end = match &else_branch {
             ElseExprBranch::If(expr) => expr.span(),
@@ -763,13 +768,69 @@ impl<'a> Parser<'a> {
             return self.parse_complete_inline_body("then", expression_body);
         }
         if self.at(TokenKind::LBrace) {
-            return self.parse_block();
+            let block = self.parse_block()?;
+            if self.reject_if_branch_continuation() {
+                return None;
+            }
+            return Some(block);
         }
         self.error_at_current(
             "unexpected_token",
             "expected 'then' or '{' after if condition",
         );
         None
+    }
+
+    /// A brace closes an `if` branch. An operation written after it reads two
+    /// ways (`if c { a } else { b } + 3`), so it is rejected; the author
+    /// parenthesizes the whole `if` or moves the operation into the branch.
+    pub(super) fn reject_if_branch_continuation(&mut self) -> bool {
+        let span = if self.at(TokenKind::Newline) {
+            match self.tokens.get(self.index + 1) {
+                Some(next) if next.kind == TokenKind::Dot => next.span,
+                _ => return false,
+            }
+        } else if Self::continues_if_branch(self.current_kind()) {
+            self.current_span()
+        } else {
+            return false;
+        };
+        self.diagnostics.push(
+            Diagnostic::error(
+                "ambiguous_if_continuation",
+                "a brace closes an if branch; an operation after it is ambiguous",
+                span,
+            )
+            .with_help(
+                "parenthesize the whole if, '(if ... ) + value', or move the operation into the branch",
+            ),
+        );
+        true
+    }
+
+    fn continues_if_branch(kind: TokenKind) -> bool {
+        matches!(
+            kind,
+            TokenKind::Plus
+                | TokenKind::Minus
+                | TokenKind::Star
+                | TokenKind::Slash
+                | TokenKind::Percent
+                | TokenKind::Dot
+                | TokenKind::LParen
+                | TokenKind::LBracket
+                | TokenKind::Bang
+                | TokenKind::QuestionQuestion
+                | TokenKind::EqEq
+                | TokenKind::NotEq
+                | TokenKind::Less
+                | TokenKind::LessEq
+                | TokenKind::Greater
+                | TokenKind::GreaterEq
+                | TokenKind::AndAnd
+                | TokenKind::OrOr
+                | TokenKind::Keyword(Keyword::Is)
+        )
     }
 
     pub(super) fn match_else_after_body(&mut self) -> bool {
@@ -817,12 +878,15 @@ impl<'a> Parser<'a> {
                 .iter()
                 .find(|token| token.kind != TokenKind::Newline)
                 .is_some_and(|token| token.kind == TokenKind::RBrace);
-        // Short branches share expression brace classification and continuation.
-        // Empty braces retain their ordinary empty-block meaning in statements.
+        // A braced short branch constructs a value or is a block; the brace
+        // closes the branch. Empty braces retain their ordinary empty-block
+        // meaning in statements.
         if self.at(TokenKind::LBrace) && !empty_statement_block {
-            return self
-                .parse_expression_brace_body_with_continuation()
-                .map(ExpressionBraceBody::into_block);
+            let block = self.parse_expression_brace_body()?.into_block();
+            if self.reject_if_branch_continuation() {
+                return None;
+            }
+            return Some(block);
         }
         if expression_body {
             self.parse_block_or_inline_expr_body(owner)

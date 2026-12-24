@@ -606,9 +606,12 @@ impl<'a> Parser<'a> {
                     self.parse_complete_inline_body("else", false)?,
                 ))
             } else {
-                Some(ElseBranch::Block(
-                    self.parse_block_or_inline_stmt_body("else")?,
-                ))
+                let braced = self.at(TokenKind::LBrace);
+                let block = self.parse_block_or_inline_stmt_body("else")?;
+                if braced && self.reject_if_branch_continuation() {
+                    return None;
+                }
+                Some(ElseBranch::Block(block))
             }
         } else {
             None

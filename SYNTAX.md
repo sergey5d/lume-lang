@@ -3299,9 +3299,24 @@ An expression `if` requires an `else` and produces a value:
 label = if active then "enabled" else "disabled"
 ```
 
-Short branch expressions use the same brace classification and continuation
-rules in expression bodies and block tails. Labeled braces construct a value;
-postfix and infix operations after a brace expression remain inside that branch.
+A short branch may be braced: `then { x: 1 }` constructs a value and
+`then { 40 }` is a block whose tail is the value. A brace closes the branch.
+An operator, member access, call, index, or `!` written after a braced branch
+is the error `ambiguous_if_continuation`, in the short form and the braced form
+alike, because `if flag { 1 } else { 2 } + 3` reads two ways. Parenthesize the
+whole `if` or move the operation into the branch:
+
+```txt
+total = (if flag { 1 } else { 2 }) + 3
+total = if flag { 1 } else { 2 + 3 }
+label = (if flag then { "yes" } else { "no" }).toUpper()
+
+total = if flag { 1 } else { 2 } + 3            # invalid: ambiguous_if_continuation
+label = if flag then { "yes" } else { "no" }.toUpper()  # invalid
+```
+
+An unbraced short branch is an ordinary expression and extends as far as it
+can: in `if flag then 1 else 2 + 3` the else branch is `2 + 3`.
 
 `lume fmt` omits `then` before ordinary brace-delimited blocks when this
 preserves both branches. It also omits `do` before braced `while` and
@@ -4968,7 +4983,7 @@ Current operator overloading constraints:
 Newline continuation:
 
 - Ordinary expressions are newline-sensitive except at explicit continuation points.
-- A newline continues the current expression only when the previous line clearly ends in a continuation form, except postfix chains may continue when the next line starts with `.`.
+- A newline continues the current expression only when the previous line clearly ends in a continuation form, except postfix chains may continue when the next line starts with `.`. A `.` line after a braced `if` branch is `ambiguous_if_continuation`; parenthesize the `if` first.
 - Continuation tokens:
   - binary operators: `+`, `-`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`
   - extraction/fallback operators: `??`
