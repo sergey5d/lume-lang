@@ -556,7 +556,6 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) { if flag then return else println(1) }",
         "fn run(flag Bool) { if flag then\n println(1)\nelse println(2)\nprintln(3) }",
         "fn run(flag Bool) -> Int = if flag then 1 else 2",
-        "fn run(flag Bool) -> Int = if flag then { 40 } + 2 else { x: 0 }.x",
         "fn run(flag Bool) { rows = [if flag then 1 else 2]\nvalues = [\"key\": if flag then 1 else 2] }",
         "fn run(flag Bool) { if flag then if flag then println(1) else println(2) }",
         "fn run(flag Bool) { while flag do break\nprintln(1) }",
@@ -577,9 +576,9 @@ fn parses_then_and_do_short_bodies() {
 }
 
 #[test]
-fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
+fn short_if_branches_keep_construction_in_block_bodies() {
     let result = parse(
-        "fn choose(flag Bool) -> { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) -> Int { if flag then { 40 } + 2 else { 0 } + 3 }\nfn member(flag Bool) -> Int { if flag then { x: 1 }.x else { x: 2 }.x }\n",
+        "fn choose(flag Bool) -> { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) -> Int { if flag then { 40 } else { 0 } }\n",
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.unwrap();
@@ -599,7 +598,7 @@ fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
         [Stmt::Expr(stmt)] => stmt.expr.clone(),
         other => panic!("expected one expression, got {other:?}"),
     };
-    for (index, expected) in [(0, "record"), (1, "binary"), (2, "member")] {
+    for (index, expected) in [(0, "record"), (1, "integer")] {
         let stmt = conditional(index);
         let Some(ElseBranch::Block(else_block)) = &stmt.else_branch else {
             panic!("expected else block")
@@ -609,13 +608,51 @@ fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
             assert!(
                 match expected {
                     "record" => matches!(expr, Expr::RecordLiteral { .. }),
-                    "binary" => matches!(expr, Expr::Binary { .. }),
-                    "member" => matches!(expr, Expr::Member { .. }),
+                    "integer" => matches!(expr, Expr::Integer { .. }),
                     _ => unreachable!(),
                 },
                 "unexpected {expected} branch: {expr:?}"
             );
         }
+    }
+}
+
+#[test]
+fn rejects_operations_after_braced_if_branches() {
+    for source in [
+        "fn run(flag Bool) -> Int = if flag then { 1 } else { 2 } + 3",
+        "fn run(flag Bool) -> Int = if flag { 1 } else { 2 } + 3",
+        "fn run(flag Bool) -> Int { if flag then { 40 } + 2 else { 0 } }",
+        "fn run(flag Bool) -> Int { if flag { 40 } + 2 else { 0 } }",
+        "fn run(flag Bool) -> Str = if flag then { \"a\" } else { \"b\" }.toUpper()",
+        "fn run(flag Bool) -> Str = if flag { \"a\" } else { \"b\" }\n.toUpper()",
+        "fn run(flag Bool) -> Int { if flag then { x: 1 }.x else { x: 2 }.x }",
+        "fn run(flag Bool) -> Int = if flag then { 1 } else if !flag then { 2 } else { 3 } * 2",
+        "fn run(flag Bool) { if flag { println(1) } else { println(2) } + 3 }",
+    ] {
+        let result = parse(source);
+        let count = result
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "ambiguous_if_continuation")
+            .count();
+        assert_eq!(count, 1, "{source}\n{:#?}", result.diagnostics);
+    }
+    for source in [
+        "fn run(flag Bool) -> Int = (if flag then { 1 } else { 2 }) + 3",
+        "fn run(flag Bool) -> Int = (if flag { 1 } else { 2 }) + 3",
+        "fn run(flag Bool) -> Int = if flag { 1 } else { 2 + 3 }",
+        "fn run(flag Bool) -> Int = if flag then 1 else 2 + 3",
+        "fn run(flag Bool) -> Str = (if flag then { \"a\" } else { \"b\" }).toUpper()",
+        "fn run(flag Bool) -> { x Int } = if flag then { x: 1 } else { x: 2 }",
+        "fn run(flag Bool) { if flag { println(1) } else { println(2) }\nprintln(3) }",
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.is_empty(),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
     }
 }
 
@@ -3753,7 +3790,7 @@ fn composes_control_flow_expressions_with_postfix_and_infix_operators() {
     let result = parse(
         r#"
 fn run(flag Bool) -> Unit {
-    ifValue = if flag { 10 } else { 20 } - 1
+    ifValue = (if flag { 10 } else { 20 }) - 1
     matchValue = match flag {
         case true => 10
         case false => 20
@@ -3787,7 +3824,7 @@ fn run(flag Bool) -> Unit {
             left,
             op: BinaryOp::Sub,
             ..
-        } if matches!(left.as_ref(), Expr::If { .. })
+        } if matches!(left.as_ref(), Expr::Group { .. })
     ));
     assert!(matches!(
         binding_value(1),
@@ -3834,7 +3871,7 @@ fn composes_leading_control_flow_expressions_at_block_tail() {
     let result = parse(
         r#"
 fn ifAnswer(flag Bool) -> Int {
-    if flag { 40 } else { 0 } + 2
+    (if flag { 40 } else { 0 }) + 2
 }
 
 fn matchAnswer(flag Bool) -> Int {
@@ -3880,7 +3917,7 @@ fn statements(flag Bool) -> Unit {
                 ..
             },
             ..
-        }) if matches!(left.as_ref(), Expr::If { .. })
+        }) if matches!(left.as_ref(), Expr::Group { .. })
     ));
     assert!(matches!(
         &body(1).statements[0],

@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# a brace closes an if branch; an operation after it is ambiguous
+
+# A leading `.` on the next line continues a postfix chain, so it is
+# rejected after a braced branch just like a same-line operator.
+fn main {
+    label = if true { "yes" } else { "no" }
+        .toUpper()
+    println(label)
+}

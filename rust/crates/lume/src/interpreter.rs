@@ -12489,7 +12489,7 @@ $name
         let program = lower_inline(
             r#"
             fn ifAnswer(flag Bool) -> Int {
-                if flag { 40 } else { 0 } + 2
+                (if flag { 40 } else { 0 }) + 2
             }
 
             fn matchAnswer(flag Bool) -> Int {
@@ -12871,7 +12871,7 @@ fn main() -> Unit {
             }
 
             fn main() -> Unit {
-                ifValue = if true { 10 } else { 20 } - 1
+                ifValue = (if true { 10 } else { 20 }) - 1
                 matchValue = match false {
                     case true => 10
                     case false => 20

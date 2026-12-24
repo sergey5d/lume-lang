@@ -2555,8 +2555,8 @@ fn main {
     #[test]
     fn formats_complete_short_if_branches_in_block_tails() {
         assert_formatted(
-            "fn choose(flag Bool) -> {x Int} {\nif flag then {x:1} else {x:2}\n}\nfn answer(flag Bool) -> Int {\nif flag then {40} + 2 else {0}\n}\nfn fallback(flag Bool) -> Int = if flag then {1} else {2} + 3\n",
-            "fn choose(flag Bool) -> { x Int } {\n    if flag then { x: 1 } else { x: 2 }\n}\nfn answer(flag Bool) -> Int {\n    if flag then { 40 } + 2 else { 0 }\n}\nfn fallback(flag Bool) -> Int = if flag then { 1 } else { 2 } + 3\n",
+            "fn choose(flag Bool) -> {x Int} {\nif flag then {x:1} else {x:2}\n}\nfn answer(flag Bool) -> Int {\nif flag then {40} else {0}\n}\nfn fallback(flag Bool) -> Int = (if flag then {1} else {2}) + 3\n",
+            "fn choose(flag Bool) -> { x Int } {\n    if flag then { x: 1 } else { x: 2 }\n}\nfn answer(flag Bool) -> Int {\n    if flag { 40 } else { 0 }\n}\nfn fallback(flag Bool) -> Int = (if flag { 1 } else { 2 }) + 3\n",
         );
     }
 

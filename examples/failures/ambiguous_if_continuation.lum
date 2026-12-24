@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# a brace closes an if branch; an operation after it is ambiguous
+
+# `if flag { 1 } else { 2 } + 3` reads two ways; parenthesize the if or
+# move `+ 3` into the branch.
+fn main {
+    total = if true { 1 } else { 2 } + 3
+    println(total)
+}
