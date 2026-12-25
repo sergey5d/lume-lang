@@ -4061,19 +4061,33 @@ two forms, and `!maybeReady!` means `!(maybeReady!)`.
 written `maybe! == expected`. The formatter places spaces around binary
 operators.
 
-`if let` also supports a grouped form:
+Conditions have no grouped `let { ... }` form. Several extractions in an
+`if`, `if` expression or `while` condition are chained with `&& let`; the chain
+already evaluates left to right, stops at the first failed match, and lets a
+Boolean check sit between extractions. A clause block after `let` in a
+condition is `grouped_condition_clauses`, and the error suggests the chain (or
+a single `let PATTERN <- value` when the block held one clause):
 
 ```txt
-if let {
+if let {                                   # error: grouped_condition_clauses
     Some { value as left } = maybeLeft
     Some { value as right } = maybeRight
 } {
     println(left + right)
 }
+
+if let Some { value as left } = maybeLeft && let Some { value as right } = maybeRight {
+    println(left + right)
+}
 ```
 
-A headless record pattern remains one condition rather than a grouped clause
-block when its closing brace is followed by `=` or `<-`:
+Standalone `let { ... } else` keeps its grouped form (see
+[Irrefutable and Refutable Bindings](#irrefutable-and-refutable-bindings)):
+its bindings stay in scope after the statement, which a condition cannot
+offer.
+
+A headless record pattern remains one condition when its closing brace is
+followed by `=` or `<-`:
 
 ```txt
 if let { age: 18 } = user {

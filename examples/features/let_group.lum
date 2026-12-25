@@ -1,7 +1,7 @@
 # EXPECT:
 # grouped let else 8
 # grouped let else fail 9
-# grouped if 15
+# chained if 15
 # chained if let 8
 
 fn groupedLetElse(value Int?) -> Int {
@@ -14,11 +14,8 @@ fn groupedLetElse(value Int?) -> Int {
     return a + b
 }
 
-fn groupedIf(value Int?) -> Int {
-    if let {
-        Some { value as a } = value
-        Some { value as b } = Some(a + 7)
-    } {
+fn chainedIf(value Int?) -> Int {
+    if let Some { value as a } = value && let Some { value as b } = Some(a + 7) {
         return a + b
     }
     return 0
@@ -27,7 +24,7 @@ fn groupedIf(value Int?) -> Int {
 fn main {
     println("grouped let else ${groupedLetElse(Some(2))}")
     println("grouped let else fail ${groupedLetElse(None)}")
-    println("grouped if ${groupedIf(Some(4))}")
+    println("chained if ${chainedIf(Some(4))}")
     if let Some { value as a } = Some(3) && let Ok { value as b } = Ok(5) && b == 5 {
         println("chained if let ${a + b}")
     }
