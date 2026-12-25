@@ -138,7 +138,10 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn parse_if_expr(&mut self, start: Span) -> Option<Expr> {
-        let condition_clauses = self.parse_condition_clauses("if")?;
+        let Some(condition_clauses) = self.parse_condition_clauses("if") else {
+            self.discard_condition_body();
+            return None;
+        };
         self.skip_newlines();
         let short_body = self.at_keyword(Keyword::Then);
         let then_block = self.parse_if_body_block(true)?;

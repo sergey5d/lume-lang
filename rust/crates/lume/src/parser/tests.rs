@@ -8643,3 +8643,79 @@ fn reports_misplaced_and_repeated_unpack() {
         );
     }
 }
+
+#[test]
+fn parses_newline_continuation_after_unary_prefixes_in_conditions() {
+    let result = parse(
+        r#"
+fn ready -> Bool? = None
+fn check(value Int) -> Int {
+    if try
+        ready()
+    { return 2 }
+    if !
+        (value > 0)
+    { return 3 }
+    if -
+        value < 0 then return 4
+    while !
+        (value == 0)
+    { value -= 1 }
+    1
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(function) = &program.items[1] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(body) = &function.body else {
+        panic!("expected block body");
+    };
+    assert_eq!(body.statements.len(), 5, "{:#?}", body.statements);
+    assert!(matches!(&body.statements[0], Stmt::If(_)));
+    assert!(matches!(&body.statements[1], Stmt::If(_)));
+    assert!(matches!(&body.statements[2], Stmt::If(_)));
+    assert!(matches!(&body.statements[3], Stmt::While(_)));
+}
+
+#[test]
+fn reports_a_malformed_condition_and_drops_its_body() {
+    for source in [
+        "fn main {\n    if true && then println(\"guarded\")\n    println(\"after\")\n}",
+        "fn main {\n    if true &&\n    { println(\"guarded\") } else { println(\"other\") }\n    println(\"after\")\n}",
+        "fn main {\n    while true &&\n    { println(\"guarded\") }\n    println(\"after\")\n}",
+    ] {
+        let result = parse(source);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "expected_expression"),
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        let program = result.program.expect("program");
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function");
+        };
+        let CallableBody::Block(body) = &function.body else {
+            panic!("expected block body");
+        };
+        // Only the statement after the broken guard survives; the guarded
+        // body is never left behind as a block that would run on its own.
+        assert_eq!(body.statements.len(), 1, "{source}: {:#?}", body.statements);
+        assert!(
+            matches!(
+                &body.statements[0],
+                Stmt::Expr(ExprStmt {
+                    expr: Expr::Call { .. },
+                    ..
+                })
+            ),
+            "{source}: {:#?}",
+            body.statements
+        );
+    }
+}
