@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# recursive local function 'countDown' must declare every parameter type; 'n' would be inferred from the recursive call
+# local function 'countDown' calls itself, so its parameter types cannot be inferred from each use; write the type of 'n'
 
 # Recursion needs the parameter types written, even when they never change.
 fn run -> Int {

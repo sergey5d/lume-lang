@@ -5262,14 +5262,18 @@ impl<'a> Checker<'a> {
                 .iter()
                 .filter(|param| param.ty.is_none())
                 .map(|param| format!("'{}'", param.name))
-                .collect::<Vec<_>>()
-                .join(", ");
+                .collect::<Vec<_>>();
+            let (noun, names) = if omitted.len() == 1 {
+                ("type", omitted[0].clone())
+            } else {
+                ("types", omitted.join(", "))
+            };
             self.diagnostics.push(
                 Diagnostic::error(
                     "recursive_local_function_parameters",
                     format!(
-                        "recursive local function '{}' must declare every parameter type; {} would be inferred from the recursive call",
-                        decl.name, omitted
+                        "local function '{}' calls itself, so its parameter types cannot be inferred from each use; write the {} of {}",
+                        decl.name, noun, names
                     ),
                     use_span,
                 )
@@ -23206,7 +23210,7 @@ fn run -> Str {
             assert!(
                 errors[0]
                     .message
-                    .contains("must declare every parameter type"),
+                    .contains("calls itself, so its parameter types cannot be inferred"),
                 "{source}"
             );
             assert!(

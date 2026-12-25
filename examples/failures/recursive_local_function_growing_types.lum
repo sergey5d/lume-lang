@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# recursive local function 'grow' must declare every parameter type; 'x' would be inferred from the recursive call
+# local function 'grow' calls itself, so its parameter types cannot be inferred from each use; write the type of 'x'
 
 # Each recursive call would request a new specialization: Int, [Int],
 # [[Int]], and so on. The cycle is reported before any of them is generated.
