@@ -1,0 +1,54 @@
+# EXPECT:
+# if skipped
+# probing right
+# sum 11
+# probing right
+# total 7
+# probing right
+# pair 1 10
+# probing right
+# pair 2 20
+# stopped at 2
+# guarded 5
+
+fn right -> Int? {
+    println("probing right")
+    return Some(10)
+}
+
+fn main {
+    missing Int? = None
+    present Int? = Some(1)
+
+    # The second clause is never evaluated when the first one fails.
+    if let left <- missing && let value <- right() {
+        println("unexpected ${left + value}")
+    } else {
+        println("if skipped")
+    }
+    if let left <- present && let value <- right() {
+        println("sum ${left + value}")
+    }
+
+    # The if expression chains the same way.
+    other Int? = Some(4)
+    total = if let a <- present && let b <- right() && let c <- other { a + b + c - 8 } else { 0 }
+    println("total ${total}")
+
+    # while stops at the first clause that fails: the third pass ends at lefts.at(2),
+    # so right() is probed only twice.
+    lefts = [1, 2]
+    rights = [10, 20, 30]
+    var index = 0
+    while let left <- lefts.at(index) && let value <- right() && let paired <- rights.at(index) {
+        println("pair ${left} ${paired + value - 10}")
+        index += 1
+    }
+    println("stopped at ${index}")
+
+    # A Boolean clause may appear before, between, or after extractions.
+    ready = true
+    if ready && let a <- present && a > 0 && let b <- other {
+        println("guarded ${a + b}")
+    }
+}

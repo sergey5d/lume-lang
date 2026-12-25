@@ -4756,7 +4756,7 @@ fn run(user User) -> Str {
 }
 
 #[test]
-fn distinguishes_headless_record_conditions_from_grouped_let_clauses() {
+fn keeps_headless_record_patterns_as_single_conditions() {
     let result = parse(
         r#"
 fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
@@ -4765,12 +4765,6 @@ fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
     }
     while let { age: 18 } = user {
         break
-    }
-    if let {
-        left <- maybeLeft
-        right <- maybeRight
-    } {
-        println(left + right)
     }
     if let { age } as matched <- maybeUser {
         println(age, matched.age)
@@ -4809,18 +4803,7 @@ fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
         })] if path.is_empty() && fields.len() == 1
     ));
 
-    let Stmt::If(grouped_if) = &body.statements[2] else {
-        panic!("expected grouped if statement");
-    };
-    assert_eq!(grouped_if.condition_clauses.len(), 2);
-    assert!(
-        grouped_if
-            .condition_clauses
-            .iter()
-            .all(|clause| matches!(clause, IfConditionClause::Let(_)))
-    );
-
-    let Stmt::If(extracted_if) = &body.statements[3] else {
+    let Stmt::If(extracted_if) = &body.statements[2] else {
         panic!("expected extracted record if statement");
     };
     assert!(matches!(
@@ -4836,6 +4819,70 @@ fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
                         if path.is_empty() && fields.len() == 1)
         )
     ));
+}
+
+#[test]
+fn rejects_grouped_let_clauses_in_conditions() {
+    let cases = [
+        (
+            "fn run(left Int?, right Int?) {\n    if let {\n        a <- left\n        b <- right\n    } {\n        println(a + b)\n    }\n    println(\"after\")\n}\n",
+            "'if' conditions have no grouped 'let { ... }' form; chain the clauses with '&&': 'if let a <- first && let b <- second'",
+        ),
+        (
+            "fn run(left Int?) {\n    while let {\n        a <- left\n    } {\n        break\n    }\n    println(\"after\")\n}\n",
+            "'while' conditions have no grouped 'let { ... }' form; write the single clause as 'while let PATTERN <- value'",
+        ),
+        (
+            "fn run(left Int?, right Int?) -> Int {\n    total = if let {\n        a <- left\n        b <- right\n    } { a + b } else { 0 }\n    return total\n}\n",
+            "'if' conditions have no grouped 'let { ... }' form; chain the clauses with '&&': 'if let a <- first && let b <- second'",
+        ),
+        (
+            "fn run(ready Bool, left Int?, right Int?) {\n    if ready && let {\n        a <- left\n        b <- right\n    } {\n        println(a + b)\n    }\n    println(\"after\")\n}\n",
+            "'if' conditions have no grouped 'let { ... }' form; chain the clauses with '&&': 'if let a <- first && let b <- second'",
+        ),
+    ];
+    for (source, message) in cases {
+        let result = parse(source);
+        let codes: Vec<&str> = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect();
+        assert_eq!(
+            codes,
+            vec!["grouped_condition_clauses"],
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
+        assert_eq!(result.diagnostics[0].message, message, "{source}");
+        let program = result.program.expect("the body still parses");
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function");
+        };
+        let CallableBody::Block(body) = &function.body else {
+            panic!("expected block body");
+        };
+        assert_eq!(body.statements.len(), 2, "{source}\n{:#?}", body.statements);
+    }
+}
+
+#[test]
+fn keeps_grouped_let_else_outside_conditions() {
+    let result = parse(
+        "fn run(left Int?, right Int?) -> Int {\n    let {\n        a <- left\n        b <- right\n    } else return 0\n    return a + b\n}\n",
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(body) = &function.body else {
+        panic!("expected block body");
+    };
+    let Stmt::LetElse(let_else) = &body.statements[0] else {
+        panic!("expected grouped let else");
+    };
+    assert_eq!(let_else.clauses.len(), 2);
 }
 
 #[test]
