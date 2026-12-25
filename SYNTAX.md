@@ -1697,7 +1697,9 @@ Rules:
   specialized; its declaration is still checked for generic-clause and
   return-type errors.
 - Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
-  varies. Explicit parameters check their arguments as usual.
+  varies. Explicit parameters check their arguments as usual. Like every
+  local function, it is a function value and takes arguments by position
+  only; `label(b = "str", a = 42)` is `unknown_argument_name`.
 - Every argument is checked and evaluated exactly once, and the body sees the
   same captured values as any local function.
 - The return rules above apply per specialization: `-> T` checks every

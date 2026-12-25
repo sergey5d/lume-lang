@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# local function 'label' is a function value, which takes its arguments by position only; pass 'b' without a name.*
+
+# A local function is a value; values bind arguments by position, whether or
+# not the parameter types are written. Before this check the runtime bound
+# `"str"` to `a` while the checker had typed the call as `Int`.
+fn main {
+    fn label(a, b) -> _ = a
+    x Int = label(b = "str", a = 42)
+    println(x)
+}

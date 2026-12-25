@@ -88,7 +88,7 @@ public fn discounted(price Decimal) -> Decimal =
     },
   },
   functions: {
-    label: 'Functions, lambdas & local functions',
+    label: 'Functions and lambdas',
     entry: 'main.lum',
     files: {
       'main.lum': `# A function has typed parameters and a return arrow.

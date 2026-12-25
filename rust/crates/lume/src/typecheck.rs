@@ -5024,31 +5024,27 @@ impl<'a> Checker<'a> {
         let mut bound: Vec<Option<&crate::ast::CallArg>> = vec![None; decl.params.len()];
         let mut complete = true;
         let mut positional = 0;
-        for arg in args {
-            if let Some(name) = &arg.name {
-                match decl.params.iter().position(|param| param.name == *name) {
-                    Some(index) if bound[index].is_none() => bound[index] = Some(arg),
-                    Some(_) => {
-                        self.check_expr(&arg.value);
-                        self.add_error(
-                            "duplicate_argument",
-                            format!("argument '{}' is supplied more than once", name),
-                            arg.span,
-                        );
-                        complete = false;
-                    }
-                    None => {
-                        self.check_expr(&arg.value);
-                        self.add_error(
-                            "unknown_argument",
-                            format!("local function '{}' has no parameter '{}'", decl.name, name),
-                            arg.span,
-                        );
-                        complete = false;
-                    }
+        // A local function is a function value, and function values bind
+        // arguments by position only; the runtime has no parameter names to
+        // bind by. Typed local functions and lambdas reject named arguments
+        // the same way.
+        if args.iter().any(|arg| arg.name.is_some()) {
+            for arg in args {
+                self.check_expr(call_arg_value_expr(arg));
+                if let Some(name) = &arg.name {
+                    self.add_error(
+                        "unknown_argument_name",
+                        format!(
+                            "local function '{}' is a function value, which takes its arguments by position only; pass '{}' without a name",
+                            decl.name, name
+                        ),
+                        arg.span,
+                    );
                 }
-                continue;
             }
+            return Ty::Unknown;
+        }
+        for arg in args {
             while positional < bound.len() && bound[positional].is_some() {
                 positional += 1;
             }
@@ -23442,6 +23438,41 @@ fn run -> Str {
             explicit_ok.diagnostics.is_empty(),
             "{:#?}",
             explicit_ok.diagnostics
+        );
+    }
+
+    #[test]
+    fn rejects_named_arguments_to_local_functions_with_omitted_parameter_types() {
+        let result = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    x\n}",
+        ));
+        let codes = result
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            codes,
+            ["unknown_argument_name", "unknown_argument_name"],
+            "{:#?}",
+            result.diagnostics
+        );
+        assert_eq!(
+            result.diagnostics[0].message,
+            "local function 'label' is a function value, which takes its arguments by position only; pass 'b' without a name"
+        );
+
+        // Typed local functions already reject named arguments.
+        let typed = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    label(b = \"str\", a = 42)\n}",
+        ));
+        assert!(
+            typed
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "unknown_argument_name"),
+            "{:#?}",
+            typed.diagnostics
         );
     }
 
