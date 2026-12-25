@@ -417,6 +417,10 @@ struct ValueInfo {
     /// Set when the value is a local function with omitted parameter types,
     /// which is specialized at each use instead of being called directly.
     template: Option<usize>,
+    /// Set when the value is a typed local function: a call through its own
+    /// name binds arguments by these declared parameters, like a call to a
+    /// top-level function, instead of by position alone.
+    local_params: Option<std::rc::Rc<Vec<ParamSig>>>,
 }
 
 /// A local function with omitted parameter types. Its body is checked once
@@ -2357,6 +2361,7 @@ impl<'a> Checker<'a> {
                         mutable: binding.mutable,
                         stable: !binding.mutable,
                         template: None,
+                        local_params: None,
                     },
                 );
             }
@@ -4751,18 +4756,19 @@ impl<'a> Checker<'a> {
                 } else {
                     sig.ret.clone()
                 };
-                self.define_local(
+                let declared = std::rc::Rc::new(sig.params.clone());
+                self.define_local_function(
                     &function.name,
                     Ty::Function(params.clone(), Box::new(provisional)),
-                    false,
+                    declared.clone(),
                 );
                 self.checking_local_function = true;
                 let result = self.check_function(function);
                 if infer_return {
-                    self.define_local(
+                    self.define_local_function(
                         &function.name,
                         Ty::Function(params, Box::new(result)),
-                        false,
+                        declared,
                     );
                 }
                 Ty::unit()
@@ -4998,6 +5004,7 @@ impl<'a> Checker<'a> {
                     mutable: false,
                     stable: true,
                     template: Some(template),
+                    local_params: None,
                 },
             );
         }
@@ -5023,28 +5030,42 @@ impl<'a> Checker<'a> {
         }
         let mut bound: Vec<Option<&crate::ast::CallArg>> = vec![None; decl.params.len()];
         let mut complete = true;
-        let mut positional = 0;
-        // A local function is a function value, and function values bind
-        // arguments by position only; the runtime has no parameter names to
-        // bind by. Typed local functions and lambdas reject named arguments
-        // the same way.
-        if args.iter().any(|arg| arg.name.is_some()) {
-            for arg in args {
-                self.check_expr(call_arg_value_expr(arg));
-                if let Some(name) = &arg.name {
+        let mut unknown_names = false;
+        // Named arguments bind by declaration name and positional arguments
+        // fill the remaining parameters in order, as for any declared
+        // function; lowering hands the runtime the declaration order.
+        for arg in args {
+            let Some(name) = &arg.name else {
+                continue;
+            };
+            match decl.params.iter().position(|param| param.name == *name) {
+                Some(index) if bound[index].is_none() => bound[index] = Some(arg),
+                Some(_) => {
+                    self.check_expr(call_arg_value_expr(arg));
+                    self.add_error(
+                        "duplicate_argument",
+                        format!("parameter '{name}' is supplied more than once explicitly"),
+                        arg.span,
+                    );
+                    complete = false;
+                }
+                None => {
+                    self.check_expr(call_arg_value_expr(arg));
                     self.add_error(
                         "unknown_argument_name",
                         format!(
-                            "local function '{}' is a function value, which takes its arguments by position only; pass '{}' without a name",
+                            "local function '{}' has no parameter named '{}'",
                             decl.name, name
                         ),
                         arg.span,
                     );
+                    complete = false;
+                    unknown_names = true;
                 }
             }
-            return Ty::Unknown;
         }
-        for arg in args {
+        let mut positional = 0;
+        for arg in args.iter().filter(|arg| arg.name.is_none()) {
             while positional < bound.len() && bound[positional].is_some() {
                 positional += 1;
             }
@@ -5132,14 +5153,18 @@ impl<'a> Checker<'a> {
                     }
                 }
                 (None, _) => {
-                    self.add_error(
-                        "invalid_argument_count",
-                        format!(
-                            "call to local function '{}' is missing argument '{}'",
-                            decl.name, param.name
-                        ),
-                        span,
-                    );
+                    // A misspelled name was most likely meant for this
+                    // parameter; its own error already says so.
+                    if !unknown_names {
+                        self.add_error(
+                            "invalid_argument_count",
+                            format!(
+                                "call to local function '{}' is missing argument '{}'",
+                                decl.name, param.name
+                            ),
+                            span,
+                        );
+                    }
                     complete = false;
                     if param.ty.is_none() {
                         slots.push(None);
@@ -7743,6 +7768,42 @@ impl<'a> Checker<'a> {
         let callee_ty = self.check_expr(callee);
         match callee_ty {
             Ty::Function(params, ret) => {
+                // A local function called through its own name binds
+                // arguments by declaration name, with its defaults, like a
+                // top-level function. Any other function value, a lambda or
+                // a parameter of function type, has no parameter names and
+                // binds by position.
+                let declared = match callee {
+                    Expr::Identifier { name, .. } => self
+                        .lookup_scoped_value(name)
+                        .and_then(|value| value.local_params)
+                        .filter(|declared| declared.len() == params.len()),
+                    _ => None,
+                };
+                if let Some(declared) = declared {
+                    let sig_params = declared
+                        .iter()
+                        .zip(params)
+                        .map(|(param, ty)| ParamSig {
+                            name: param.name.clone(),
+                            ty,
+                            variadic: param.variadic,
+                            has_initializer: param.has_initializer,
+                        })
+                        .collect::<Vec<_>>();
+                    let callee_name = callable_name_for_diagnostic(callee);
+                    return self
+                        .check_signature_call_with_subst(
+                            &sig_params,
+                            &ret,
+                            &normalized_args,
+                            span,
+                            HashMap::new(),
+                            Some(&callee_name),
+                            &[],
+                        )
+                        .0;
+                }
                 let sig_params = params
                     .into_iter()
                     .map(|ty| ParamSig {
@@ -14504,8 +14565,18 @@ impl<'a> Checker<'a> {
                     mutable,
                     stable: !mutable,
                     template: None,
+                    local_params: None,
                 },
             );
+        }
+    }
+
+    /// Binds a typed local function. Its declared parameters stay with the
+    /// binding so a call through the name can bind arguments by name.
+    fn define_local_function(&mut self, name: &str, ty: Ty, params: std::rc::Rc<Vec<ParamSig>>) {
+        self.define_local(name, ty, false);
+        if let Some(value) = self.scopes.last_mut().and_then(|scope| scope.get_mut(name)) {
+            value.local_params = Some(params);
         }
     }
 
@@ -23442,35 +23513,59 @@ fn run -> Str {
     }
 
     #[test]
-    fn rejects_named_arguments_to_local_functions_with_omitted_parameter_types() {
+    fn binds_named_arguments_to_local_functions_by_declaration_name() {
         let result = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    x\n}",
+            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    y Str = label(\"pos\", b = 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b = \"n\", a = x)\n    w = [1, 2].map(n => typed(b = y, a = n))\n    z + w.size.toStr()\n}",
         ));
-        let codes = result
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        // An unknown or repeated name is reported once, without a follow-on
+        // count error.
+        let unknown = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c = 1, a = 2)\n}",
+        ));
+        let codes = unknown
             .diagnostics
             .iter()
             .map(|diagnostic| &*diagnostic.code)
             .collect::<Vec<_>>();
         assert_eq!(
             codes,
-            ["unknown_argument_name", "unknown_argument_name"],
+            ["unknown_argument_name"],
             "{:#?}",
-            result.diagnostics
+            unknown.diagnostics
         );
         assert_eq!(
-            result.diagnostics[0].message,
-            "local function 'label' is a function value, which takes its arguments by position only; pass 'b' without a name"
+            unknown.diagnostics[0].message,
+            "local function 'label' has no parameter named 'c'"
         );
-
-        // Typed local functions already reject named arguments.
-        let typed = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    label(b = \"str\", a = 42)\n}",
+        let repeated = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a = 1, a = 2, b = 3)\n}",
         ));
-        assert!(
-            typed
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "unknown_argument_name"),
+        let codes = repeated
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(codes, ["duplicate_argument"], "{:#?}", repeated.diagnostics);
+
+        // Typed local functions bind by name too; a value of function type
+        // has no parameter names and binds by position.
+        let typed = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c = 1, b = \"x\") + g(a = 1, b = \"x\")\n}",
+        ));
+        let messages = typed
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            [
+                "callable has no parameter named 'c'",
+                "callable has no parameter named 'a'",
+                "callable has no parameter named 'b'",
+            ],
             "{:#?}",
             typed.diagnostics
         );

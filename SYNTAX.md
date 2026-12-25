@@ -1697,9 +1697,13 @@ Rules:
   specialized; its declaration is still checked for generic-clause and
   return-type errors.
 - Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
-  varies. Explicit parameters check their arguments as usual. Like every
-  local function, it is a function value and takes arguments by position
-  only; `label(b = "str", a = 42)` is `unknown_argument_name`.
+  varies. Explicit parameters check their arguments as usual. Called through
+  its own name, a local function binds arguments by declaration name like a
+  top-level function: `fn label(a, b) -> _ = a` gives `label(b = "str", a = 42)`
+  the value `42`, and `label(c = 1, a = 2)` is `unknown_argument_name`. A
+  value of function type, such as a lambda or a parameter typed
+  `fn(Int, Str) -> Int`, carries no parameter names and binds by position
+  only.
 - Every argument is checked and evaluated exactly once, and the body sees the
   same captured values as any local function.
 - The return rules above apply per specialization: `-> T` checks every
