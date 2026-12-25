@@ -1,5 +1,3 @@
-module examples/features/try_grouping
-
 # EXPECT:
 # Some(3)
 # None
@@ -7,6 +5,8 @@ module examples/features/try_grouping
 # None
 # Some(7)
 # None
+
+module examples/features/try_grouping
 
 # `try` next to a binary operator needs explicit grouping (issue 69).
 # `(try a) + b` unwraps first; `try (a + b)` unwraps the result.

@@ -1,0 +1,20 @@
+# FAIL_REGEX:
+# type 'Int' has no field or method 'invoke'
+
+class SomeService {
+    fn invoke -> Str = "first"
+}
+
+# The body is checked separately for each argument type. The error points at
+# the operation in the helper, and its note names the call that requested
+# the failing specialization.
+fn run -> Str {
+    fn invoke(b) -> Str = b.invoke()
+    first = invoke(SomeService {})
+    third = invoke(42)
+    first + third
+}
+
+fn main {
+    println(run())
+}

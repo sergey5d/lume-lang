@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# the type of this argument is not known here, so local function 'first' cannot infer its parameter 'items'.*
+
+# A lambda without parameter types has no type of its own; the helper cannot
+# infer `items` from it. Write the lambda's parameter type.
+fn run -> Int {
+    fn first(items) -> Int = items(0)
+    first(index => index + 1)
+}
+
+fn main {
+    println(run())
+}

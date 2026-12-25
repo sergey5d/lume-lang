@@ -515,7 +515,7 @@ fn rewrite_function_for_runtime(
         if matches!(ret, ast::TypeRef::Wildcard { .. })
             && let Some(inferred) = module
                 .checked_types
-                .and_then(|types| types.get(&(function.span.start, function.span.end)))
+                .and_then(|types| types.types.get(&(function.span.start, function.span.end)))
         {
             *ret = inferred.clone();
         }
@@ -558,9 +558,38 @@ fn rewrite_block_for_runtime(
     module: &RuntimeModule<'_>,
     graph: &ModuleGraph,
 ) {
-    for stmt in &mut block.statements {
-        rewrite_stmt_for_runtime(stmt, module, graph);
+    let mut statements = Vec::with_capacity(block.statements.len());
+    for mut stmt in std::mem::take(&mut block.statements) {
+        // A local function with omitted parameter types becomes one typed
+        // copy per specialization the checker recorded; its uses are renamed
+        // to the copy they selected in `rewrite_expr_for_runtime`.
+        if let ast::Stmt::LocalFunction(function) = &stmt
+            && let Some(signatures) = module.checked_types.and_then(|types| {
+                types
+                    .specializations
+                    .get(&(function.span.start, function.span.end))
+            })
+            && !signatures.is_empty()
+        {
+            for (index, signature) in signatures.iter().enumerate() {
+                let mut copy = function.clone();
+                copy.name = crate::typecheck::specialized_local_name(&function.name, index);
+                for (param, ty) in copy.params.iter_mut().zip(&signature.params) {
+                    param.ty = Some(ty.clone());
+                }
+                if let Some(ret) = &signature.ret {
+                    copy.return_type = Some(ret.clone());
+                }
+                let mut copy = ast::Stmt::LocalFunction(copy);
+                rewrite_stmt_for_runtime(&mut copy, module, graph);
+                statements.push(copy);
+            }
+            continue;
+        }
+        rewrite_stmt_for_runtime(&mut stmt, module, graph);
+        statements.push(stmt);
     }
+    block.statements = statements;
 }
 
 fn rewrite_stmt_for_runtime(stmt: &mut ast::Stmt, module: &RuntimeModule<'_>, graph: &ModuleGraph) {
@@ -784,7 +813,12 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
     }
     match expr {
         ast::Expr::Identifier { name, span } => {
-            if let Some(path) = rewritten_imported_symbol_path(module, name) {
+            if let Some(index) = module
+                .checked_types
+                .and_then(|types| types.specialized_uses.get(&(span.start, span.end)))
+            {
+                *name = crate::typecheck::specialized_local_name(name, *index);
+            } else if let Some(path) = rewritten_imported_symbol_path(module, name) {
                 *expr = expr_from_path(path, *span);
             }
         }
@@ -932,7 +966,7 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
         } => {
             if let Some(item) = module
                 .checked_types
-                .and_then(|types| types.get(&(span.start, span.end)))
+                .and_then(|types| types.types.get(&(span.start, span.end)))
             {
                 let mut item = item.clone();
                 rewrite_type_ref_for_runtime(&mut item, module);
@@ -9934,6 +9968,16 @@ mod tests {
         false
     }
 
+    /// Returns an example header that appears after the first code line,
+    /// where `parse_comment_block` no longer looks for it.
+    fn misplaced_example_header(src: &str) -> Option<&'static str> {
+        const HEADERS: [&str; 4] = ["# EXPECT:", "# TEST_EXPECT:", "# FAIL:", "# FAIL_REGEX:"];
+        src.lines()
+            .map(str::trim)
+            .skip_while(|line| line.is_empty() || line.starts_with('#'))
+            .find_map(|line| HEADERS.into_iter().find(|header| line == *header))
+    }
+
     fn parse_comment_block(src: &str, header: &str) -> Option<String> {
         let lines: Vec<&str> = src.split('\n').collect();
         let mut start = None;
@@ -12234,6 +12278,13 @@ $name
                     failures.push(format!(
                         "{}\nfailure example declares no `# FAIL:` or `# FAIL_REGEX:` header (the header stands alone on its line; the expected text follows on `#` lines)",
                         relative
+                    ));
+                } else if let Some(header) = misplaced_example_header(&text) {
+                    // Headers are read only above the first code line, so a
+                    // header below `module` would skip the example silently.
+                    failures.push(format!(
+                        "{}\nexample declares `{}` after its first code line, so it would never run; move the header above the `module` line",
+                        relative, header
                     ));
                 }
                 continue;
