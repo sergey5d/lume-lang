@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# local function 'identity' infers its parameter types from each use; call it, or give this use a function type such as 'fn\(T\) -> ...'
+# local function 'identity' omits parameter types, so it can only be used where those types are known: call it directly, or use it where a function type such as 'fn\(T\) -> ...' is expected
 
 # A bare binding has no function type to select a specialization from.
 fn run -> Int {

@@ -5172,16 +5172,66 @@ impl<'a> Checker<'a> {
             self.add_error(
                 "unresolved_local_function_type",
                 format!(
-                    "local function '{}' infers its parameter types from each use; call it, or give this use a function type such as 'fn({}) -> ...'",
+                    "local function '{}' omits parameter types, so it can only be used where those types are known: call it directly, or use it where a function type such as 'fn({}) -> ...' is expected",
                     decl.name, example
                 ),
                 span,
             );
             return Ty::Unknown;
         };
+        let Ty::Function(expected_params, expected_ret) = expected else {
+            unreachable!("template reference key requires an expected function type");
+        };
+        // Explicit parameters are not part of the key; the expected type must
+        // still agree with them, since calls through the expected type pass
+        // its parameter types.
+        for (param, expected_param) in decl.params.iter().zip(expected_params) {
+            let Some(declared) = param.ty.as_ref() else {
+                continue;
+            };
+            let declared = self.ty_from_type_ref(declared);
+            if self.ty_is_incomplete(expected_param)
+                || self.is_assignable(expected_param, &declared)
+            {
+                continue;
+            }
+            self.add_error(
+                "local_function_parameter_mismatch",
+                format!(
+                    "local function '{}' declares parameter '{}' as '{}', but this use expects '{}', where it is '{}'",
+                    decl.name,
+                    param.name,
+                    declared.describe(),
+                    expected.describe(),
+                    expected_param.describe()
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        }
         let Some((index, params, ret)) = self.specialize_local_template(template, key, span) else {
             return Ty::Unknown;
         };
+        if !self.ty_is_incomplete(expected_ret) && !self.is_assignable(&ret, expected_ret) {
+            let with = params
+                .iter()
+                .map(|param| param.describe())
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.add_error(
+                "local_function_return_mismatch",
+                format!(
+                    "local function '{}' returns '{}' when its parameters are ({}), but this use expects '{}', which returns '{}'",
+                    decl.name,
+                    ret.describe(),
+                    with,
+                    expected.describe(),
+                    expected_ret.describe()
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        }
         self.checked_types
             .specialized_uses
             .insert((span.start, span.end), index);
@@ -23078,7 +23128,7 @@ fn run -> Str {
         assert!(
             bare.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code == "unresolved_local_function_type"
-                    && diagnostic.message.contains("fn(T) -> ...")
+                    && diagnostic.message.contains("fn(T) -> ...' is expected")
             }),
             "{:#?}",
             bare.diagnostics
@@ -23110,13 +23160,32 @@ fn run -> Str {
             "fn run -> Bool {\n    fn identity(x) -> _ = x\n    g fn(Int) -> Bool = identity\n    g(1)\n}",
         ));
         assert_eq!(ret.diagnostics.len(), 1, "{:#?}", ret.diagnostics);
-        assert_eq!(ret.diagnostics[0].code, "invalid_binding_type");
+        assert_eq!(ret.diagnostics[0].code, "local_function_return_mismatch");
+        assert_eq!(
+            ret.diagnostics[0].message,
+            "local function 'identity' returns 'Int' when its parameters are (Int), but this use expects 'fn(Int) -> Bool', which returns 'Bool'"
+        );
+
+        let param = check_program(&parse_inline(
+            "fn run -> Str {\n    fn tag(x, count Int) -> Str = x.toStr() + count.toStr()\n    g fn(Str, Str) -> Str = tag\n    g(\"a\", \"b\")\n}",
+        ));
+        assert_eq!(param.diagnostics.len(), 1, "{:#?}", param.diagnostics);
+        assert_eq!(
+            param.diagnostics[0].code,
+            "local_function_parameter_mismatch"
+        );
+        assert_eq!(
+            param.diagnostics[0].message,
+            "local function 'tag' declares parameter 'count' as 'Int', but this use expects 'fn(Str, Str) -> Str', where it is 'Str'"
+        );
+
+        let explicit_ok = check_program(&parse_inline(
+            "fn run -> Str {\n    fn tag(x, count Int) -> Str = x.toStr() + count.toStr()\n    g fn(Str, Int) -> Str = tag\n    g(\"a\", 1)\n}",
+        ));
         assert!(
-            ret.diagnostics[0]
-                .message
-                .contains("'fn(Int) -> Int' to binding 'g' of type 'fn(Int) -> Bool'"),
+            explicit_ok.diagnostics.is_empty(),
             "{:#?}",
-            ret.diagnostics
+            explicit_ok.diagnostics
         );
     }
 

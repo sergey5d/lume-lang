@@ -1,0 +1,14 @@
+# FAIL_REGEX:
+# local function 'tag' declares parameter 'count' as 'Int', but this use expects 'fn\(Str, Str\) -> Str', where it is 'Str'
+
+# An explicit parameter type must agree with the expected function type;
+# only omitted parameters take their types from it.
+fn run -> Str {
+    fn tag(x, count Int) -> Str = x.toStr() + count.toStr()
+    g fn(Str, Str) -> Str = tag
+    g("a", "b")
+}
+
+fn main {
+    println(run())
+}

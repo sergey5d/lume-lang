@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# cannot assign value of type 'fn\(Int\) -> Int' to binding 'g' of type 'fn\(Int\) -> Bool'
+# local function 'identity' returns 'Int' when its parameters are \(Int\), but this use expects 'fn\(Int\) -> Bool', which returns 'Bool'
 
 # The expected type fixes the parameters; the body still decides the return
 # type, and `x` with `x Int` is `Int`, not `Bool`.
