@@ -61,7 +61,12 @@ fn main {
     }
 
     # A generator loop, "for pattern <- source { ... }", visits every element.
-    for value <- [1, 2, 3] do println("Value:", value)
+    # "continue" skips to the next element and "break" leaves the loop early.
+    for value <- [1, 2, 3, 4, 5] {
+        if value == 2 then continue
+        if value > 4 then break
+        println("Value:", value)
+    }
 
     # A pair destructures into its two halves.
     scores = [Pair("Ada", 91), Pair("Bob", 78)]
