@@ -34,6 +34,69 @@ fn main {
 `,
     },
   },
+  loops: {
+    label: 'For loops & destructuring',
+    entry: 'main.lum',
+    files: {
+      'main.lum': `class Employee {
+    name Str
+    salary Int
+}
+
+fn main {
+    # A condition loop, "for condition { ... }", repeats while the Bool holds.
+    var attempts = 0
+    for attempts < 3 {
+        attempts += 1
+        println("Attempt", attempts)
+    }
+
+    # "for true" repeats until break; "?? break" leaves once the queue is empty.
+    queue = ["first", "second"]
+    var index = 0
+    for true {
+        task = queue.at(index) ?? break
+        index += 1
+        println("Task:", task)
+    }
+
+    # A generator loop, "for pattern <- source { ... }", visits every element.
+    for value <- [1, 2, 3] do println("Value:", value)
+
+    # A pair destructures into its two halves.
+    scores = [Pair("Ada", 91), Pair("Bob", 78)]
+    for (name, score) <- scores {
+        println(name, "scored", score)
+    }
+
+    # An anonymous shape destructures by field name.
+    points = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+    for { x, y } <- points {
+        println("Point:", x, y)
+    }
+
+    # A class destructures with its name and fields; "as" keeps the whole value.
+    staff = [Employee("Cara", 5200), Employee("Dan", 4800)]
+    for Employee { name, salary } <- staff {
+        println(name, "earns", salary)
+    }
+    for Employee { name } as employee <- staff {
+        println(name, "is", employee.salary > 5000)
+    }
+
+    # Either form is an expression when its body yields.
+    doubled = for value <- [1, 2, 3] yield value * 2
+    println("Doubled:", doubled)
+    var left = 3
+    countdown = for left > 0 {
+        yield left
+        left -= 1
+    }
+    println("Countdown:", countdown)
+}
+`,
+    },
+  },
   records: {
     label: 'Shapes & collections',
     entry: 'main.lum',
