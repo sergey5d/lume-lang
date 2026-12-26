@@ -69,6 +69,7 @@ for (const [example, expected] of [
   ['guards', '-1 negative\n0 zero\n1 positive\nCount: 3\nFinished'],
   ['records', 'North costs 12.50 - premium\nSouth costs 8.25 - standard\nTotal: 20.75\nLookup: South costs 8.25\nEntries: 2'],
   ['modules', 'Price: 20.000'],
+  ['functions', 'Twice: 7\nNamed: 81\nDoubled: [2,4,6]\nTick\nTick\nLabels: [small,big]\n<7> <seven> <true>\n<1.5>'],
   ['json', 'Total: 12'],
   ['extraction', 'Option: 5\nMissing option: 0\nResult: 12\nInvalid JSON: true\nEither: 9\nLeft: true'],
   ['limits', 'Cleanup still runs'],

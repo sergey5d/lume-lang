@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# a brace closes an if branch; an operation after it is ambiguous
+
+# The short form is no different: write (if ... ).toUpper().
+fn main {
+    label = if true then { "yes" } else { "no" }.toUpper()
+    println(label)
+}

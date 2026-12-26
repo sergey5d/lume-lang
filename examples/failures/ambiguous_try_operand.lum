@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# 'try' next to '\+' is ambiguous: the operator could apply before or after the unwrap
+
+# `try value + 1` reads two ways; write `(try value) + 1` to unwrap first
+# or `try (value + 1)` to unwrap the result.
+fn risky(value Int?) -> Int? {
+    fn inner -> Int? = Some(try value + 1)
+    inner()
+}
+
+fn main {
+    println(risky(Some(2)))
+}

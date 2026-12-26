@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# .*'_' is not a type here; write the type.*
+
+# Omit the type to infer a binding; `_` is not an inference marker there.
+fn main {
+    total _ = 1 + 2
+    println(total)
+}

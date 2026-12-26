@@ -87,6 +87,53 @@ public fn discounted(price Decimal) -> Decimal =
 `,
     },
   },
+  functions: {
+    label: 'Functions and lambdas',
+    entry: 'main.lum',
+    files: {
+      'main.lum': `# A function has typed parameters and a return arrow.
+fn square(value Int) -> Int = value * value
+
+# A function type lists parameter types and the result. A bare fn is a
+# callable that returns nothing.
+fn applyTwice(op fn(Int) -> Int, value Int) -> Int = op(op(value))
+
+fn repeat(times Int, action fn) {
+    var left = times
+    while left > 0 {
+        action()
+        left -= 1
+    }
+}
+
+fn main {
+    # A lambda takes its parameter types from the expected function type.
+    println("Twice:", applyTwice(n => n + 3, 1))
+    println("Named:", applyTwice(square, 3))
+
+    # A lambda bound to a name declares its own parameter types.
+    double = (n Int) => n * 2
+    println("Doubled:", [1, 2, 3].map(double))
+
+    # A zero-parameter lambda is a trailing block.
+    repeat(2, { => println("Tick") })
+
+    # A local function lives inside a body and may infer its return type.
+    fn label(value Int) -> _ = if value > 2 then "big" else "small"
+    println("Labels:", [1, 5].map(label))
+
+    # A local function may omit parameter types and infer its return type;
+    # each call checks the body for the argument types it receives.
+    fn show(x) -> _ = "<" + x.toStr() + ">"
+    println(show(7), show("seven"), show(true))
+
+    # Used as a value, it needs a function type that selects one specialization.
+    render fn(Decimal) -> Str = show
+    println(render(1.5d))
+}
+`,
+    },
+  },
   json: {
     label: 'JSON & regular expressions',
     entry: 'main.lum',

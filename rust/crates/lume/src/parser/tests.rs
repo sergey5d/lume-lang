@@ -556,7 +556,6 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) { if flag then return else println(1) }",
         "fn run(flag Bool) { if flag then\n println(1)\nelse println(2)\nprintln(3) }",
         "fn run(flag Bool) -> Int = if flag then 1 else 2",
-        "fn run(flag Bool) -> Int = if flag then { 40 } + 2 else { x: 0 }.x",
         "fn run(flag Bool) { rows = [if flag then 1 else 2]\nvalues = [\"key\": if flag then 1 else 2] }",
         "fn run(flag Bool) { if flag then if flag then println(1) else println(2) }",
         "fn run(flag Bool) { while flag do break\nprintln(1) }",
@@ -577,9 +576,9 @@ fn parses_then_and_do_short_bodies() {
 }
 
 #[test]
-fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
+fn short_if_branches_keep_construction_in_block_bodies() {
     let result = parse(
-        "fn choose(flag Bool) -> { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) -> Int { if flag then { 40 } + 2 else { 0 } + 3 }\nfn member(flag Bool) -> Int { if flag then { x: 1 }.x else { x: 2 }.x }\n",
+        "fn choose(flag Bool) -> { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) -> Int { if flag then { 40 } else { 0 } }\n",
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.unwrap();
@@ -599,7 +598,7 @@ fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
         [Stmt::Expr(stmt)] => stmt.expr.clone(),
         other => panic!("expected one expression, got {other:?}"),
     };
-    for (index, expected) in [(0, "record"), (1, "binary"), (2, "member")] {
+    for (index, expected) in [(0, "record"), (1, "integer")] {
         let stmt = conditional(index);
         let Some(ElseBranch::Block(else_block)) = &stmt.else_branch else {
             panic!("expected else block")
@@ -609,13 +608,110 @@ fn short_if_branches_keep_construction_and_continuation_in_block_bodies() {
             assert!(
                 match expected {
                     "record" => matches!(expr, Expr::RecordLiteral { .. }),
-                    "binary" => matches!(expr, Expr::Binary { .. }),
-                    "member" => matches!(expr, Expr::Member { .. }),
+                    "integer" => matches!(expr, Expr::Integer { .. }),
                     _ => unreachable!(),
                 },
                 "unexpected {expected} branch: {expr:?}"
             );
         }
+    }
+}
+
+#[test]
+fn rejects_operations_after_braced_if_branches() {
+    for source in [
+        "fn run(flag Bool) -> Int = if flag then { 1 } else { 2 } + 3",
+        "fn run(flag Bool) -> Int = if flag { 1 } else { 2 } + 3",
+        "fn run(flag Bool) -> Int { if flag then { 40 } + 2 else { 0 } }",
+        "fn run(flag Bool) -> Int { if flag { 40 } + 2 else { 0 } }",
+        "fn run(flag Bool) -> Str = if flag then { \"a\" } else { \"b\" }.toUpper()",
+        "fn run(flag Bool) -> Str = if flag { \"a\" } else { \"b\" }\n.toUpper()",
+        "fn run(flag Bool) -> Int { if flag then { x: 1 }.x else { x: 2 }.x }",
+        "fn run(flag Bool) -> Int = if flag then { 1 } else if !flag then { 2 } else { 3 } * 2",
+        "fn run(flag Bool) { if flag { println(1) } else { println(2) } + 3 }",
+    ] {
+        let result = parse(source);
+        let count = result
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "ambiguous_if_continuation")
+            .count();
+        assert_eq!(count, 1, "{source}\n{:#?}", result.diagnostics);
+    }
+    for source in [
+        "fn run(flag Bool) -> Int = (if flag then { 1 } else { 2 }) + 3",
+        "fn run(flag Bool) -> Int = (if flag { 1 } else { 2 }) + 3",
+        "fn run(flag Bool) -> Int = if flag { 1 } else { 2 + 3 }",
+        "fn run(flag Bool) -> Int = if flag then 1 else 2 + 3",
+        "fn run(flag Bool) -> Str = (if flag then { \"a\" } else { \"b\" }).toUpper()",
+        "fn run(flag Bool) -> { x Int } = if flag then { x: 1 } else { x: 2 }",
+        "fn run(flag Bool) { if flag { println(1) } else { println(2) }\nprintln(3) }",
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.is_empty(),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
+    }
+}
+
+#[test]
+fn rejects_binary_operators_after_try_operands() {
+    for (source, operator) in [
+        ("fn run(a Int?) -> Int? = Some(try a + 1)", "+"),
+        ("fn run(a Int?) -> Int? = Some(try a * 2 + 1)", "*"),
+        ("fn run(a Int?, b Int) -> Int? = Some(b + try a + 1)", "+"),
+        ("fn run(a Int?, b Int?) -> Int? = Some(try a + try b)", "+"),
+        ("fn run(a Int?) -> Bool? = Some(try a == 1)", "=="),
+        ("fn run(a Int?) -> Bool? = Some(try a < 1)", "<"),
+        ("fn run(a Any?) -> Bool? = Some(try a is Str)", "is"),
+        (
+            "fn run(a Int?, b Bool) -> Bool? = Some(try a > 0 && b)",
+            ">",
+        ),
+        ("fn run(a Int??) -> Int? = Some(try a ?? 0)", "??"),
+        ("fn run(a Int?) -> Int? = Some(try a.abs() - 1)", "-"),
+        ("fn run(a Int?, c Int) -> Int? = f(try a + 1, c)", "+"),
+        ("fn run(a Int?) -> Int? = Some(try try a + 1)", "+"),
+        ("fn run(a Int?) -> Int? = Some(try a +\n 1)", "+"),
+    ] {
+        let result = parse(source);
+        let found: Vec<_> = result
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "ambiguous_try_operand")
+            .collect();
+        assert_eq!(found.len(), 1, "{source}\n{:#?}", result.diagnostics);
+        assert_eq!(
+            found[0].message,
+            format!(
+                "'try' next to '{operator}' is ambiguous: the operator could apply before or after the unwrap"
+            ),
+            "{source}"
+        );
+    }
+    for source in [
+        "fn run(a Int?) -> Int? = Some((try a) + 1)",
+        "fn run(a Int?) -> Int? = Some(try (a + 1))",
+        "fn run(a Int?, b Int) -> Int? = Some(b + try a)",
+        "fn run(a Int?, b Int?) -> Int? = Some((try a) + try b)",
+        "fn run(a Int?, b Int?) -> Int? = Some(try (if a.isSome() then a else b))",
+        "fn run(a Int?) -> Int? = Some(try a.abs().toInt())",
+        "fn run(a Int?, c Int) -> Int? = f(try a, c + 1)",
+        "fn run(a Int?) -> [Int]? = Some([try a, 1 + 2])",
+        "fn run(a Int?) -> Int? = Some(-try a)",
+        "fn run(a Int?) -> Int? { value = try a\n Some(value + 1) }",
+    ] {
+        let result = parse(source);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code != "ambiguous_try_operand"),
+            "{source}\n{:#?}",
+            result.diagnostics
+        );
     }
 }
 
@@ -3780,7 +3876,7 @@ fn composes_control_flow_expressions_with_postfix_and_infix_operators() {
     let result = parse(
         r#"
 fn run(flag Bool) -> Unit {
-    ifValue = if flag { 10 } else { 20 } - 1
+    ifValue = (if flag { 10 } else { 20 }) - 1
     matchValue = match flag {
         case true => 10
         case false => 20
@@ -3814,7 +3910,7 @@ fn run(flag Bool) -> Unit {
             left,
             op: BinaryOp::Sub,
             ..
-        } if matches!(left.as_ref(), Expr::If { .. })
+        } if matches!(left.as_ref(), Expr::Group { .. })
     ));
     assert!(matches!(
         binding_value(1),
@@ -3861,7 +3957,7 @@ fn composes_leading_control_flow_expressions_at_block_tail() {
     let result = parse(
         r#"
 fn ifAnswer(flag Bool) -> Int {
-    if flag { 40 } else { 0 } + 2
+    (if flag { 40 } else { 0 }) + 2
 }
 
 fn matchAnswer(flag Bool) -> Int {
@@ -3907,7 +4003,7 @@ fn statements(flag Bool) -> Unit {
                 ..
             },
             ..
-        }) if matches!(left.as_ref(), Expr::If { .. })
+        }) if matches!(left.as_ref(), Expr::Group { .. })
     ));
     assert!(matches!(
         &body(1).statements[0],
@@ -8571,6 +8667,82 @@ fn reports_misplaced_and_repeated_unpack() {
             result.diagnostics.iter().any(|diag| diag.code == code),
             "{source}: {:#?}",
             result.diagnostics
+        );
+    }
+}
+
+#[test]
+fn parses_newline_continuation_after_unary_prefixes_in_conditions() {
+    let result = parse(
+        r#"
+fn ready -> Bool? = None
+fn check(value Int) -> Int {
+    if try
+        ready()
+    { return 2 }
+    if !
+        (value > 0)
+    { return 3 }
+    if -
+        value < 0 then return 4
+    while !
+        (value == 0)
+    { value -= 1 }
+    1
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(function) = &program.items[1] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(body) = &function.body else {
+        panic!("expected block body");
+    };
+    assert_eq!(body.statements.len(), 5, "{:#?}", body.statements);
+    assert!(matches!(&body.statements[0], Stmt::If(_)));
+    assert!(matches!(&body.statements[1], Stmt::If(_)));
+    assert!(matches!(&body.statements[2], Stmt::If(_)));
+    assert!(matches!(&body.statements[3], Stmt::While(_)));
+}
+
+#[test]
+fn reports_a_malformed_condition_and_drops_its_body() {
+    for source in [
+        "fn main {\n    if true && then println(\"guarded\")\n    println(\"after\")\n}",
+        "fn main {\n    if true &&\n    { println(\"guarded\") } else { println(\"other\") }\n    println(\"after\")\n}",
+        "fn main {\n    while true &&\n    { println(\"guarded\") }\n    println(\"after\")\n}",
+    ] {
+        let result = parse(source);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "expected_expression"),
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        let program = result.program.expect("program");
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function");
+        };
+        let CallableBody::Block(body) = &function.body else {
+            panic!("expected block body");
+        };
+        // Only the statement after the broken guard survives; the guarded
+        // body is never left behind as a block that would run on its own.
+        assert_eq!(body.statements.len(), 1, "{source}: {:#?}", body.statements);
+        assert!(
+            matches!(
+                &body.statements[0],
+                Stmt::Expr(ExprStmt {
+                    expr: Expr::Call { .. },
+                    ..
+                })
+            ),
+            "{source}: {:#?}",
+            body.statements
         );
     }
 }

@@ -1,0 +1,52 @@
+# EXPECT:
+# Paris
+# Paris Rue
+# Unknown
+# Ada calls 0
+# Unknown calls 1
+
+module examples/features/let_else_nested_bindings
+
+class Address {
+    street Str
+    city Str
+}
+
+class User {
+    name Str
+    address Address
+}
+
+class Counter { var value Int = 0 }
+
+# `address:` selects the field for the nested pattern; it binds nothing itself.
+fn cityOnly(candidate Any) -> Str {
+    let User { address: Address { city } } = candidate else return "Unknown"
+    city
+}
+
+# `as address` binds the whole field next to its components.
+fn cityAndStreet(candidate Any) -> Str {
+    let User { address: Address { city } as address } = candidate else return "Unknown"
+    city + " " + address.street
+}
+
+fn fallbackName(calls Counter) -> Str {
+    calls.value += 1
+    "Unknown"
+}
+
+fn main {
+    user Any = User("Ada", Address("Rue", "Paris"))
+    println(cityOnly(user))
+    println(cityAndStreet(user))
+    println(cityOnly(0))
+
+    # A value fallback runs once on failure and never on success.
+    calls = Counter()
+    let User { name } = user else fallbackName(calls)
+    println(name, "calls", calls.value)
+    missing Any = 0
+    let User { name as unknown } = missing else fallbackName(calls)
+    println(unknown, "calls", calls.value)
+}

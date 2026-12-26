@@ -33,12 +33,44 @@ pub struct PathCheckResult {
     pub warnings: Vec<crate::resolver::LocatedDiagnostic>,
 }
 
-pub(crate) type YieldTypes = HashMap<(usize, usize), TypeRef>;
-pub(crate) type CheckedYieldTypes = HashMap<PathBuf, YieldTypes>;
+/// One compile-time specialization of a local function that omitted
+/// parameter types: the complete parameter types and, when the declaration
+/// did not fix it, the return type settled for this combination.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SpecializedSignature {
+    pub(crate) params: Vec<TypeRef>,
+    pub(crate) ret: Option<TypeRef>,
+}
+
+/// Facts the checker settles that later phases need, keyed by source span.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct CheckedTypes {
+    /// The item type of a `for` used as an expression, and the inferred
+    /// return type of a local function declared with `-> _`.
+    pub(crate) types: HashMap<(usize, usize), TypeRef>,
+    /// The specializations requested from a local function with omitted
+    /// parameter types, keyed by the declaration span, in request order.
+    pub(crate) specializations: HashMap<(usize, usize), Vec<SpecializedSignature>>,
+    /// Which specialization each use of such a function selected, keyed by
+    /// the span of the referencing identifier.
+    pub(crate) specialized_uses: HashMap<(usize, usize), usize>,
+}
+
+impl CheckedTypes {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.types.is_empty() && self.specializations.is_empty()
+    }
+}
+
+/// The runtime name of one specialization of a local function.
+pub(crate) fn specialized_local_name(name: &str, index: usize) -> String {
+    format!("{name}${index}")
+}
+pub(crate) type CheckedTypeTable = HashMap<PathBuf, CheckedTypes>;
 
 pub(crate) struct CheckedGraph {
     pub(crate) result: PathCheckResult,
-    pub(crate) yield_types: CheckedYieldTypes,
+    pub(crate) checked_types: CheckedTypeTable,
 }
 
 pub fn check_program(program: &Program) -> CheckResult {
@@ -81,34 +113,34 @@ pub(crate) fn check_graph(graph: ModuleGraph, root_path: PathBuf) -> Result<Chec
                 diagnostics: resolve_errors,
                 warnings,
             },
-            yield_types: HashMap::new(),
+            checked_types: HashMap::new(),
         });
     }
 
     let mut world = World::from_graph(graph, root_path)?;
 
     let mut diagnostics = Vec::new();
-    let mut yield_types = HashMap::new();
+    let mut checked_types = HashMap::new();
     for module_path in world.order.clone() {
         let Some(module) = world.modules.get(&module_path) else {
             continue;
         };
         let display_path = module.display_path.clone();
-        let (module_diagnostics, module_warnings, checked_globals, module_yield_types) = {
+        let (module_diagnostics, module_warnings, checked_globals, module_checked_types) = {
             let mut checker = Checker::new(&world, module);
             checker.check_module();
             (
                 checker.diagnostics,
                 checker.warnings,
                 checker.globals,
-                checker.checked_yield_types,
+                checker.checked_types,
             )
         };
         world
             .checked_globals
             .insert(module_path.clone(), checked_globals);
-        if !module_yield_types.is_empty() {
-            yield_types.insert(module_path, module_yield_types);
+        if !module_checked_types.is_empty() {
+            checked_types.insert(module_path, module_checked_types);
         }
         diagnostics.extend(module_diagnostics.into_iter().map(|diagnostic| {
             crate::resolver::LocatedDiagnostic {
@@ -129,7 +161,7 @@ pub(crate) fn check_graph(graph: ModuleGraph, root_path: PathBuf) -> Result<Chec
             diagnostics,
             warnings,
         },
-        yield_types,
+        checked_types,
     })
 }
 
@@ -137,8 +169,8 @@ fn default_inline_ambient() -> AmbientInfo {
     AmbientInfo::from_declarations(crate::stdlib::declarations())
 }
 
-fn checked_yield_type_ref(ty: &Ty, span: crate::source::Span) -> TypeRef {
-    let convert = |ty| checked_yield_type_ref(ty, span);
+fn checked_type_ref(ty: &Ty, span: crate::source::Span) -> TypeRef {
+    let convert = |ty| checked_type_ref(ty, span);
     match ty {
         Ty::Unknown | Ty::Wildcard | Ty::Capture(_) => TypeRef::Wildcard { span },
         Ty::Never => TypeRef::Named {
@@ -382,6 +414,53 @@ struct ValueInfo {
     ty: Ty,
     mutable: bool,
     stable: bool,
+    /// Set when the value is a local function with omitted parameter types,
+    /// which is specialized at each use instead of being called directly.
+    template: Option<usize>,
+    /// Set when the value is a typed local function: a call through its own
+    /// name binds arguments by these declared parameters, like a call to a
+    /// top-level function, instead of by position alone.
+    local_params: Option<std::rc::Rc<Vec<ParamSig>>>,
+}
+
+/// A local function with omitted parameter types. Its body is checked once
+/// per distinct combination of argument types supplied by its uses.
+#[derive(Debug, Clone)]
+struct LocalTemplate {
+    decl: FunctionDecl,
+    /// Number of scopes visible at the declaration, so each specialization
+    /// is checked in the lexical environment of the declaration.
+    scope_depth: usize,
+    in_progress: bool,
+    specializations: Vec<TemplateSpecialization>,
+}
+
+/// Records how a template body calls one of its parameters while the body
+/// is checked on trial, so an argument without a type of its own, such as a
+/// lambda with untyped parameters, can take its type from those calls.
+struct CallProbe {
+    name: String,
+    observed: Vec<Vec<Ty>>,
+}
+
+/// What a trial check of a template body learned about one parameter.
+enum ParameterCalls {
+    /// Every complete call passes these argument types.
+    Inferred(Vec<Ty>),
+    /// The body never calls the parameter with arguments of known types.
+    NoCall,
+    /// Complete calls disagree on the argument types.
+    Conflict(Vec<Vec<Ty>>),
+    /// The body recursed into the template; that diagnostic is kept.
+    Recursive,
+}
+
+#[derive(Debug, Clone)]
+struct TemplateSpecialization {
+    /// Types bound to the parameters that omitted their type, in order.
+    key: Vec<Ty>,
+    params: Vec<Ty>,
+    ret: Ty,
 }
 
 #[derive(Debug, Clone)]
@@ -1748,7 +1827,21 @@ struct Checker<'a> {
     defer_depth: usize,
     /// Open loop expressions whose bodies may `yield`; see `YieldFrame`.
     yield_frames: Vec<YieldFrame>,
-    checked_yield_types: YieldTypes,
+    checked_types: CheckedTypes,
+    /// Local functions with omitted parameter types, specialized per use.
+    local_templates: Vec<LocalTemplate>,
+    /// Return types seen while checking a local function declared `-> _`;
+    /// `None` outside such a function.
+    inferred_returns: Option<Vec<Ty>>,
+    /// Set by the local function statement just before `check_function` so the
+    /// function may spell its return type `_`.
+    checking_local_function: bool,
+    /// True while a template specialization's body is being checked, so the
+    /// per-span return record is not overwritten by each combination.
+    specializing_template: bool,
+    /// Set while a template body is checked on trial to learn how it calls
+    /// one parameter; see `infer_parameter_call_types`.
+    call_probe: Option<CallProbe>,
     next_capture_id: usize,
     capture_labels: HashMap<usize, String>,
     globals: HashMap<String, ValueInfo>,
@@ -1777,7 +1870,12 @@ impl<'a> Checker<'a> {
             local_functions_allowed: false,
             loop_depth: 0,
             yield_frames: Vec::new(),
-            checked_yield_types: HashMap::new(),
+            checked_types: CheckedTypes::default(),
+            local_templates: Vec::new(),
+            inferred_returns: None,
+            checking_local_function: false,
+            specializing_template: false,
+            call_probe: None,
             defer_depth: 0,
             next_capture_id: 0,
             capture_labels: HashMap::new(),
@@ -1796,7 +1894,9 @@ impl<'a> Checker<'a> {
         self.check_api_type_visibility();
         for item in &self.module.program.items {
             match item {
-                Item::Function(function) => self.check_function(function),
+                Item::Function(function) => {
+                    self.check_function(function);
+                }
                 Item::TypeAlias(alias) => self.check_type_alias(alias),
                 Item::Type(decl) => self.check_type_decl(decl),
                 Item::Extension(block) => self.check_extension(block),
@@ -2260,6 +2360,8 @@ impl<'a> Checker<'a> {
                         ty,
                         mutable: binding.mutable,
                         stable: !binding.mutable,
+                        template: None,
+                        local_params: None,
                     },
                 );
             }
@@ -2267,25 +2369,39 @@ impl<'a> Checker<'a> {
         self.pop_scope();
     }
 
-    fn check_function(&mut self, function: &FunctionDecl) {
+    /// Checks a function body against its declared return type and returns
+    /// that type. A local function declared `-> _` has its return type
+    /// inferred instead: the result is the join of its reachable returns and
+    /// final expression, recorded in `checked_types` for later phases.
+    fn check_function(&mut self, function: &FunctionDecl) -> Ty {
         let previous_return = self.current_return.clone();
+        let previous_inferred = self.inferred_returns.take();
         let previous_defer_depth = self.defer_depth;
         let previous_callable_depth = self.callable_depth;
+        let local = std::mem::take(&mut self.checking_local_function);
+        let infer_return = local && matches!(function.return_type, Some(TypeRef::Wildcard { .. }));
         self.push_ast_type_params(&function.type_params, &function.type_conditions);
         self.validate_generic_clause(&function.type_params, &function.type_conditions);
         if let Some(return_type) = &function.return_type {
-            self.validate_type_ref_generic_applications(return_type);
+            self.validate_type_annotation(return_type, infer_return);
         }
         for param in &function.params {
-            if let Some(ty) = &param.ty {
-                self.validate_type_ref_generic_applications(ty);
+            match &param.ty {
+                Some(ty) => self.validate_type_ref_generic_applications(ty),
+                None if !local => self.report_missing_parameter_type(param),
+                None => {}
             }
         }
-        let expected_return = function
-            .return_type
-            .as_ref()
-            .map(|ty| self.ty_from_type_ref(ty))
-            .unwrap_or_else(Ty::unit);
+        let expected_return = if infer_return {
+            self.inferred_returns = Some(Vec::new());
+            Ty::Unknown
+        } else {
+            function
+                .return_type
+                .as_ref()
+                .map(|ty| self.ty_from_type_ref(ty))
+                .unwrap_or_else(Ty::unit)
+        };
         self.current_return = expected_return.clone();
         self.defer_depth = 0;
         self.callable_depth += 1;
@@ -2304,23 +2420,51 @@ impl<'a> Checker<'a> {
             self.define_local(&param.name, ty, false);
         }
         let actual = self.check_callable_body(&function.body);
-        self.require_assignable(
-            &actual,
-            &expected_return,
-            function.span,
-            "invalid_return_type",
-            format!(
-                "function '{}' returns '{}' but is declared as '{}'",
-                function.name,
-                actual.describe(),
-                expected_return.describe()
-            ),
-        );
+        let result = if infer_return {
+            let mut returns = self.inferred_returns.take().unwrap_or_default();
+            returns.push(actual);
+            let inferred = join_many_types(&returns);
+            if self.ty_is_incomplete(&inferred) {
+                self.add_error(
+                    "unresolved_return_type",
+                    format!(
+                        "cannot infer the return type of local function '{}'; replace '_' after '->' with the return type",
+                        function.name
+                    ),
+                    function.span,
+                );
+                Ty::Unknown
+            } else {
+                if !self.specializing_template {
+                    self.checked_types.types.insert(
+                        (function.span.start, function.span.end),
+                        checked_type_ref(&inferred, function.span),
+                    );
+                }
+                inferred
+            }
+        } else {
+            self.require_assignable(
+                &actual,
+                &expected_return,
+                function.span,
+                "invalid_return_type",
+                format!(
+                    "function '{}' returns '{}' but is declared as '{}'",
+                    function.name,
+                    actual.describe(),
+                    expected_return.describe()
+                ),
+            );
+            expected_return
+        };
         self.pop_scope();
         self.pop_type_params();
         self.current_return = previous_return;
+        self.inferred_returns = previous_inferred;
         self.defer_depth = previous_defer_depth;
         self.callable_depth = previous_callable_depth;
+        result
     }
 
     fn check_type_decl(&mut self, decl: &TypeDecl) {
@@ -3308,6 +3452,7 @@ impl<'a> Checker<'a> {
 
     fn check_method(&mut self, method: &MethodDecl, owner: &TypeSig) {
         let previous_return = self.current_return.clone();
+        let previous_inferred = self.inferred_returns.take();
         let previous_owner = self.current_owner.clone();
         let previous_method = self.current_method.clone();
         let previous_getter = self.current_getter;
@@ -3329,8 +3474,9 @@ impl<'a> Checker<'a> {
             self.validate_type_ref_generic_applications(return_type);
         }
         for param in &method.params {
-            if let Some(ty) = &param.ty {
-                self.validate_type_ref_generic_applications(ty);
+            match &param.ty {
+                Some(ty) => self.validate_type_ref_generic_applications(ty),
+                None => self.report_missing_parameter_type(param),
             }
         }
         let expected_return = method
@@ -3393,6 +3539,7 @@ impl<'a> Checker<'a> {
         self.pop_scope();
         self.pop_type_params();
         self.current_return = previous_return;
+        self.inferred_returns = previous_inferred;
         self.current_owner = previous_owner;
         self.current_method = previous_method;
         self.current_getter = previous_getter;
@@ -4594,16 +4741,36 @@ impl<'a> Checker<'a> {
                         function.span,
                     );
                 }
+                if function.params.iter().any(|param| param.ty.is_none()) {
+                    self.declare_local_template(function);
+                    return Ty::unit();
+                }
                 let sig = function_sig_from_function(function, &[]);
-                self.define_local(
+                let params: Vec<Ty> = sig.params.iter().map(|param| param.ty.clone()).collect();
+                let infer_return = matches!(function.return_type, Some(TypeRef::Wildcard { .. }));
+                // While the body is checked a recursive call has an unknown
+                // result, which the join ignores; the binding is refreshed with
+                // the inferred type once the body has been checked.
+                let provisional = if infer_return {
+                    Ty::Unknown
+                } else {
+                    sig.ret.clone()
+                };
+                let declared = std::rc::Rc::new(sig.params.clone());
+                self.define_local_function(
                     &function.name,
-                    Ty::Function(
-                        sig.params.iter().map(|param| param.ty.clone()).collect(),
-                        Box::new(sig.ret.clone()),
-                    ),
-                    false,
+                    Ty::Function(params.clone(), Box::new(provisional)),
+                    declared.clone(),
                 );
-                self.check_function(function);
+                self.checking_local_function = true;
+                let result = self.check_function(function);
+                if infer_return {
+                    self.define_local_function(
+                        &function.name,
+                        Ty::Function(params, Box::new(result)),
+                        declared,
+                    );
+                }
                 Ty::unit()
             }
         }
@@ -4752,99 +4919,702 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let record_expected = Ty::Record(
-            bindings
-                .iter()
-                .map(|(name, value)| (name.clone(), value.ty.clone()))
-                .collect(),
+        // Several bindings: the fallback has to leave this control-flow path.
+        // A value could only replace all of them at once, which hides which
+        // binding receives what and discards any clause that did match.
+        if matches!(self.check_block(block), Ty::Never) {
+            return;
+        }
+        let names = bindings
+            .iter()
+            .map(|(name, _)| format!("'{name}'"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.add_error(
+            "invalid_let_else_fallback",
+            format!(
+                "let else fallback for {} bindings ({}) must exit control flow; a value can replace only one binding. Select a complete value first, 'whole = source ?? fallback', then destructure it, or exit with 'return'",
+                bindings.len(),
+                names
+            ),
+            block.span,
         );
-        let tail = block
-            .statements
-            .last()
-            .and_then(|statement| match statement {
-                Stmt::Expr(statement) => Some(&statement.expr),
-                _ => None,
-            });
-        if tail.is_none() {
-            self.check_block(block);
-            self.add_error(
-                "invalid_let_else_fallback",
-                "let else fallback must end in a value expression or exit control flow",
-                block.span,
-            );
-            return;
-        }
-        let expected = match tail {
-            Some(Expr::RecordLiteral { .. }) => Some(&record_expected),
-            _ => None,
-        };
-        let actual = match expected {
-            Some(expected) => self.check_block_against(block, expected),
-            None => self.check_block(block),
-        };
+    }
 
-        if matches!(actual, Ty::Never) {
-            return;
+    fn report_missing_parameter_type(&mut self, param: &crate::ast::Param) {
+        self.add_error(
+            "missing_parameter_type",
+            format!(
+                "parameter '{}' needs a type; only a local function may omit parameter types, which are then inferred from each call",
+                param.name
+            ),
+            param.span,
+        );
+    }
+
+    /// Registers a local function with omitted parameter types. Its body is
+    /// not checked here; each use supplies the missing types and checks the
+    /// body for that combination (see `specialize_local_template`).
+    fn declare_local_template(&mut self, function: &FunctionDecl) {
+        self.push_ast_type_params(&function.type_params, &function.type_conditions);
+        self.validate_generic_clause(&function.type_params, &function.type_conditions);
+        if let Some(return_type) = &function.return_type {
+            let infer_return = matches!(return_type, TypeRef::Wildcard { .. });
+            self.validate_type_annotation(return_type, infer_return);
         }
-        match &actual {
-            _ if self.shape_target_fields(&actual).is_some() => {
-                let fields = self.shape_target_fields(&actual).unwrap_or_default();
-                let expected_names = bindings
-                    .iter()
-                    .map(|(name, _)| name.as_str())
-                    .collect::<Vec<_>>();
-                let actual_names = fields
-                    .iter()
-                    .map(|field| field.name.as_str())
-                    .collect::<Vec<_>>();
-                if expected_names.len() != actual_names.len()
-                    || expected_names
-                        .iter()
-                        .any(|name| !actual_names.contains(name))
-                {
+        for param in &function.params {
+            if let Some(ty) = &param.ty {
+                self.validate_type_ref_generic_applications(ty);
+            }
+        }
+        self.check_param_list_rules(&function.params, false);
+        self.pop_type_params();
+        let params = function
+            .params
+            .iter()
+            .map(|param| {
+                param
+                    .ty
+                    .as_ref()
+                    .map(|ty| self.ty_from_type_ref(ty))
+                    .unwrap_or(Ty::Unknown)
+            })
+            .collect::<Vec<_>>();
+        let ret = match &function.return_type {
+            Some(TypeRef::Wildcard { .. }) => Ty::Unknown,
+            Some(ty) => self.ty_from_type_ref(ty),
+            None => Ty::unit(),
+        };
+        let template = self.local_templates.len();
+        self.local_templates.push(LocalTemplate {
+            decl: function.clone(),
+            scope_depth: self.scopes.len(),
+            in_progress: false,
+            specializations: Vec::new(),
+        });
+        let ty = self.capture_wildcards(Ty::Function(params, Box::new(ret)));
+        if self.scopes.is_empty() {
+            self.push_scope();
+        }
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(
+                function.name.clone(),
+                ValueInfo {
+                    ty,
+                    mutable: false,
+                    stable: true,
+                    template: Some(template),
+                    local_params: None,
+                },
+            );
+        }
+    }
+
+    /// A call to a local function with omitted parameter types: the argument
+    /// types select (and on first use check) the specialization. Arguments
+    /// are checked once here; explicit parameters check their argument
+    /// against the declared type, omitted ones take the argument's type.
+    fn check_template_call(
+        &mut self,
+        template: usize,
+        callee_span: crate::source::Span,
+        args: &[crate::ast::CallArg],
+        span: crate::source::Span,
+    ) -> Ty {
+        let decl = self.local_templates[template].decl.clone();
+        if self.report_recursive_template(template, callee_span) {
+            for arg in args {
+                self.check_expr(&arg.value);
+            }
+            return Ty::Unknown;
+        }
+        let mut bound: Vec<Option<&crate::ast::CallArg>> = vec![None; decl.params.len()];
+        let mut complete = true;
+        let mut unknown_names = false;
+        // Named arguments bind by declaration name and positional arguments
+        // fill the remaining parameters in order, as for any declared
+        // function; lowering hands the runtime the declaration order.
+        for arg in args {
+            let Some(name) = &arg.name else {
+                continue;
+            };
+            match decl.params.iter().position(|param| param.name == *name) {
+                Some(index) if bound[index].is_none() => bound[index] = Some(arg),
+                Some(_) => {
+                    self.check_expr(call_arg_value_expr(arg));
                     self.add_error(
-                        "invalid_let_else_fallback",
-                        format!(
-                            "shape fallback fields must exactly match let bindings: expected {{{}}}, got {{{}}}",
-                            expected_names.join(", "),
-                            actual_names.join(", ")
-                        ),
-                        block.span,
+                        "duplicate_argument",
+                        format!("parameter '{name}' is supplied more than once explicitly"),
+                        arg.span,
                     );
-                    return;
+                    complete = false;
                 }
-                for (name, value) in bindings {
-                    if let Some(field) = fields.iter().find(|field| field.name == *name) {
-                        self.require_assignable(
-                            &field.ty,
-                            &value.ty,
-                            block.span,
-                            "invalid_let_else_fallback",
+                None => {
+                    self.check_expr(call_arg_value_expr(arg));
+                    self.add_error(
+                        "unknown_argument_name",
+                        format!(
+                            "local function '{}' has no parameter named '{}'",
+                            decl.name, name
+                        ),
+                        arg.span,
+                    );
+                    complete = false;
+                    unknown_names = true;
+                }
+            }
+        }
+        let mut positional = 0;
+        for arg in args.iter().filter(|arg| arg.name.is_none()) {
+            while positional < bound.len() && bound[positional].is_some() {
+                positional += 1;
+            }
+            if positional >= bound.len() {
+                self.check_expr(&arg.value);
+                self.add_error(
+                    "invalid_argument_count",
+                    format!(
+                        "call expects {} arguments, got {}",
+                        decl.params.len(),
+                        args.len()
+                    ),
+                    span,
+                );
+                complete = false;
+                continue;
+            }
+            bound[positional] = Some(arg);
+            positional += 1;
+        }
+
+        // Omitted parameters take their types from the arguments. An argument
+        // with no type of its own, a lambda with untyped parameters or another
+        // local function with omitted parameter types, is deferred: the body
+        // is checked on trial to see how it calls that parameter, and the
+        // argument is then checked against the function type those calls
+        // describe.
+        let mut slots: Vec<Option<Ty>> = Vec::new();
+        let mut deferred: Vec<(usize, usize, &crate::ast::CallArg)> = Vec::new();
+        for (index, (param, arg)) in decl.params.iter().zip(&bound).enumerate() {
+            match (arg, &param.ty) {
+                (Some(arg), None) if self.argument_needs_expected_type(&arg.value) => {
+                    deferred.push((index, slots.len(), arg));
+                    slots.push(None);
+                    continue;
+                }
+                (Some(arg), Some(ty)) => {
+                    let expected = self.ty_from_type_ref(ty);
+                    let actual = self.check_expr_against(&arg.value, &expected);
+                    self.require_assignable(
+                        &actual,
+                        &expected,
+                        arg.span,
+                        "invalid_argument_type",
+                        format!(
+                            "argument for '{}' has type '{}' but expects '{}'",
+                            param.name,
+                            actual.describe(),
+                            expected.describe()
+                        ),
+                    );
+                }
+                (Some(arg), None) => {
+                    let before = self.diagnostics.len();
+                    let actual = self.check_expr(&arg.value);
+                    if self.ty_is_incomplete(&actual) {
+                        // The argument's own diagnostic, such as an empty
+                        // collection without a type, already says what is
+                        // missing; add the template's view only otherwise.
+                        if self.diagnostics.len() == before {
+                            self.add_error(
+                                "unresolved_argument_type",
+                                format!(
+                                    "the type of this argument is not known here, so local function '{}' cannot infer its parameter '{}'; write the type on the argument, for example with a typed binding or lambda parameter",
+                                    decl.name, param.name
+                                ),
+                                arg.value.span(),
+                            );
+                        }
+                        complete = false;
+                        slots.push(None);
+                    } else {
+                        slots.push(Some(actual));
+                    }
+                }
+                (None, _) if param.initializer.is_some() => {
+                    if param.ty.is_none() {
+                        let ty = self.probe_expr_type(param.initializer.as_ref().unwrap());
+                        if self.ty_is_incomplete(&ty) {
+                            complete = false;
+                            slots.push(None);
+                        } else {
+                            slots.push(Some(ty));
+                        }
+                    }
+                }
+                (None, _) => {
+                    // A misspelled name was most likely meant for this
+                    // parameter; its own error already says so.
+                    if !unknown_names {
+                        self.add_error(
+                            "invalid_argument_count",
                             format!(
-                                "shape fallback field '{}' has type '{}' but binding expects '{}'",
-                                name,
-                                field.ty.describe(),
-                                value.ty.describe()
+                                "call to local function '{}' is missing argument '{}'",
+                                decl.name, param.name
                             ),
+                            span,
                         );
+                    }
+                    complete = false;
+                    if param.ty.is_none() {
+                        slots.push(None);
                     }
                 }
             }
-            _ => self.add_error(
-                "invalid_let_else_fallback",
-                format!(
-                    "let else fallback for {} bindings must produce a shape with fields {{{}}}, got '{}'",
-                    bindings.len(),
-                    bindings
-                        .iter()
-                        .map(|(name, _)| name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    actual.describe()
-                ),
-                block.span,
-            ),
         }
+        // Deferred arguments may depend on each other (`f(g(1))` learns `g`
+        // first), so keep trying until a pass infers nothing new.
+        while complete && !deferred.is_empty() {
+            let mut progressed = false;
+            let mut remaining = Vec::new();
+            for (param_index, slot, arg) in deferred {
+                let param = &decl.params[param_index];
+                let call_types = match self.infer_parameter_call_types(
+                    template,
+                    &decl,
+                    &slots,
+                    &param.name,
+                ) {
+                    ParameterCalls::Inferred(types) => types,
+                    ParameterCalls::NoCall => {
+                        remaining.push((param_index, slot, arg));
+                        continue;
+                    }
+                    ParameterCalls::Recursive => {
+                        complete = false;
+                        continue;
+                    }
+                    ParameterCalls::Conflict(calls) => {
+                        let calls = calls
+                            .iter()
+                            .map(|types| {
+                                format!(
+                                    "({})",
+                                    types
+                                        .iter()
+                                        .map(|ty| ty.describe())
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" and ");
+                        self.add_error(
+                                "unresolved_argument_type",
+                                format!(
+                                    "local function '{}' calls '{}' with different argument types, {}, so '{}' cannot be inferred from this argument; write the type of '{}' or of the argument",
+                                    decl.name, param.name, calls, param.name, param.name
+                                ),
+                                arg.value.span(),
+                            );
+                        complete = false;
+                        continue;
+                    }
+                };
+                progressed = true;
+                if let Expr::Lambda { params, .. } = &arg.value
+                    && params.len() != call_types.len()
+                {
+                    self.add_error(
+                        "invalid_argument_type",
+                        format!(
+                            "this lambda takes {} parameter{}, but local function '{}' calls '{}' with {} argument{}",
+                            params.len(),
+                            if params.len() == 1 { "" } else { "s" },
+                            decl.name,
+                            param.name,
+                            call_types.len(),
+                            if call_types.len() == 1 { "" } else { "s" }
+                        ),
+                        arg.value.span(),
+                    );
+                    complete = false;
+                    continue;
+                }
+                let expected = Ty::Function(call_types, Box::new(Ty::Unknown));
+                let actual = self.check_expr_against(&arg.value, &expected);
+                if self.ty_is_incomplete(&actual) {
+                    complete = false;
+                } else {
+                    slots[slot] = Some(actual);
+                }
+            }
+            deferred = remaining;
+            if !progressed {
+                break;
+            }
+        }
+        for (param_index, _, arg) in &deferred {
+            if !complete {
+                break;
+            }
+            let param = &decl.params[*param_index];
+            self.add_error(
+                "unresolved_argument_type",
+                format!(
+                    "the type of this argument is not known here, and local function '{}' does not call '{}' with arguments of known types, so '{}' cannot be inferred; write the type of '{}' or of the argument",
+                    decl.name, param.name, param.name, param.name
+                ),
+                arg.value.span(),
+            );
+            complete = false;
+        }
+        if !complete {
+            return Ty::Unknown;
+        }
+        let key = slots
+            .into_iter()
+            .map(|slot| slot.expect("every omitted parameter has a type once complete"))
+            .collect();
+        let Some((index, _, ret)) = self.specialize_local_template(template, key, callee_span)
+        else {
+            return Ty::Unknown;
+        };
+        self.checked_types
+            .specialized_uses
+            .insert((callee_span.start, callee_span.end), index);
+        ret
+    }
+
+    /// True for an argument that has no type of its own and takes it from
+    /// the expected type: a lambda with an untyped parameter, or a local
+    /// function with omitted parameter types.
+    fn argument_needs_expected_type(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Lambda { params, .. } => params.iter().any(|param| param.ty.is_none()),
+            Expr::Identifier { name, .. } => self
+                .lookup_scoped_value(name)
+                .is_some_and(|value| value.template.is_some()),
+            Expr::Group { inner, .. } => self.argument_needs_expected_type(inner),
+            _ => false,
+        }
+    }
+
+    /// Learns the argument types a template body passes to its parameter
+    /// `name` by checking the body on trial with that parameter unknown and
+    /// the other omitted parameters bound to `slots`. Returns the types of
+    /// one complete call when every complete call agrees; the trial leaves
+    /// no diagnostics or recorded facts behind.
+    fn infer_parameter_call_types(
+        &mut self,
+        template: usize,
+        decl: &FunctionDecl,
+        slots: &[Option<Ty>],
+        name: &str,
+    ) -> ParameterCalls {
+        let mut trial = decl.clone();
+        let mut slot_types = slots.iter();
+        for param in &mut trial.params {
+            if param.ty.is_none() {
+                let ty = slot_types.next().cloned().flatten();
+                let ty = if param.name == name { None } else { ty };
+                param.ty = Some(checked_type_ref(&ty.unwrap_or(Ty::Unknown), param.span));
+            }
+        }
+        let diagnostics_len = self.diagnostics.len();
+        let templates = self.local_templates.clone();
+        let checked_types = self.checked_types.clone();
+        let previous_probe = self.call_probe.replace(CallProbe {
+            name: name.to_string(),
+            observed: Vec::new(),
+        });
+        self.check_in_template_environment(template, &trial);
+        let probe = std::mem::replace(&mut self.call_probe, previous_probe)
+            .expect("call probe is set for the trial");
+        let recursion = self.diagnostics[diagnostics_len..]
+            .iter()
+            .find(|diagnostic| diagnostic.code == "recursive_local_function_parameters")
+            .cloned();
+        self.diagnostics.truncate(diagnostics_len);
+        self.local_templates = templates;
+        self.checked_types = checked_types;
+        if let Some(recursion) = recursion {
+            self.diagnostics.push(recursion);
+            return ParameterCalls::Recursive;
+        }
+
+        let mut complete = probe
+            .observed
+            .into_iter()
+            .filter(|types| !types.iter().any(|ty| self.ty_is_incomplete(ty)))
+            .collect::<Vec<_>>();
+        complete.dedup();
+        match complete.len() {
+            0 => ParameterCalls::NoCall,
+            1 => ParameterCalls::Inferred(complete.remove(0)),
+            _ => ParameterCalls::Conflict(complete),
+        }
+    }
+
+    /// Checks `function` as a body of `template`: in the lexical environment
+    /// of the declaration, outside any enclosing loop or yield, and marked in
+    /// progress so a recursive call through the template is reported.
+    fn check_in_template_environment(&mut self, template: usize, function: &FunctionDecl) -> Ty {
+        let scope_depth = self.local_templates[template].scope_depth;
+        let inner_scopes = self.scopes.split_off(scope_depth.min(self.scopes.len()));
+        let previous_loop_depth = std::mem::take(&mut self.loop_depth);
+        let previous_yield_frames = std::mem::take(&mut self.yield_frames);
+        let previous_specializing = std::mem::replace(&mut self.specializing_template, true);
+        self.local_templates[template].in_progress = true;
+        self.checking_local_function = true;
+        let ret = self.check_function(function);
+        self.local_templates[template].in_progress = false;
+        self.specializing_template = previous_specializing;
+        self.yield_frames = previous_yield_frames;
+        self.loop_depth = previous_loop_depth;
+        self.scopes.extend(inner_scopes);
+        ret
+    }
+
+    /// A local function with omitted parameter types used as a value: the
+    /// expected function type supplies the missing parameter types.
+    fn check_template_reference(
+        &mut self,
+        template: usize,
+        span: crate::source::Span,
+        expected: &Ty,
+    ) -> Ty {
+        let decl = self.local_templates[template].decl.clone();
+        if let Ty::Function(expected_params, _) = expected
+            && expected_params.len() != decl.params.len()
+        {
+            self.add_error(
+                "local_function_arity_mismatch",
+                format!(
+                    "local function '{}' takes {} parameter{}, but this use expects '{}' with {}",
+                    decl.name,
+                    decl.params.len(),
+                    if decl.params.len() == 1 { "" } else { "s" },
+                    expected.describe(),
+                    expected_params.len()
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        }
+        let key = match expected {
+            Ty::Function(expected_params, _) if expected_params.len() == decl.params.len() => {
+                let key = decl
+                    .params
+                    .iter()
+                    .zip(expected_params)
+                    .filter(|(param, _)| param.ty.is_none())
+                    .map(|(_, ty)| ty.clone())
+                    .collect::<Vec<_>>();
+                (!key.iter().any(|ty| self.ty_is_incomplete(ty))).then_some(key)
+            }
+            _ => None,
+        };
+        let Some(key) = key else {
+            let example = decl
+                .params
+                .iter()
+                .map(|param| {
+                    param
+                        .ty
+                        .as_ref()
+                        .map(|ty| self.ty_from_type_ref(ty).describe())
+                        .unwrap_or_else(|| "T".to_string())
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.add_error(
+                "unresolved_local_function_type",
+                format!(
+                    "local function '{}' omits parameter types, so it can only be used where those types are known: call it directly, or use it where a function type such as 'fn({}) -> ...' is expected",
+                    decl.name, example
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        };
+        let Ty::Function(expected_params, expected_ret) = expected else {
+            unreachable!("template reference key requires an expected function type");
+        };
+        // Explicit parameters are not part of the key; the expected type must
+        // still agree with them, since calls through the expected type pass
+        // its parameter types.
+        for (param, expected_param) in decl.params.iter().zip(expected_params) {
+            let Some(declared) = param.ty.as_ref() else {
+                continue;
+            };
+            let declared = self.ty_from_type_ref(declared);
+            if self.ty_is_incomplete(expected_param)
+                || self.is_assignable(expected_param, &declared)
+            {
+                continue;
+            }
+            self.add_error(
+                "local_function_parameter_mismatch",
+                format!(
+                    "local function '{}' declares parameter '{}' as '{}', but this use expects '{}', where it is '{}'",
+                    decl.name,
+                    param.name,
+                    declared.describe(),
+                    expected.describe(),
+                    expected_param.describe()
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        }
+        let Some((index, params, ret)) = self.specialize_local_template(template, key, span) else {
+            return Ty::Unknown;
+        };
+        if !self.ty_is_incomplete(expected_ret) && !self.is_assignable(&ret, expected_ret) {
+            let with = params
+                .iter()
+                .map(|param| param.describe())
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.add_error(
+                "local_function_return_mismatch",
+                format!(
+                    "local function '{}' returns '{}' when its parameters are ({}), but this use expects '{}', which returns '{}'",
+                    decl.name,
+                    ret.describe(),
+                    with,
+                    expected.describe(),
+                    expected_ret.describe()
+                ),
+                span,
+            );
+            return Ty::Unknown;
+        }
+        self.checked_types
+            .specialized_uses
+            .insert((span.start, span.end), index);
+        Ty::Function(params, Box::new(ret))
+    }
+
+    /// Reports a use of `template` from inside its own body, which cannot be
+    /// specialized because its parameter types would depend on themselves.
+    /// Returns true when the use was recursive.
+    fn report_recursive_template(
+        &mut self,
+        template: usize,
+        use_span: crate::source::Span,
+    ) -> bool {
+        if !self.local_templates[template].in_progress {
+            return false;
+        }
+        let decl = &self.local_templates[template].decl;
+        let omitted = decl
+            .params
+            .iter()
+            .filter(|param| param.ty.is_none())
+            .map(|param| format!("'{}'", param.name))
+            .collect::<Vec<_>>();
+        let (noun, names) = if omitted.len() == 1 {
+            ("type", omitted[0].clone())
+        } else {
+            ("types", omitted.join(", "))
+        };
+        self.diagnostics.push(
+            Diagnostic::error(
+                "recursive_local_function_parameters",
+                format!(
+                    "local function '{}' calls itself, so its parameter types cannot be inferred from each use; write the {} of {}",
+                    decl.name, noun, names
+                ),
+                use_span,
+            )
+            .with_note(format!(
+                "'{}' is declared at {}:{}",
+                decl.name, decl.span.start_pos.line, decl.span.start_pos.column
+            )),
+        );
+        true
+    }
+
+    /// Returns the specialization of `template` for `key`, checking the body
+    /// in the declaration's lexical environment the first time the
+    /// combination is requested.
+    fn specialize_local_template(
+        &mut self,
+        template: usize,
+        key: Vec<Ty>,
+        use_span: crate::source::Span,
+    ) -> Option<(usize, Vec<Ty>, Ty)> {
+        if let Some((index, existing)) = self.local_templates[template]
+            .specializations
+            .iter()
+            .enumerate()
+            .find(|(_, existing)| existing.key == key)
+        {
+            return Some((index, existing.params.clone(), existing.ret.clone()));
+        }
+        let decl = self.local_templates[template].decl.clone();
+        if self.report_recursive_template(template, use_span) {
+            return None;
+        }
+
+        let mut specialized = decl.clone();
+        let mut key_types = key.iter();
+        let mut params = Vec::with_capacity(decl.params.len());
+        for param in &mut specialized.params {
+            match &param.ty {
+                Some(ty) => params.push(self.ty_from_type_ref(ty)),
+                None => {
+                    let ty = key_types.next().cloned().unwrap_or(Ty::Unknown);
+                    param.ty = Some(checked_type_ref(&ty, param.span));
+                    params.push(ty);
+                }
+            }
+        }
+
+        let first_new_diagnostic = self.diagnostics.len();
+        let ret = self.check_in_template_environment(template, &specialized);
+
+        let described = decl
+            .params
+            .iter()
+            .zip(&params)
+            .map(|(param, ty)| format!("{} {}", param.name, ty.describe()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        for diagnostic in &mut self.diagnostics[first_new_diagnostic..] {
+            diagnostic.notes.push(format!(
+                "in local function '{}' checked with ({}) for the use at {}:{}",
+                decl.name, described, use_span.start_pos.line, use_span.start_pos.column
+            ));
+        }
+
+        let index = self.local_templates[template].specializations.len();
+        self.local_templates[template]
+            .specializations
+            .push(TemplateSpecialization {
+                key,
+                params: params.clone(),
+                ret: ret.clone(),
+            });
+        let ret_ref = match &decl.return_type {
+            Some(TypeRef::Wildcard { .. }) => Some(checked_type_ref(&ret, decl.span)),
+            _ => None,
+        };
+        self.checked_types
+            .specializations
+            .entry((decl.span.start, decl.span.end))
+            .or_default()
+            .push(SpecializedSignature {
+                params: specialized
+                    .params
+                    .iter()
+                    .map(|param| param.ty.clone().expect("specialized parameter type"))
+                    .collect(),
+                ret: ret_ref,
+            });
+        Some((index, params, ret))
     }
 
     fn check_pattern_binding_stmt(&mut self, stmt: &PatternBindingStmt) {
@@ -5999,6 +6769,9 @@ impl<'a> Checker<'a> {
                     return Ty::Unknown;
                 }
                 if let Some(value) = self.lookup_scoped_value(name) {
+                    if let Some(template) = value.template {
+                        return self.check_template_reference(template, *span, expected);
+                    }
                     return value.ty;
                 }
                 if let Some(field) = self.lookup_implicit_field(name) {
@@ -6633,8 +7406,9 @@ impl<'a> Checker<'a> {
                 }
                 let item = frame.item.unwrap_or(Ty::Unknown);
                 if !matches!(item, Ty::Unknown) {
-                    self.checked_yield_types
-                        .insert((span.start, span.end), checked_yield_type_ref(&item, *span));
+                    self.checked_types
+                        .types
+                        .insert((span.start, span.end), checked_type_ref(&item, *span));
                 }
                 Ty::list(item)
             }
@@ -6669,6 +7443,7 @@ impl<'a> Checker<'a> {
 
         self.push_scope();
         let previous_return = self.current_return.clone();
+        let previous_inferred = self.inferred_returns.take();
         let previous_callable_depth = self.callable_depth;
         let previous_loop_depth = self.loop_depth;
         self.current_return = expected_ret.clone().unwrap_or(Ty::Unknown);
@@ -6695,6 +7470,7 @@ impl<'a> Checker<'a> {
             }
         }
         self.current_return = previous_return;
+        self.inferred_returns = previous_inferred;
         self.callable_depth = previous_callable_depth;
         self.loop_depth = previous_loop_depth;
         self.yield_frames = previous_yield_frames;
@@ -6938,6 +7714,37 @@ impl<'a> Checker<'a> {
                 return getter.ret;
             }
         }
+        // While a template body is checked on trial, a call through a
+        // parameter of unknown type still checks its arguments, so a call
+        // nested in them (`f(g(1))`) is observed for `g`; the call to the
+        // probed parameter records its argument types.
+        if self.call_probe.is_some()
+            && let Expr::Identifier { name, .. } = callee
+            && self.lookup_scoped_value(name).is_some_and(|value| {
+                matches!(value.ty, Ty::Capture(_) | Ty::Unknown | Ty::Wildcard)
+            })
+        {
+            let observed = normalized_args
+                .iter()
+                .map(|arg| self.check_expr(&arg.value))
+                .collect::<Vec<_>>();
+            if let Some(probe) = self.call_probe.as_mut()
+                && probe.name == *name
+            {
+                probe.observed.push(observed);
+            }
+            return Ty::Unknown;
+        }
+        if let Expr::Identifier {
+            name,
+            span: callee_span,
+        } = callee
+            && let Some(template) = self
+                .lookup_scoped_value(name)
+                .and_then(|value| value.template)
+        {
+            return self.check_template_call(template, *callee_span, &normalized_args, span);
+        }
         if let Some(ty) = self.try_check_constructor_call(
             callee,
             &normalized_args,
@@ -6961,6 +7768,42 @@ impl<'a> Checker<'a> {
         let callee_ty = self.check_expr(callee);
         match callee_ty {
             Ty::Function(params, ret) => {
+                // A local function called through its own name binds
+                // arguments by declaration name, with its defaults, like a
+                // top-level function. Any other function value, a lambda or
+                // a parameter of function type, has no parameter names and
+                // binds by position.
+                let declared = match callee {
+                    Expr::Identifier { name, .. } => self
+                        .lookup_scoped_value(name)
+                        .and_then(|value| value.local_params)
+                        .filter(|declared| declared.len() == params.len()),
+                    _ => None,
+                };
+                if let Some(declared) = declared {
+                    let sig_params = declared
+                        .iter()
+                        .zip(params)
+                        .map(|(param, ty)| ParamSig {
+                            name: param.name.clone(),
+                            ty,
+                            variadic: param.variadic,
+                            has_initializer: param.has_initializer,
+                        })
+                        .collect::<Vec<_>>();
+                    let callee_name = callable_name_for_diagnostic(callee);
+                    return self
+                        .check_signature_call_with_subst(
+                            &sig_params,
+                            &ret,
+                            &normalized_args,
+                            span,
+                            HashMap::new(),
+                            Some(&callee_name),
+                            &[],
+                        )
+                        .0;
+                }
                 let sig_params = params
                     .into_iter()
                     .map(|ty| ParamSig {
@@ -10917,7 +11760,15 @@ impl<'a> Checker<'a> {
 
     fn check_try_expr(&mut self, value: &Expr, span: crate::source::Span) -> Ty {
         if self.current_return == Ty::Unknown {
-            self.add_error("invalid_try", "try used outside callable body", span);
+            if self.inferred_returns.is_some() {
+                self.add_error(
+                    "invalid_try",
+                    "try propagates into the enclosing return type, which a local function declared '-> _' does not have yet; write the return type",
+                    span,
+                );
+            } else {
+                self.add_error("invalid_try", "try used outside callable body", span);
+            }
             return Ty::Unknown;
         }
 
@@ -11021,6 +11872,9 @@ impl<'a> Checker<'a> {
         let actual = value
             .map(|expr| self.check_expr_against(expr, &expected))
             .unwrap_or_else(Ty::unit);
+        if let Some(returns) = &mut self.inferred_returns {
+            returns.push(actual.clone());
+        }
         self.require_assignable(
             &actual,
             &expected,
@@ -12659,7 +13513,15 @@ impl<'a> Checker<'a> {
                     self.probe_match_result_type(&statement.cases, &value_ty, &locals)
                 }
                 Stmt::LocalFunction(function) => {
-                    let sig = function_sig_from_function(function, &[]);
+                    let mut sig = function_sig_from_function(function, &[]);
+                    if matches!(function.return_type, Some(TypeRef::Wildcard { .. })) {
+                        sig.ret = self
+                            .checked_types
+                            .types
+                            .get(&(function.span.start, function.span.end))
+                            .map(|inferred| convert_type_ref(inferred, &HashSet::new()))
+                            .unwrap_or(Ty::Unknown);
+                    }
                     locals.insert(function.name.clone(), function_sig_type(&sig));
                     Ty::unit()
                 }
@@ -13702,8 +14564,19 @@ impl<'a> Checker<'a> {
                     ty,
                     mutable,
                     stable: !mutable,
+                    template: None,
+                    local_params: None,
                 },
             );
+        }
+    }
+
+    /// Binds a typed local function. Its declared parameters stay with the
+    /// binding so a call through the name can bind arguments by name.
+    fn define_local_function(&mut self, name: &str, ty: Ty, params: std::rc::Rc<Vec<ParamSig>>) {
+        self.define_local(name, ty, false);
+        if let Some(value) = self.scopes.last_mut().and_then(|scope| scope.get_mut(name)) {
+            value.local_params = Some(params);
         }
     }
 
@@ -13791,11 +14664,26 @@ impl<'a> Checker<'a> {
     }
 
     fn validate_type_ref_generic_applications(&mut self, reference: &TypeRef) {
+        self.validate_type_annotation(reference, false);
+    }
+
+    /// `_` stands for an unknown type argument (`Vector[_]`); as a complete
+    /// type it is accepted only where the caller allows it, namely a local
+    /// function's inferred return type.
+    fn validate_type_annotation(&mut self, reference: &TypeRef, wildcard_allowed: bool) {
         match reference {
-            TypeRef::Wildcard { .. } => {}
+            TypeRef::Wildcard { span } => {
+                if !wildcard_allowed {
+                    self.add_error(
+                        "wildcard_type_annotation",
+                        "'_' is not a type here; write the type, or use '_' as a type argument such as 'Vector[_]'",
+                        *span,
+                    );
+                }
+            }
             TypeRef::Named { name, args, span } => {
                 for arg in args {
-                    self.validate_type_ref_generic_applications(arg);
+                    self.validate_type_annotation(arg, true);
                 }
                 if self.is_type_param(name) {
                     return;
@@ -13883,18 +14771,18 @@ impl<'a> Checker<'a> {
             }
             TypeRef::Record { fields, .. } => {
                 for field in fields {
-                    self.validate_type_ref_generic_applications(&field.ty);
+                    self.validate_type_annotation(&field.ty, false);
                 }
             }
             TypeRef::Function { params, ret, .. } => {
                 for param in params {
-                    self.validate_type_ref_generic_applications(param);
+                    self.validate_type_annotation(param, false);
                 }
-                self.validate_type_ref_generic_applications(ret);
+                self.validate_type_annotation(ret, false);
             }
             TypeRef::Union { members, .. } => {
                 for member in members {
-                    self.validate_type_ref_generic_applications(member);
+                    self.validate_type_annotation(member, false);
                 }
             }
         }
@@ -13902,6 +14790,25 @@ impl<'a> Checker<'a> {
 
     fn pop_type_params(&mut self) {
         self.type_params.pop();
+    }
+
+    /// True when a type still holds a placeholder later phases cannot name: an
+    /// unknown, a wildcard, an existential capture, or a type parameter that
+    /// is not in scope, such as the `T` of a bare `None`.
+    fn ty_is_incomplete(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Unknown | Ty::Wildcard | Ty::Capture(_) => true,
+            Ty::Never => false,
+            Ty::TypeParam(name) => !self.is_type_param(name),
+            Ty::Named(_, args) | Ty::Union(args) => {
+                args.iter().any(|arg| self.ty_is_incomplete(arg))
+            }
+            Ty::Record(fields) => fields.iter().any(|(_, ty)| self.ty_is_incomplete(ty)),
+            Ty::Function(params, ret) => {
+                params.iter().any(|param| self.ty_is_incomplete(param))
+                    || self.ty_is_incomplete(ret)
+            }
+        }
     }
 
     fn is_type_param(&self, name: &str) -> bool {
@@ -21789,7 +22696,7 @@ fn main() -> Unit {
     }
 
     #[test]
-    fn allows_single_value_and_named_shape_let_else_fallbacks() {
+    fn allows_single_binding_let_else_value_fallbacks() {
         let program = parse_inline(
             r#"
 class User {
@@ -21802,13 +22709,12 @@ fn main() -> Unit {
     let Some { value as pair } = maybePair else Pair(1, 2)
 
     candidate Any = 0
-    let User { name, value } = candidate else {
-        name = "fallback"
-        value = 22
-        { name: name, value: value }
-    }
+    let User { name as customerName } = candidate else "Unknown"
 
-    OS.println(pair, name, value)
+    values [Int] = []
+    let [first, _] = values else 0
+
+    OS.println(pair, customerName, first)
 }
 "#,
         );
@@ -21836,9 +22742,9 @@ fn main() -> Unit {
         assert!(
             result.diagnostics.iter().any(|diag| {
                 diag.code == "invalid_let_else_fallback"
-                    && diag
-                        .message
-                        .contains("expected {name, value}, got {first, second}")
+                    && diag.message.contains(
+                        "fallback for 2 bindings ('name', 'value') must exit control flow",
+                    )
             }),
             "{:#?}",
             result.diagnostics
@@ -22003,13 +22909,130 @@ fn read(candidate Any, maybe Int?, items [Any]) {
     let User { name as displayName } = candidate else "Unknown"
     let Some { value Int as number } = maybe else 0
     let ^short = maybe else 0
-    let [first Int, ...rest] = items else { first: 0, rest: [] }
-    let (left, right) = Pair(1, 2) else { left: 0, right: 0 }
+    let [first Int, ...] = items else 0
+    let (left, _) = Pair(1, 2) else 0
     let Some { value: _ as renamed } = maybe else 0
 }
 "#,
         );
         let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn rejects_value_fallbacks_for_multiple_bindings() {
+        for (head, fallback) in [
+            (
+                "User { name, age } = candidate",
+                "{ name: \"Unknown\", age: 0 }",
+            ),
+            (
+                "User { name as customerName, age } = candidate",
+                "{ customerName: \"Unknown\", age: 0 }",
+            ),
+            ("User { name, age } = candidate", "defaults"),
+            ("User { name, age } = candidate", "makeDefaults()"),
+            ("User { name, age } = candidate", "User(\"Unknown\", 0)"),
+            ("[first, ...rest] = items", "{ first: 0, rest: [] }"),
+            ("(left, right) = pair", "{ left: 0, right: 0 }"),
+            (
+                "{\n        a <- maybeA\n        b <- maybeB\n    }",
+                "{ a: 1, b: 2 }",
+            ),
+            (
+                "{\n        a <- maybeA\n        b <- maybeB\n    }",
+                "defaults",
+            ),
+        ] {
+            let source = format!(
+                "class User {{\n    name Str\n    age Int\n}}\nshape Defaults {{\n    name Str\n    age Int\n}}\nfn makeDefaults() -> Defaults = Defaults(\"Unknown\", 0)\nfn read(candidate Any, items [Int], pair Pair[Int, Int]?, maybeA Int?, maybeB Int?, defaults Defaults) {{\n    let {head} else {fallback}\n}}"
+            );
+            let result = check_program(&parse_inline(&source));
+            let found: Vec<_> = result
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "invalid_let_else_fallback")
+                .collect();
+            assert_eq!(found.len(), 1, "{source}\n{:#?}", result.diagnostics);
+            assert!(
+                found[0]
+                    .message
+                    .contains("must exit control flow; a value can replace only one binding"),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn allows_exiting_fallbacks_for_multiple_bindings() {
+        let program = parse_inline(
+            r#"
+class User {
+    name Str
+    age Int
+}
+
+fn read(candidate Any, maybeA Int?, maybeB Int?) -> Str {
+    let User { name, age } = candidate else return "Unknown"
+    let {
+        a <- maybeA
+        b <- maybeB
+    } else return "missing"
+    name + age.toStr() + a.toStr() + b.toStr()
+}
+
+fn sum(values [Int?]) -> Int {
+    var total = 0
+    for value <- values {
+        let {
+            left <- value
+            right <- value
+        } else continue
+        total += left + right
+    }
+    total
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn nested_record_patterns_bind_only_inner_names_unless_aliased() {
+        let without_alias = parse_inline(
+            r#"
+class Address { city Str }
+class User { address Address }
+
+fn read(candidate Any) -> Str {
+    let User { address: Address { city } } = candidate else return "Unknown"
+    city + address.city
+}
+"#,
+        );
+        let result = check_program(&without_alias);
+        assert!(
+            result.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "undefined_name" && diagnostic.message.contains("address")
+            }),
+            "{:#?}",
+            result.diagnostics
+        );
+
+        let with_alias = parse_inline(
+            r#"
+class Address { city Str }
+class User { address Address }
+
+fn read(candidate Any) -> Str {
+    let User { address: Address { city } as address } = candidate else return "Unknown"
+    city + address.city
+}
+"#,
+        );
+        let result = check_program(&with_alias);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     }
 
@@ -22275,6 +23298,521 @@ fn contains(range Option[Int], value Int) -> Bool {
         );
         let result = check_program(&program);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn specializes_local_functions_with_omitted_parameter_types() {
+        let program = parse_inline(
+            r#"
+class SomeService { fn invoke -> Str = "first" }
+class AnotherService { fn invoke -> Str = "second" }
+class IntSink { fn send(value Int) -> Str = "int" }
+class StrSink { fn send(value Str) -> Str = "str" }
+
+fn services -> Str {
+    fn invoke(b) -> Str = b.invoke()
+    first = invoke(SomeService {})
+    second = invoke(AnotherService {})
+    again = invoke(SomeService {})
+    first + second + again
+}
+
+fn sinks -> Str {
+    fn send(target, value) -> Str = target.send(value)
+    send(IntSink(), 1) + send(StrSink(), "ok") + send(IntSink(), 2)
+}
+
+fn block(flag Bool) -> Int {
+    fn pick(x, y) -> Int {
+        if flag {
+            return x.size
+        }
+        y.size
+    }
+    pick("ab", [1, 2]) + pick([true], "c")
+}
+
+fn identities -> Str {
+    fn identity(x) -> _ = x
+    n Int = identity(1)
+    s Str = identity("hi")
+    f fn(Int) -> Int = identity
+    fn pair(x, count Int) -> Str = x.toStr() + count.toStr()
+    typed fn(Str, Int) -> Str = pair
+    s + n.toStr() + f(2).toStr() + pair(1, 2) + pair("a", 3) + typed("b", 4)
+}
+
+fn unitHelper -> Int {
+    fn log(x) { println(x) }
+    log(1)
+    log("two")
+    0
+}
+
+fn unused -> Int {
+    fn never(x) -> Int = x.whatever()
+    1
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn specialization_errors_name_the_requesting_use() {
+        let program = parse_inline(
+            r#"
+class SomeService { fn invoke -> Str = "first" }
+
+fn run -> Str {
+    fn invoke(b) -> Str = b.invoke()
+    first = invoke(SomeService {})
+    third = invoke(42)
+    first + third
+}
+"#,
+        );
+        let result = check_program(&program);
+        let errors = result
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "unknown_member")
+            .collect::<Vec<_>>();
+        assert_eq!(errors.len(), 1, "{:#?}", result.diagnostics);
+        assert!(
+            errors[0]
+                .message
+                .contains("type 'Int' has no field or method 'invoke'")
+        );
+        assert_eq!(errors[0].span.start_pos.line, 5, "points at the body");
+        assert!(
+            errors[0].notes.iter().any(|note| note
+                == "in local function 'invoke' checked with (b Int) for the use at 7:13"),
+            "{:#?}",
+            errors[0].notes
+        );
+        assert_eq!(result.diagnostics.len(), 1, "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn specializations_check_explicit_returns_and_parameters() {
+        for (source, code, needle) in [
+            (
+                "fn run -> Int {\n    fn size(x) -> Int = x\n    size(\"text\")\n}",
+                "invalid_return_type",
+                "function 'size' returns 'Str' but is declared as 'Int'",
+            ),
+            (
+                "fn run -> Str {\n    fn tag(x, count Int) -> Str = x.toStr()\n    tag(1, \"two\")\n}",
+                "invalid_argument_type",
+                "argument for 'count' has type 'Str' but expects 'Int'",
+            ),
+            (
+                "fn run -> Str {\n    fn tag(x) -> Str = x.toStr()\n    tag(1, 2)\n}",
+                "invalid_argument_count",
+                "call expects 1 arguments, got 2",
+            ),
+            (
+                "fn run -> Str {\n    fn tag(x, count Int) -> Str = x.toStr()\n    tag(1)\n}",
+                "invalid_argument_count",
+                "missing argument 'count'",
+            ),
+        ] {
+            let result = check_program(&parse_inline(source));
+            assert!(
+                result.diagnostics.iter().any(|diagnostic| {
+                    diagnostic.code == code && diagnostic.message.contains(needle)
+                }),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_context_dependent_arguments_and_bare_template_values() {
+        let empty = check_program(&parse_inline(
+            "fn run -> Int {\n    fn size(items) -> Int = items.size\n    size([])\n}",
+        ));
+        assert_eq!(empty.diagnostics.len(), 1, "{:#?}", empty.diagnostics);
+        assert_eq!(
+            empty.diagnostics[0].code,
+            "cannot_infer_empty_collection_type"
+        );
+
+        let lambda = check_program(&parse_inline(
+            "fn run -> Int {\n    fn size(items) -> Int = items.size\n    size(index => index + 1)\n}",
+        ));
+        assert_eq!(lambda.diagnostics.len(), 1, "{:#?}", lambda.diagnostics);
+        assert_eq!(lambda.diagnostics[0].code, "unresolved_argument_type");
+        assert_eq!(
+            lambda.diagnostics[0].message,
+            "the type of this argument is not known here, and local function 'size' does not call 'items' with arguments of known types, so 'items' cannot be inferred; write the type of 'items' or of the argument"
+        );
+
+        let bare = check_program(&parse_inline(
+            "fn run -> Int {\n    fn identity(x) -> _ = x\n    g = identity\n    g(1)\n}",
+        ));
+        assert!(
+            bare.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "unresolved_local_function_type"
+                    && diagnostic.message.contains("fn(T) -> ...' is expected")
+            }),
+            "{:#?}",
+            bare.diagnostics
+        );
+
+        let arity = check_program(&parse_inline(
+            "fn run -> Int {\n    fn identity(x) -> _ = x\n    g fn(Int, Int) -> Int = identity\n    g(1, 2)\n}",
+        ));
+        assert_eq!(arity.diagnostics.len(), 1, "{:#?}", arity.diagnostics);
+        assert_eq!(arity.diagnostics[0].code, "local_function_arity_mismatch");
+        assert_eq!(
+            arity.diagnostics[0].message,
+            "local function 'identity' takes 1 parameter, but this use expects 'fn(Int, Int) -> Int' with 2"
+        );
+
+        let any = check_program(&parse_inline(
+            "fn run {\n    fn identity(x) -> _ = x\n    println(identity)\n}",
+        ));
+        assert_eq!(any.diagnostics.len(), 1, "{:#?}", any.diagnostics);
+        assert_eq!(any.diagnostics[0].code, "unresolved_local_function_type");
+
+        let ret = check_program(&parse_inline(
+            "fn run -> Bool {\n    fn identity(x) -> _ = x\n    g fn(Int) -> Bool = identity\n    g(1)\n}",
+        ));
+        assert_eq!(ret.diagnostics.len(), 1, "{:#?}", ret.diagnostics);
+        assert_eq!(ret.diagnostics[0].code, "local_function_return_mismatch");
+        assert_eq!(
+            ret.diagnostics[0].message,
+            "local function 'identity' returns 'Int' when its parameters are (Int), but this use expects 'fn(Int) -> Bool', which returns 'Bool'"
+        );
+
+        let param = check_program(&parse_inline(
+            "fn run -> Str {\n    fn tag(x, count Int) -> Str = x.toStr() + count.toStr()\n    g fn(Str, Str) -> Str = tag\n    g(\"a\", \"b\")\n}",
+        ));
+        assert_eq!(param.diagnostics.len(), 1, "{:#?}", param.diagnostics);
+        assert_eq!(
+            param.diagnostics[0].code,
+            "local_function_parameter_mismatch"
+        );
+        assert_eq!(
+            param.diagnostics[0].message,
+            "local function 'tag' declares parameter 'count' as 'Int', but this use expects 'fn(Str, Str) -> Str', where it is 'Str'"
+        );
+
+        let explicit_ok = check_program(&parse_inline(
+            "fn run -> Str {\n    fn tag(x, count Int) -> Str = x.toStr() + count.toStr()\n    g fn(Str, Int) -> Str = tag\n    g(\"a\", 1)\n}",
+        ));
+        assert!(
+            explicit_ok.diagnostics.is_empty(),
+            "{:#?}",
+            explicit_ok.diagnostics
+        );
+    }
+
+    #[test]
+    fn binds_named_arguments_to_local_functions_by_declaration_name() {
+        let result = check_program(&parse_inline(
+            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    y Str = label(\"pos\", b = 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b = \"n\", a = x)\n    w = [1, 2].map(n => typed(b = y, a = n))\n    z + w.size.toStr()\n}",
+        ));
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        // An unknown or repeated name is reported once, without a follow-on
+        // count error.
+        let unknown = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c = 1, a = 2)\n}",
+        ));
+        let codes = unknown
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            codes,
+            ["unknown_argument_name"],
+            "{:#?}",
+            unknown.diagnostics
+        );
+        assert_eq!(
+            unknown.diagnostics[0].message,
+            "local function 'label' has no parameter named 'c'"
+        );
+        let repeated = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a = 1, a = 2, b = 3)\n}",
+        ));
+        let codes = repeated
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(codes, ["duplicate_argument"], "{:#?}", repeated.diagnostics);
+
+        // Typed local functions bind by name too; a value of function type
+        // has no parameter names and binds by position.
+        let typed = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c = 1, b = \"x\") + g(a = 1, b = \"x\")\n}",
+        ));
+        let messages = typed
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            [
+                "callable has no parameter named 'c'",
+                "callable has no parameter named 'a'",
+                "callable has no parameter named 'b'",
+            ],
+            "{:#?}",
+            typed.diagnostics
+        );
+    }
+
+    #[test]
+    fn infers_callback_parameters_from_how_the_body_calls_them() {
+        let result = check_program(&parse_inline(
+            "fn run -> Str {\n    fn identity(x) -> _ = x\n    fn apply(g, value Int) -> Int = g(value)\n    a = apply(identity, 1)\n    fn first(items) -> Int = items(0)\n    b = first(index => index + 1)\n    fn applyBoth(g, x) -> Int = g(x)\n    c = applyBoth(n => n * 2, 21)\n    fn pick(f, g) -> Int = f(g(1))\n    d = pick(a => a + 1, b => b * 10)\n    fn twice(f, x Int) -> Int {\n        y = f(x)\n        f(y)\n    }\n    e = twice(n => n + 5, 0)\n    fn viaSibling(h, value Int) -> Str {\n        fn show(x) -> Str = x.toStr()\n        show(h(value))\n    }\n    f = viaSibling(n => n + 0.5, 1)\n    (a + b + c + d + e).toStr() + f\n}",
+        ));
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        let conflict = check_program(&parse_inline(
+            "fn run -> Int {\n    fn mixed(f) -> Int = f(1) + f(\"a\")\n    mixed(x => 1)\n}",
+        ));
+        assert_eq!(conflict.diagnostics.len(), 1, "{:#?}", conflict.diagnostics);
+        assert_eq!(conflict.diagnostics[0].code, "unresolved_argument_type");
+        assert_eq!(
+            conflict.diagnostics[0].message,
+            "local function 'mixed' calls 'f' with different argument types, (Int) and (Str), so 'f' cannot be inferred from this argument; write the type of 'f' or of the argument"
+        );
+
+        let arity = check_program(&parse_inline(
+            "fn run -> Int {\n    fn first(items) -> Int = items(0)\n    first((a, b) => a + b)\n}",
+        ));
+        assert_eq!(arity.diagnostics.len(), 1, "{:#?}", arity.diagnostics);
+        assert_eq!(arity.diagnostics[0].code, "invalid_argument_type");
+        assert_eq!(
+            arity.diagnostics[0].message,
+            "this lambda takes 2 parameters, but local function 'first' calls 'items' with 1 argument"
+        );
+
+        let body = check_program(&parse_inline(
+            "fn run -> Int {\n    fn first(items) -> Int = items(0)\n    first(index => index + \"a\")\n}",
+        ));
+        assert_eq!(body.diagnostics.len(), 1, "{:#?}", body.diagnostics);
+        assert_eq!(body.diagnostics[0].code, "invalid_return_type");
+        assert!(
+            body.diagnostics[0]
+                .notes
+                .iter()
+                .any(|note| note.contains("checked with (items fn(Int) -> Str)")),
+            "{:#?}",
+            body.diagnostics
+        );
+
+        let recursive = check_program(&parse_inline(
+            "fn run -> Int {\n    fn selfish(g) -> Int = selfish(g)\n    selfish(x => x)\n}",
+        ));
+        assert_eq!(
+            recursive.diagnostics.len(),
+            1,
+            "{:#?}",
+            recursive.diagnostics
+        );
+        assert_eq!(
+            recursive.diagnostics[0].code,
+            "recursive_local_function_parameters"
+        );
+    }
+
+    #[test]
+    fn rejects_recursive_local_functions_with_omitted_parameter_types() {
+        for source in [
+            "fn run -> Int {\n    fn countDown(n) -> Int = if n == 0 then 0 else countDown(n - 1)\n    countDown(3)\n}",
+            "fn run {\n    fn grow(x, remaining Int) {\n        if remaining > 0 {\n            grow([x], remaining - 1)\n        }\n    }\n    grow(1, 3)\n}",
+            "fn run -> Int {\n    fn outer(n) -> Int {\n        fn inner(m Int) -> Int = outer(m)\n        inner(n)\n    }\n    outer(1)\n}",
+        ] {
+            let result = check_program(&parse_inline(source));
+            let errors = result
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code == "recursive_local_function_parameters")
+                .collect::<Vec<_>>();
+            assert_eq!(errors.len(), 1, "{source}\n{:#?}", result.diagnostics);
+            assert!(
+                errors[0]
+                    .message
+                    .contains("calls itself, so its parameter types cannot be inferred"),
+                "{source}"
+            );
+            assert!(
+                errors[0]
+                    .notes
+                    .iter()
+                    .any(|note| note.contains("is declared at")),
+                "{source}\n{:#?}",
+                errors[0].notes
+            );
+        }
+        let typed = check_program(&parse_inline(
+            "fn run -> Int {\n    fn countDownTyped(n Int) -> Int = if n == 0 then 0 else countDownTyped(n - 1)\n    countDownTyped(3)\n}",
+        ));
+        assert!(typed.diagnostics.is_empty(), "{:#?}", typed.diagnostics);
+    }
+
+    #[test]
+    fn requires_parameter_types_outside_local_functions() {
+        let result = check_program(&parse_inline(
+            r#"
+fn top(a) -> Int = a
+
+class Account {
+    fn deposit(amount, note Str) { println(note) }
+}
+
+fn main -> Int {
+    fn local(x) -> Int = 1
+    local(2) + top(1)
+}
+"#,
+        ));
+        let errors = result
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "missing_parameter_type")
+            .map(|diagnostic| diagnostic.message.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(errors.len(), 2, "{:#?}", result.diagnostics);
+        assert!(errors[0].contains("parameter 'a' needs a type"));
+        assert!(errors[1].contains("parameter 'amount' needs a type"));
+    }
+
+    #[test]
+    fn infers_local_function_return_types() {
+        let program = parse_inline(
+            r#"
+fn lookup(id Int) -> Str? = if id == 1 then Some("one") else None
+
+class Handler {
+    fn shouldRetry(status Int, attempts Int) -> Bool {
+        fn policy(code Int) -> _ = {
+            retryable: code == 429
+            limit: 3
+        }
+
+        rule = policy(status)
+        rule.retryable && attempts < rule.limit
+    }
+}
+
+fn main {
+    fn find(id Int) -> _ = lookup(id)
+    fn classify(n Int) -> _ {
+        if n < 0 {
+            return "negative"
+        }
+        if n == 0 then return "zero"
+        "positive"
+    }
+    fn pairUp(a Int, b Str) -> _ = Pair(a, b)
+    found Str = find(1) ?? "none"
+    label Str = classify(0)
+    second Str = pairUp(1, "x").second
+    println(found, label, second)
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn rejects_wildcard_as_a_complete_type_outside_local_function_returns() {
+        for source in [
+            "fn f -> _ = 1",
+            "class A {\n    fn f -> _ = 1\n}",
+            "class A {\n    g -> _ = 1\n}",
+            "interface I {\n    fn f -> _\n}",
+            "fn f(x _) -> Int = 1",
+            "fn main {\n    x _ = 1\n}",
+            "shape S { x _ }",
+            "fn main {\n    fn h(cb fn(_) -> Int) -> Int = 1\n}",
+            "fn main {\n    fn h(cb fn(Int) -> _) -> Int = 1\n}",
+            "fn main {\n    fn h -> { x _ } = { x: 1 }\n}",
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == "wildcard_type_annotation"),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+        for source in [
+            "fn main {\n    values [_] = [1, 2]\n    println(values.size)\n}",
+            "fn main {\n    fn helper -> _ = 1\n    println(helper())\n}",
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result.diagnostics.is_empty(),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn reports_local_function_return_types_that_cannot_be_inferred() {
+        for (source, code) in [
+            (
+                "fn main {\n    fn left -> _ = Left(5)\n    println(left())\n}",
+                "unresolved_return_type",
+            ),
+            (
+                "fn main {\n    fn spin -> _ = spin()\n    println(spin())\n}",
+                "unresolved_return_type",
+            ),
+            (
+                "fn main {\n    fn maybe(flag Bool) -> _ = if flag then Some(1) else None\n    println(maybe(true))\n}",
+                "unresolved_return_type",
+            ),
+            (
+                "fn risky(value Int?) -> Int? {\n    fn inner -> _ = try value\n    inner()\n}",
+                "invalid_try",
+            ),
+        ] {
+            let program = parse_inline(source);
+            let result = check_program(&program);
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.code == code),
+                "{source}\n{:#?}",
+                result.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_local_function_return_types_are_still_enforced() {
+        let program =
+            parse_inline("fn main {\n    fn helper -> Int = \"x\"\n    println(helper())\n}");
+        let result = check_program(&program);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "invalid_return_type"),
+            "{:#?}",
+            result.diagnostics
+        );
     }
 
     #[test]

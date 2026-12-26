@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# .*'_' is not a type here; write the type, or use '_' as a type argument such as 'Vector\[_\]'.*
+
+# `_` is a type argument placeholder, as in `Vector[_]`, not a parameter type.
+fn describe(value _) -> Str = "value"
+
+fn main {
+    println(describe(1))
+}

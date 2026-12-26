@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# .*'_' is not a type here; write the type.*
+
+# A method is part of its type's contract, so its return type is spelled out.
+class Counter {
+    count Int = 0
+
+    fn next -> _ = this.count + 1
+}
+
+fn main {
+    println(Counter().next())
+}

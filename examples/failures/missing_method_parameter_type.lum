@@ -1,0 +1,16 @@
+# FAIL_REGEX:
+# parameter 'amount' needs a type; only a local function may omit parameter types.*
+
+class Account {
+    var balance Int = 0
+
+    fn deposit(amount) {
+        balance += amount
+    }
+}
+
+fn main {
+    account = Account()
+    account.deposit(5)
+    println(account.balance)
+}

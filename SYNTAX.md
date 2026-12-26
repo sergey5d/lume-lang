@@ -1069,7 +1069,9 @@ fn process {
 Anonymous shape construction, anonymous `object` expressions, and lambdas
 remain valid in executable blocks because they construct values without
 introducing named declarations. Local functions are allowed only directly in a
-function, method, constructor, getter, or lambda body. A `fn` inside an `if`,
+function, method, constructor, getter, or lambda body, and only they may infer
+their return type with `-> _` or omit parameter types (see
+[Functions and Methods](#functions-and-methods)). A `fn` inside an `if`,
 `while`, `for`, `match` arm, or another nested block is invalid; move it to the
 direct callable body.
 
@@ -1627,6 +1629,125 @@ The compiler does not infer a named function or method's return type from its
 body; any callable that produces a value must declare that return type. This keeps signatures stable
 when their bodies change. The `=` token selects an expression-style body but
 does not enable return-type inference.
+
+The one exception is a local function, whose callers sit next to it. A local
+function may write `_` as its whole return type to have it inferred from its
+reachable `return` values and final expression:
+
+```txt
+fn shouldRetry(status Int, attempts Int) -> Bool {
+    fn policy(code Int) -> _ = {
+        retryable: code == 429
+        limit: 3
+    }
+
+    rule = policy(status)                  # { retryable Bool, limit Int }
+    rule.retryable && attempts < rule.limit
+}
+```
+
+Inference adds and removes nothing: `fn find(id Int) -> _ = lookup(id)` returns
+exactly what `lookup` returns, `Str?` included. Omitting the arrow still means
+`Unit`, and an explicit `-> T` still checks the body against `T`. When the
+body does not settle a single complete type, as with `Left(5)` alone, a bare
+`None` in one branch, a call to the function itself, or `try`, the compiler reports
+`unresolved_return_type` and asks for the type. `_` is an existential type
+argument elsewhere (`Vector[_]`, see [Wildcard Capture](#wildcard-capture)); as a
+complete type on a top-level function, method, getter, interface signature,
+parameter, field, binding, or inside a function type it is the error
+`wildcard_type_annotation`.
+
+### Local Functions with Omitted Parameter Types
+
+Parameters of top-level functions and methods always carry a type; a parameter
+without one is `missing_parameter_type`. A nonrecursive **local** function may
+leave parameter types out. The compiler then treats the declaration as a
+template: each distinct combination of argument types it is used with checks
+the body once with those types substituted, and the program contains one
+typed copy per combination.
+
+```txt
+class SomeService {
+    fn invoke -> Str = "first"
+}
+
+class AnotherService {
+    fn invoke -> Str = "second"
+}
+
+fn run -> Str {
+    fn invoke(b) -> Str = b.invoke()
+
+    first = invoke(SomeService {})      # checks b.invoke() with b SomeService
+    second = invoke(AnotherService {})  # checks it again with b AnotherService
+    first + second
+}
+```
+
+Neither class needs a shared interface. `invoke(42)` is an error in the body,
+`type 'Int' has no field or method 'invoke'`, with a note naming the
+specialization and the call that requested it.
+
+Rules:
+
+- The argument types select the specialization. Repeated calls with the same
+  types reuse it; different types check the body again, independently and in
+  any order. Several omitted parameters specialize only the combinations
+  actually requested, never every pairing. An unused helper is never
+  specialized; its declaration is still checked for generic-clause and
+  return-type errors.
+- Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
+  varies. Explicit parameters check their arguments as usual. Called through
+  its own name, a local function binds arguments by declaration name like a
+  top-level function: `fn label(a, b) -> _ = a` gives `label(b = "str", a = 42)`
+  the value `42`, and `label(c = 1, a = 2)` is `unknown_argument_name`. A
+  value of function type, such as a lambda or a parameter typed
+  `fn(Int, Str) -> Int`, carries no parameter names and binds by position
+  only.
+- Every argument is checked and evaluated exactly once, and the body sees the
+  same captured values as any local function.
+- The return rules above apply per specialization: `-> T` checks every
+  specialization against `T`, `-> _` infers each one separately
+  (`fn identity(x) -> _ = x` gives `identity(1)` type `Int` and
+  `identity("hi")` type `Str`), and no arrow means `Unit`.
+- An argument with no type of its own, a lambda with untyped parameters or
+  another local function with omitted parameter types, takes its type from
+  how the body calls that parameter. Arguments with their own types are
+  bound first; the body is then checked on trial, and a call such as
+  `items(0)` or `g(value)` with `value Int` fixes the parameter as
+  `fn(Int) -> ...`, with the return type coming from the argument itself.
+  Deferred arguments may depend on each other (`f(g(1))` learns `g` first).
+  If the body never calls the parameter with arguments of known types, or
+  calls it with different argument types, or the lambda takes a different
+  number of parameters, the compiler reports `unresolved_argument_type`
+  (or `invalid_argument_type` for the arity) and asks for the type of the
+  parameter or of the argument. An argument such as `[]` reports its own
+  error. Other calls never fill the gap, and no union or `Any` is inferred.
+- Used as a value, the function needs an expected function type that fixes
+  every omitted parameter: a typed binding `f fn(Int) -> Int = identity`, a
+  typed parameter, a typed collection element or a declared return type all
+  select the `Int` specialization, and `fn(Str) -> Str` selects another from
+  the same declaration. The expected parameter types fill the omitted ones
+  and must agree with the explicit ones (`local_function_parameter_mismatch`
+  otherwise); the body then decides the return type, and `g fn(Int) -> Bool
+  = identity` is `local_function_return_mismatch` because `identity` returns
+  `Int` for `Int`. A bare `g = identity` or a use where `Any` is expected such
+  as `println(identity)` is `unresolved_local_function_type`; an expected
+  function type with a different number of parameters is
+  `local_function_arity_mismatch`. Passed to another omitted parameter, it
+  is inferred from that body's calls as described above.
+- Recursion requires every parameter type. A local function that omits one
+  and calls itself, directly or through another local function, is
+  `recursive_local_function_parameters` at the recursive call, even when the
+  argument types never change or the return type is explicit. Typed recursive
+  helpers follow the ordinary rules.
+
+```txt
+fn countDown(n) -> Int = if n == 0 then 0 else countDown(n - 1)          # error
+fn countDownTyped(n Int) -> Int = if n == 0 then 0 else countDownTyped(n - 1)
+```
+
+`lume fmt` leaves omitted parameter types out.
 
 Prefer omitting `Unit` in named declarations, although writing it explicitly
 is valid. Function types follow the same rule: a callback that returns no
@@ -3303,9 +3424,24 @@ An expression `if` requires an `else` and produces a value:
 label = if active then "enabled" else "disabled"
 ```
 
-Short branch expressions use the same brace classification and continuation
-rules in expression bodies and block tails. Labeled braces construct a value;
-postfix and infix operations after a brace expression remain inside that branch.
+A short branch may be braced: `then { x: 1 }` constructs a value and
+`then { 40 }` is a block whose tail is the value. A brace closes the branch.
+An operator, member access, call, index, or `!` written after a braced branch
+is the error `ambiguous_if_continuation`, in the short form and the braced form
+alike, because `if flag { 1 } else { 2 } + 3` reads two ways. Parenthesize the
+whole `if` or move the operation into the branch:
+
+```txt
+total = (if flag { 1 } else { 2 }) + 3
+total = if flag { 1 } else { 2 + 3 }
+label = (if flag then { "yes" } else { "no" }).toUpper()
+
+total = if flag { 1 } else { 2 } + 3            # invalid: ambiguous_if_continuation
+label = if flag then { "yes" } else { "no" }.toUpper()  # invalid
+```
+
+An unbraced short branch is an ordinary expression and extends as far as it
+can: in `if flag then 1 else 2 + 3` the else branch is `2 + 3`.
 
 `lume fmt` omits `then` before ordinary brace-delimited blocks when this
 preserves both branches. It also omits `do` before braced `while` and
@@ -3632,56 +3768,74 @@ sequence, or payload pattern inside that layer is nested destructuring and
 requires an exiting fallback instead. `<-` extraction and `^pattern` each count as an
 unpacking layer. In grouped `let`, every clause must satisfy the same rule.
 
-When the fallback supplies a value, it is evaluated lazily only after a failed
-match. A flat pattern with one binding accepts one assignable fallback value.
-A pair is still one value when that binding itself has a pair type:
+When the fallback supplies a value, it is evaluated lazily, exactly once, and
+only after a failed match. A flat pattern with **one binding** accepts one
+fallback value assignable to that binding. Renames, wildcards and literal
+checks add no bindings, and a pair is still one value when the binding itself
+has a pair type:
 
 ```txt
 let item <- maybeItem else defaultItem
-
+let User { name as customerName } = candidate else "Unknown"
+let [first, _] = values else 0
 let Some { value as pair } = maybePair else Pair(1, 2)
 ```
 
-A flat pattern or grouped extraction with multiple bindings requires a shape
-whose fields exactly match the introduced local names:
+A pattern or grouped `let` with **zero or several bindings** must exit instead
+(`return`, `break`, `continue`, or a `Never` expression). A value is never
+split across bindings, so a shape literal, a variable, or a call whose fields
+happen to match the local names is `invalid_let_else_fallback`:
 
 ```txt
-let User { name, label as title } = value else {
-    name: "Unknown"
-    title: "Untitled"
-}
-
-let User { name, value } = candidate else {
-    name = defaultName
-    value = defaultValue
-    { name: name, value: value }
-}
+let User { name, age } = candidate else { name: "Unknown", age: 0 }   # error
 
 let {
     user <- maybeUser
     account <- maybeAccount
-} else {
-    user: fallbackUser
-    account: fallbackAccount
-}
+} else { user: defaultUser, account: defaultAccount }                  # error
 ```
 
-Shape values map by local binding names, including aliases (`title` above), not
-by source field names. The shape field set must match exactly, and every field
-must be assignable to its corresponding binding type. A pair is never
-distributed positionally across multiple bindings:
+The distributed form read badly in two ways: renaming a binding forced a
+matching change in the fallback, and a grouped extraction that partly
+succeeded replaced the successful values too. Select a complete value first
+and then destructure it, or exit when any required extraction fails:
 
 ```txt
-let User { name, value } = candidate else Pair(defaultName, defaultValue)
-# error: use a shape with fields {name, value}
+user = maybeUser ?? defaultUser
+let { name, age } = user
+
+let {
+    user <- maybeUser
+    account <- maybeAccount
+} else return Err("missing information")
 ```
 
-For example:
+Use independent `??` defaults when each successful value should be kept, and
+an explicit `match` for all-or-nothing replacement.
+
+Nested patterns use the exiting form even when they introduce one name, so the
+recipient of a fallback value is always a binding at the top of the pattern:
 
 ```txt
-let Some { value: User { name } } = candidate else return # valid
-let Some { value: User { name } } = candidate else "Unknown" # invalid
-let User { name } <- maybeUser else "Unknown" # invalid: extraction plus destructuring
+let Some { value: User { name } } = candidate else return       # valid
+let Some { value: User { name } } = candidate else "Unknown"    # invalid
+let User { name } <- maybeUser else "Unknown"                   # invalid: extraction plus destructuring
+```
+
+Expanding a field into a nested pattern does not keep the field itself bound.
+`field: pattern` selects the field for the inner pattern; only the inner
+pattern's names come into scope. Add `as` to bind the whole field next to its
+components:
+
+```txt
+let User { address } = candidate else return
+# binds address
+
+let User { address: Address { street, city } } = candidate else return
+# binds street and city; reading address is undefined_name
+
+let User { address: Address { street, city } as address } = candidate else return
+# binds street, city and address
 ```
 
 Use `match` when a nested match needs a default result:
@@ -3766,6 +3920,23 @@ type:
 - enclosing `Either[L, R]` may propagate from `Either[L2, ...]` when `L2` is assignable to `L`
 
 The success type may differ; the propagated failure side must still be compatible.
+
+`try` binds like the other unary prefixes, so `try a.b(c)` unwraps the whole
+postfix chain. A binary operator directly after the operand reads two ways,
+`(try a) + b` or `try (a + b)`, so the parser rejects it with
+`ambiguous_try_operand` and points at the operator. Write the grouping:
+
+```txt
+total = (try a) + 1          # unwrap, then add
+total = try (a + 1)          # add, then unwrap the result
+total = (try a) + try b      # the last try has nothing after it
+```
+
+The rule is syntactic and covers `+ - * / %`, comparisons, `== !=`, `&& ||`,
+`??` and `is`. `b + try a` is fine because nothing follows the operand;
+`b + try a + 1` is rejected. `f(try a + 1, c)` is rejected because the
+operator sits inside the argument. `try a + try b` is rejected at the first
+`+`. The formatter keeps the parentheses.
 
 Failure mapping is ordinary container transformation before `try`:
 
@@ -4335,7 +4506,9 @@ case Err { error }
 
 The forms compose recursively. `field: pattern` may contain a literal,
 positional, list, type, union-alternative, class, shape, or another record
-pattern.
+pattern. The field before the `:` is a selector, not a binding:
+`User { location: Location { city } }` binds `city` only. Write
+`User { location: Location { city } as location }` to bind the field as well.
 
 Rules:
 
@@ -4906,7 +5079,7 @@ Expression precedence, from highest to lowest:
 | --- | --- | --- |
 | Primary | literals, groups, blocks, value-producing control flow | n/a |
 | Postfix | calls, member access, indexing, slicing, `!` | left |
-| Unary | `-`, `!`, `^`, `try` | right |
+| Unary | `-`, `!`, `^`, `try` (`try` followed by a binary operator is `ambiguous_try_operand`) | right |
 | Multiplicative | `*`, `/`, `%` | left |
 | Additive | `+`, `-` | left |
 | Comparison | `<`, `<=`, `>`, `>=` | non-associative |
@@ -4972,7 +5145,7 @@ Current operator overloading constraints:
 Newline continuation:
 
 - Ordinary expressions are newline-sensitive except at explicit continuation points.
-- A newline continues the current expression only when the previous line clearly ends in a continuation form, except postfix chains may continue when the next line starts with `.`.
+- A newline continues the current expression only when the previous line clearly ends in a continuation form, except postfix chains may continue when the next line starts with `.`. A `.` line after a braced `if` branch is `ambiguous_if_continuation`; parenthesize the `if` first.
 - Continuation tokens:
   - binary operators: `+`, `-`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`
   - extraction/fallback operators: `??`
@@ -4984,6 +5157,11 @@ Newline continuation:
 - Operators that require a right-hand expression may start that expression on
   the same line or the next indented line: `=`, `:=`, `+=`, `-=`, `*=`, `/=`,
   `%=`, and `<-`.
+- `if`, `while`, and `let ... else` conditions follow the same rules, so
+  `if try` on one line and `ready()` on the next are one condition, as are
+  `if !` and `ready()`. A condition that does not parse, such as
+  `if true && then ...`, is `expected_expression`; its body is dropped with
+  the statement and never runs on its own.
 - A newline after `then`, `do`, `else`, or `yield` is layout. `yield` takes one expression;
   expression `else` takes one expression, while statement `else` and
   `let ... else` take one statement or their permitted brace body. Multiple

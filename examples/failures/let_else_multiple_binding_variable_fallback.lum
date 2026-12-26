@@ -1,0 +1,15 @@
+# FAIL_REGEX:
+# invalid_let_else_fallback at .*: let else fallback for 2 bindings \('a', 'c'\) must exit control flow; a value can replace only one binding.*
+
+# A value cannot be split across two bindings, even when its fields match.
+fn choose(left Str?, right Str?) {
+    defaults = {
+        a: "fallback a"
+        c: "fallback c"
+    }
+    let {
+        a <- left
+        c <- right
+    } else defaults
+    println(a, c)
+}

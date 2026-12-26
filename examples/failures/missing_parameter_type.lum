@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# parameter 'value' needs a type; only a local function may omit parameter types.*
+
+# Top-level functions keep explicit parameter types; only a local function
+# infers them from its calls.
+fn double(value) -> Int = value * 2
+
+fn main {
+    println(double(2))
+}

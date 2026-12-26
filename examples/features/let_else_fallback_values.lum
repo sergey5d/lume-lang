@@ -3,13 +3,14 @@
 # scalar fallback
 # arrow present
 # arrow fallback
-# record Ada 3
-# record fallback1 fallback2
+# renamed Ada
+# renamed Unknown
 # pair Ada 3
 # pair positional1 positional2
-# new new1 new2
+# whole Ada 3
+# whole fallback1 fallback2
 # grouped left right
-# grouped a fallback c fallback
+# grouped missing
 
 class SomeClass {
     field1 Str
@@ -26,12 +27,10 @@ fn arrow(value Str?) -> Str {
     item
 }
 
-fn recordFallback(value Any) -> Str {
-    let SomeClass { field1, field2 as length } = value else {
-        field1: "fallback1"
-        length: "fallback2"
-    }
-    field1 + " " + length
+# A rename still introduces one binding, so one value replaces it.
+fn renamed(value Any) -> Str {
+    let SomeClass { field1 as label } = value else "Unknown"
+    label
 }
 
 fn pairFallback(value Pair[Str, Str]?) -> Str {
@@ -39,23 +38,19 @@ fn pairFallback(value Pair[Str, Str]?) -> Str {
     pair.first + " " + pair.second
 }
 
-fn contextualNewFallback(value Any) -> Str {
-    let SomeClass { field1, field2 as length } = value else {
-        field1 = "new1"
-        length = "new2"
-        { field1: field1, length: length }
-    }
-    field1 + " " + length
+# Several bindings: select a complete value first, then destructure it.
+fn whole(value Any) -> Str {
+    let whole SomeClass = value else SomeClass("fallback1", "fallback2")
+    let { field1, field2 } = whole
+    field1 + " " + field2
 }
 
+# A grouped extraction with several bindings exits instead.
 fn grouped(left Str?, right Str?) -> Str {
     let {
         a <- left
         c <- right
-    } else {
-        a: "a fallback"
-        c: "c fallback"
-    }
+    } else return "missing"
     a + " " + c
 }
 
@@ -67,11 +62,12 @@ fn main {
 
     present Any = SomeClass("Ada", "3")
     missing Any = 0
-    println("record", recordFallback(present))
-    println("record", recordFallback(missing))
+    println("renamed", renamed(present))
+    println("renamed", renamed(missing))
     println("pair", pairFallback(Some(Pair("Ada", "3"))))
     println("pair", pairFallback(None))
-    println("new", contextualNewFallback(missing))
+    println("whole", whole(present))
+    println("whole", whole(missing))
 
     println("grouped", grouped(Some("left"), Some("right")))
     println("grouped", grouped(Some("unused"), None))

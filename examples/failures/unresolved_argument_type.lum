@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# the type of this argument is not known here, and local function 'size' does not call 'items' with arguments of known types, so 'items' cannot be inferred; write the type of 'items' or of the argument
+
+# A lambda without parameter types has no type of its own. The helper could
+# learn it from how the body calls `items`, but this body never calls it.
+fn run -> Int {
+    fn size(items) -> Int = items.size
+    size(index => index + 1)
+}
+
+fn main {
+    println(run())
+}

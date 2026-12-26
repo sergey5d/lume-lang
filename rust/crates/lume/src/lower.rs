@@ -1060,6 +1060,9 @@ struct FunctionLowerer<'a> {
     capture_sources: HashMap<String, CaptureSource>,
     capture_locals: HashMap<String, ir::LocalId>,
     closure_captures: Vec<ir::Operand>,
+    /// Declared parameters of the local functions bound in this frame, so a
+    /// call through the name can order named arguments like a top-level call.
+    local_function_specs: HashMap<ir::LocalId, Vec<ExpectedArgSpec>>,
     this_local: Option<ir::LocalId>,
     loop_exits: Vec<ir::BlockId>,
     loop_continues: Vec<ir::BlockId>,
@@ -1072,6 +1075,9 @@ struct FunctionLowerer<'a> {
 struct CaptureSource {
     operand: ir::Operand,
     ty: ir::Type,
+    /// Set when the captured value is a local function, carrying its
+    /// declared parameters into the closure that calls it.
+    local_function_specs: Option<Vec<ExpectedArgSpec>>,
 }
 
 #[derive(Debug, Clone)]
@@ -1181,6 +1187,7 @@ impl<'a> FunctionLowerer<'a> {
             capture_sources: HashMap::new(),
             capture_locals: HashMap::new(),
             closure_captures: Vec::new(),
+            local_function_specs: HashMap::new(),
             this_local: None,
             loop_exits: Vec::new(),
             loop_continues: Vec::new(),
@@ -1655,6 +1662,21 @@ impl<'a> FunctionLowerer<'a> {
         };
         let local_id = self.add_local(function.name.clone(), ty, false, ir::LocalKind::Binding);
         self.current_scope().insert(function.name.clone(), local_id);
+        let specs = function
+            .params
+            .iter()
+            .map(|param| ExpectedArgSpec {
+                name: Some(param.name.clone()),
+                ty: param
+                    .ty
+                    .as_ref()
+                    .map(|ty| self.lower_type_ref(ty))
+                    .unwrap_or(ir::Type::Unknown),
+                variadic: param.variadic,
+                default: None,
+            })
+            .collect();
+        self.local_function_specs.insert(local_id, specs);
 
         let closure = self.lower_nested_function_decl(function);
         if let ir::RValue::Closure {
@@ -2152,11 +2174,25 @@ impl<'a> FunctionLowerer<'a> {
                     .get(local.0)
                     .map(|local| local.ty.clone())
                     .unwrap_or(ir::Type::Unknown);
+                // A local function declared here carries its parameters; one
+                // captured from an enclosing frame forwards them. A binding
+                // that shadows a capture is neither.
+                let local_function_specs =
+                    self.local_function_specs.get(local).cloned().or_else(|| {
+                        (self.capture_locals.get(name) == Some(local))
+                            .then(|| {
+                                self.capture_sources
+                                    .get(name)
+                                    .and_then(|source| source.local_function_specs.clone())
+                            })
+                            .flatten()
+                    });
                 sources.insert(
                     name.clone(),
                     CaptureSource {
                         operand: ir::Operand::Copy(Box::new(ir::Place::Local(*local))),
                         ty,
+                        local_function_specs,
                     },
                 );
             }
@@ -2172,6 +2208,7 @@ impl<'a> FunctionLowerer<'a> {
                         .get(this_local.0)
                         .map(|local| local.ty.clone())
                         .unwrap_or(ir::Type::Unknown),
+                    local_function_specs: None,
                 });
         }
         sources
@@ -2423,28 +2460,9 @@ impl<'a> FunctionLowerer<'a> {
             })
             .collect::<Vec<_>>();
 
-        let expected = if bindings.len() == 1 {
-            Some(bindings[0].ty.clone())
-        } else {
-            let tail = block
-                .statements
-                .last()
-                .and_then(|statement| match statement {
-                    Stmt::Expr(statement) => Some(&statement.expr),
-                    _ => None,
-                });
-            match tail {
-                Some(Expr::RecordLiteral { .. }) => Some(ir::Type::Record(
-                    bindings
-                        .iter()
-                        .map(|binding| ir::NamedType {
-                            name: binding.name.clone(),
-                            ty: binding.ty.clone(),
-                        })
-                        .collect(),
-                )),
-                _ => None,
-            }
+        let expected = match bindings {
+            [binding] => Some(binding.ty.clone()),
+            _ => None,
         };
         let value = self.lower_block_value_with_expected(block, expected.as_ref());
 
@@ -2466,6 +2484,8 @@ impl<'a> FunctionLowerer<'a> {
             return;
         }
 
+        // The checker only lets a value fallback through for exactly one
+        // binding; with several bindings the fallback must exit above.
         if let [binding] = bindings {
             self.push_statement(ir::Statement {
                 span: Some(block.span),
@@ -2474,24 +2494,6 @@ impl<'a> FunctionLowerer<'a> {
                     value: ir::RValue::Use(value),
                 },
             });
-        } else {
-            for binding in bindings {
-                let field = self.emit_temp_from_rvalue(
-                    ir::RValue::Field {
-                        base: value.clone(),
-                        name: binding.name.clone(),
-                    },
-                    binding.ty.clone(),
-                    Some(block.span),
-                );
-                self.push_statement(ir::Statement {
-                    span: Some(block.span),
-                    kind: ir::StatementKind::Assign {
-                        target: ir::Place::Local(binding.local),
-                        value: ir::RValue::Use(field),
-                    },
-                });
-            }
         }
         self.terminate(ir::Terminator::goto(continue_block));
     }
@@ -8049,6 +8051,9 @@ impl<'a> FunctionLowerer<'a> {
 
         match callee {
             Expr::Identifier { name, .. } => {
+                if let Some(specs) = self.local_function_arg_specs(name) {
+                    return Some(specs.iter().cloned().map(Some).collect());
+                }
                 if name == "assert" {
                     return Some(vec![
                         Some(ExpectedArgSpec {
@@ -8202,6 +8207,28 @@ impl<'a> FunctionLowerer<'a> {
         }
 
         None
+    }
+
+    /// The declared parameters of the local function `name` refers to, when
+    /// it is one declared in this frame or captured from an enclosing one.
+    fn local_function_arg_specs(&self, name: &str) -> Option<&Vec<ExpectedArgSpec>> {
+        let inherited = || {
+            self.capture_sources
+                .get(name)
+                .and_then(|source| source.local_function_specs.as_ref())
+        };
+        match self.lookup_scoped_local(name) {
+            Some(local) => self.local_function_specs.get(&local).or_else(|| {
+                (self.capture_locals.get(name) == Some(&local))
+                    .then(inherited)
+                    .flatten()
+            }),
+            None => self
+                .capture_sources
+                .contains_key(name)
+                .then(inherited)
+                .flatten(),
+        }
     }
 
     fn constructor_expected_arg_specs(

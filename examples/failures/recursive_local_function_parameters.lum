@@ -1,0 +1,12 @@
+# FAIL_REGEX:
+# local function 'countDown' calls itself, so its parameter types cannot be inferred from each use; write the type of 'n'
+
+# Recursion needs the parameter types written, even when they never change.
+fn run -> Int {
+    fn countDown(n) -> Int = if n == 0 then 0 else countDown(n - 1)
+    countDown(3)
+}
+
+fn main {
+    println(run())
+}

@@ -10,19 +10,23 @@ fn shapeBlock(flag Bool) -> { x Int } {
     if flag then { x: 1 } else { x: 2 }
 }
 
+# A brace closes the branch: an operation on the result binds the if first
+# (or parenthesizes it; see examples/features/if_expression_grouping.lum).
 fn arithmeticExpression(flag Bool) -> Int =
-    if flag then { 40 } + 2 else { 0 }
+    if flag { 40 + 2 } else { 2 }
 
 fn arithmeticBlock(flag Bool) -> Int {
-    if flag then { 40 } + 2 else { 0 }
+    base = if flag { 40 } else { 0 }
+    base + 2
 }
 
 fn elseContinuation(flag Bool) -> Int {
-    if flag then { 1 } else { 40 } + 2
+    if flag { 1 } else { 40 + 2 }
 }
 
 fn memberContinuation(flag Bool) -> Int {
-    if flag then { x: 1 }.x else { x: 2 }.x
+    chosen = if flag then { x: 1 } else { x: 2 }
+    chosen.x
 }
 
 fn nestedBlock(first Bool, second Bool) -> { x Int } {
@@ -43,7 +47,7 @@ fn main {
     assert(shapeBlock(true).x == 1)
     assert(shapeBlock(false).x == 2)
     assert(arithmeticBlock(true) == 42)
-    assert(arithmeticBlock(false) == 0)
+    assert(arithmeticBlock(false) == 2)
     assert(elseContinuation(false) == 42)
     assert(memberContinuation(true) == 1)
     assert(memberContinuation(false) == 2)

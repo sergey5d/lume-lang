@@ -32,9 +32,9 @@ fn main {
     println(value)
 
     candidate Any = {}
-    let Summary { count, label } = candidate else
-        { count: 10, label: "fallback" }
-    println(count, label)
+    let summary Summary = candidate else
+        Summary(10, "fallback")
+    println(summary.count, summary.label)
 
     if false {
         println("then")

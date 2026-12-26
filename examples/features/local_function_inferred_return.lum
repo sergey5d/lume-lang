@@ -1,0 +1,50 @@
+# EXPECT:
+# true false
+# one none
+# negative zero positive
+# shouting
+# x HI
+
+module examples/features/local_function_inferred_return
+
+# A local function may write `_` as its return type; the compiler infers the
+# type from the body. Its callers sit right next to it, so nothing is hidden.
+fn lookup(id Int) -> Str? = if id == 1 then Some("one") else None
+
+class Handler {
+    fn shouldRetry(status Int, attempts Int) -> Bool {
+        fn policy(code Int) -> _ = {
+            retryable: code == 429
+            limit: 3
+        }
+
+        rule = policy(status)
+        rule.retryable && attempts < rule.limit
+    }
+}
+
+fn main {
+    # Inference adds and removes nothing: find returns exactly Str?.
+    fn find(id Int) -> _ = lookup(id)
+
+    # Block bodies join every reachable return with the final expression.
+    fn classify(n Int) -> _ {
+        if n < 0 {
+            return "negative"
+        }
+        if n == 0 then return "zero"
+        "positive"
+    }
+
+    fn pairUp(a Int, b Str) -> _ = Pair(a, b)
+
+    fn shout(text Str) -> _ {
+        println("shouting")
+        text.toUpper()
+    }
+
+    println(Handler().shouldRetry(429, 1), Handler().shouldRetry(500, 1))
+    println(find(1) ?? "none", find(2) ?? "none")
+    println(classify(-5), classify(0), classify(7))
+    println(pairUp(1, "x").second, shout("hi"))
+}

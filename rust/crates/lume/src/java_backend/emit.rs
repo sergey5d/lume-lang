@@ -4431,61 +4431,18 @@ impl<'a> SourceBodyEmitter<'a> {
             return None;
         };
 
-        if let [(name, java_name, ty)] = materialized.as_slice() {
-            let value = self
-                .emit_expr_against(&tail.expr, &active_fallback_bindings, ty)
-                .or_else(|| self.emit_expr(&tail.expr, &active_fallback_bindings))?;
-            out.push_str(&fallback_indent);
-            out.push_str(java_name);
-            out.push_str(" = ");
-            out.push_str(&value);
-            out.push_str(";\n");
-            let _ = name;
-        } else {
-            let expected = match &tail.expr {
-                core::Expr::RecordLiteral { .. } => ir::Type::Record(
-                    materialized
-                        .iter()
-                        .map(|(name, _, ty)| ir::NamedType {
-                            name: name.clone(),
-                            ty: ty.clone(),
-                        })
-                        .collect(),
-                ),
-                _ => self.expr_type_with_binding_types(
-                    &tail.expr,
-                    &active_fallback_bindings,
-                    &active_fallback_types,
-                )?,
-            };
-            let value = self
-                .emit_expr_against(&tail.expr, &active_fallback_bindings, &expected)
-                .or_else(|| self.emit_expr(&tail.expr, &active_fallback_bindings))?;
-            let fallback_value =
-                self.synthetic_name("letFallback", "letFallback", statement.span.start);
-            out.push_str(&fallback_indent);
-            out.push_str("var ");
-            out.push_str(&fallback_value);
-            out.push_str(" = ");
-            out.push_str(&value);
-            out.push_str(";\n");
-            for (name, java_name, ty) in &materialized {
-                let access = if matches!(expected, ir::Type::Record(_)) {
-                    format!(
-                        "(({}) ((lume.core.LumeShape) {fallback_value}).get({}))",
-                        self.names.value_type(ty),
-                        java_string_literal(name)
-                    )
-                } else {
-                    format!("{fallback_value}.{}()", java_member_name(name))
-                };
-                out.push_str(&fallback_indent);
-                out.push_str(java_name);
-                out.push_str(" = ");
-                out.push_str(&access);
-                out.push_str(";\n");
-            }
-        }
+        // The checker admits a value fallback only for exactly one binding.
+        let [(_, java_name, ty)] = materialized.as_slice() else {
+            return None;
+        };
+        let value = self
+            .emit_expr_against(&tail.expr, &active_fallback_bindings, ty)
+            .or_else(|| self.emit_expr(&tail.expr, &active_fallback_bindings))?;
+        out.push_str(&fallback_indent);
+        out.push_str(java_name);
+        out.push_str(" = ");
+        out.push_str(&value);
+        out.push_str(";\n");
         out.push_str(indent);
         out.push_str("}\n");
 

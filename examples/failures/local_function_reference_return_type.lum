@@ -1,0 +1,14 @@
+# FAIL_REGEX:
+# local function 'identity' returns 'Int' when its parameters are \(Int\), but this use expects 'fn\(Int\) -> Bool', which returns 'Bool'
+
+# The expected type fixes the parameters; the body still decides the return
+# type, and `x` with `x Int` is `Int`, not `Bool`.
+fn run -> Bool {
+    fn identity(x) -> _ = x
+    g fn(Int) -> Bool = identity
+    g(1)
+}
+
+fn main {
+    println(run())
+}

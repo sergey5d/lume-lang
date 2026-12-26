@@ -1,0 +1,30 @@
+# EXPECT:
+# Some(3)
+# None
+# Some(3)
+# None
+# Some(7)
+# None
+
+module examples/features/try_grouping
+
+# `try` next to a binary operator needs explicit grouping (issue 69).
+# `(try a) + b` unwraps first; `try (a + b)` unwraps the result.
+
+fn risky(value Int?) -> Int? {
+    fn inner -> Int? = Some((try value) + 1)
+    inner()
+}
+
+fn total(a Int?, b Int?) -> Int? = Some((try a) + try b)
+
+fn pick(flag Bool, a Int?, b Int?) -> Int? = Some(try (if flag then a else b))
+
+fn main {
+    println(risky(Some(2)))
+    println(risky(None))
+    println(total(Some(1), Some(2)))
+    println(total(Some(1), None))
+    println(pick(true, Some(7), None))
+    println(pick(false, Some(7), None))
+}

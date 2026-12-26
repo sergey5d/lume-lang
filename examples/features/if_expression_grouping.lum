@@ -1,0 +1,17 @@
+# EXPECT:
+# 42 2
+# YES no
+# 1 2
+
+# A brace closes an if branch, so an operation on the whole if is written
+# with parentheses, or moved into the branches.
+fn total(flag Bool) -> Int = (if flag { 40 } else { 0 }) + 2
+
+fn label(flag Bool) -> Str = (if flag { "yes" } else { "no" }).toUpper()
+
+fn main {
+    println(total(true), total(false))
+    println(label(true), label(false).toLower())
+    # An unbraced short branch is an ordinary expression: the else branch is 2 + 1.
+    println(if true then 1 else 2 + 1, (if true then 1 else 2) + 1)
+}
