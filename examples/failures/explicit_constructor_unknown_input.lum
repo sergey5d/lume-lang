@@ -1,0 +1,15 @@
+# FAIL_REGEX:
+# no constructor of class 'User' has an input named 'name'
+
+# An explicit `new` defines the accepted input names; stored field names do not.
+class User {
+    name Str
+
+    new(rawName Str) {
+        this.name = rawName.trim()
+    }
+}
+
+fn main {
+    _ = User(name: "Ada")
+}

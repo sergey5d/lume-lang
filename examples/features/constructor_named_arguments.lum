@@ -1,0 +1,111 @@
+# EXPECT:
+# localhost 443 false
+# localhost 443 false
+# localhost 443 false
+# localhost 443 false
+# localhost 443 false
+# 1 2
+# 5 0
+# 5
+# 3
+# Ada x
+# Bob t
+# Anonymous anon
+# eval second
+# eval first
+# 1 2
+# b []
+# c [1,2]
+
+module examples/features/constructor_named_arguments
+
+# Parenthesized construction takes the same arguments as a call: positional,
+# named, or a positional prefix followed by named arguments. Labels resolve
+# against the constructor inputs: the explicit `new` parameters when a class
+# declares one, otherwise the public construction fields in declaration order.
+class Connection {
+    host Str
+    port Int = 443
+    secure Bool = true
+}
+
+shape Point {
+    x Int
+    y Int = 0
+}
+
+class User {
+    name Str
+    tag Str = "none"
+
+    new(rawName Str, tag Str = "x") {
+        this.name = rawName.trim()
+        this.tag = tag
+    }
+
+    new() = this(tag: "anon", rawName: "Anonymous")
+}
+
+class Ordered {
+    first Int
+    second Int
+}
+
+class Bag {
+    label Str
+    items [Int] = []
+
+    new(label Str, items [Int] vararg) {
+        this.label = label
+        this.items = items
+    }
+}
+
+fn trace(label Str, value Int) -> Int {
+    println("eval ${label}")
+    return value
+}
+
+fn main {
+    a = Connection("localhost", 443, false)
+    b = Connection("localhost", secure: false)
+    c = Connection(secure: false, host: "localhost")
+    d = Connection { host: "localhost", secure: false }
+    e Connection = new("localhost", secure: false)
+    for conn <- [a, b, c, d, e] {
+        println("${conn.host} ${conn.port} ${conn.secure}")
+    }
+
+    p = Point(y: 2, x: 1)
+    println("${p.x} ${p.y}")
+    q Point = new(x: 5)
+    println("${q.x} ${q.y}")
+
+    # Union payloads name their fields too.
+    s Int? = Some(value: 5)
+    println(s ?? 0)
+    r Result[Int, Str] = Ok(value: 3)
+    match r {
+        case Ok { value } => println(value)
+        case _ => println("error")
+    }
+
+    # Explicit constructors expose their parameter names, and `this(...)`
+    # delegates with the same argument rules.
+    u1 = User(rawName: " Ada ")
+    println("${u1.name} ${u1.tag}")
+    u2 = User(" Bob ", tag: "t")
+    println("${u2.name} ${u2.tag}")
+    u3 = User()
+    println("${u3.name} ${u3.tag}")
+
+    # Arguments are evaluated once, in written order, even when labels reorder them.
+    o = Ordered(second: trace("second", 2), first: trace("first", 1))
+    println("${o.first} ${o.second}")
+
+    # A variadic constructor still collects positional arguments; by name it is empty.
+    named = Bag(label: "b")
+    println("${named.label} ${named.items}")
+    bag = Bag("c", 1, 2)
+    println("${bag.label} ${bag.items}")
+}

@@ -2296,6 +2296,11 @@ mod tests {
                 "mixin constructors ok\n",
             ),
             (
+                "examples/features/constructor_named_arguments.lum",
+                "examples.features.constructor_named_arguments.Constructor_named_argumentsMain",
+                "localhost 443 false\nlocalhost 443 false\nlocalhost 443 false\nlocalhost 443 false\nlocalhost 443 false\n1 2\n5 0\n5\n3\nAda x\nBob t\nAnonymous anon\neval second\neval first\n1 2\nb []\nc [1,2]\n",
+            ),
+            (
                 "examples/features/mixins.lum",
                 "examples.mixins.MixinsMain",
                 "mixins ok\n",

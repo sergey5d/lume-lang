@@ -1,0 +1,6 @@
+# FAIL_REGEX:
+# no constructor of class 'Vector' has an input named 'value'
+
+fn main {
+    _ = Vector(value: 5)
+}

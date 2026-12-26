@@ -5029,7 +5029,7 @@ impl<'a> Checker<'a> {
             return Ty::Unknown;
         }
         let mut bound: Vec<Option<&crate::ast::CallArg>> = vec![None; decl.params.len()];
-        let mut complete = true;
+        let mut complete = self.check_argument_layout(args);
         let mut unknown_names = false;
         // Named arguments bind by declaration name and positional arguments
         // fill the remaining parameters in order, as for any declared
@@ -8439,21 +8439,34 @@ impl<'a> Checker<'a> {
             })
     }
 
-    fn reject_parenthesized_constructor_fields(
-        &mut self,
-        args: &[crate::ast::CallArg],
-        uses_brace_syntax: bool,
-        span: crate::source::Span,
-    ) -> bool {
-        if uses_brace_syntax || args.iter().all(|arg| arg.name.is_none()) {
-            return false;
+    /// Enforces the written order of call arguments shared by callables and
+    /// constructors: positional arguments form a prefix, and once a named
+    /// argument appears no further positional argument may follow. Shape
+    /// spreads arrive here expanded into named arguments. Returns false when
+    /// an error was reported, so callers can skip the count diagnostics that
+    /// would only repeat it.
+    fn check_argument_layout(&mut self, args: &[crate::ast::CallArg]) -> bool {
+        let mut ok = true;
+        let mut first_named: Option<&str> = None;
+        for arg in args {
+            if let Some(name) = &arg.name {
+                if first_named.is_none() {
+                    first_named = Some(name.as_str());
+                }
+                continue;
+            }
+            if let Some(named) = first_named {
+                self.add_error(
+                    "positional_after_named",
+                    format!(
+                        "positional argument follows the named argument '{named}'; write positional arguments first or give this one a name"
+                    ),
+                    arg.span,
+                );
+                ok = false;
+            }
         }
-        self.add_error(
-            "invalid_constructor_call",
-            "constructor parentheses accept positional arguments only; use braces for construction fields",
-            span,
-        );
-        true
+        ok
     }
 
     fn check_discarded_expr_in_statement(&mut self, expr: &Expr) {
@@ -8913,6 +8926,7 @@ impl<'a> Checker<'a> {
             );
             self.check_expr(call_arg_value_expr(arg));
         }
+        let layout_ok = self.check_argument_layout(args);
         let min_required = params
             .iter()
             .filter(|param| !param.variadic && !param.has_initializer)
@@ -8922,13 +8936,31 @@ impl<'a> Checker<'a> {
         } else {
             params.len()
         };
-        for (name, spread, span) in &arrangement.conflicts {
-            self.add_error(if *spread { "conflicting_shape_arguments" } else { "duplicate_argument" },
-                if *spread { format!("shape argument spreads both supply '{name}'; provide an explicit argument to choose its value") }
-                else { format!("parameter '{name}' is supplied more than once explicitly") }, *span);
+        for (name, spread, positional, span) in &arrangement.conflicts {
+            self.add_error(
+                if *spread {
+                    "conflicting_shape_arguments"
+                } else {
+                    "duplicate_argument"
+                },
+                if *spread {
+                    format!(
+                        "shape argument spreads both supply '{name}'; provide an explicit argument to choose its value"
+                    )
+                } else if *positional {
+                    format!("parameter '{name}' is supplied both positionally and by name")
+                } else {
+                    format!("parameter '{name}' is supplied more than once explicitly")
+                },
+                *span,
+            );
         }
         let argument_shape_valid = arrangement.overflow == 0 && arrangement.missing_required == 0;
-        if !argument_shape_valid && unknown_named_args.is_empty() {
+        if !argument_shape_valid
+            && unknown_named_args.is_empty()
+            && layout_ok
+            && arrangement.conflicts.is_empty()
+        {
             let prefix_message = args
                 .iter()
                 .all(|arg| arg.name.is_none())
@@ -9544,8 +9576,6 @@ impl<'a> Checker<'a> {
         }
         let sig = &instantiated_sig;
 
-        self.reject_parenthesized_constructor_fields(args, uses_brace_syntax, span);
-
         if is_builtin_primitive_type_name(&sig.name) {
             let help = match sig.name.as_str() {
                 "Int" => "use value.toInt() for Float input or Int.parse(text) for string input",
@@ -9674,6 +9704,35 @@ impl<'a> Checker<'a> {
                         return ret;
                     }
                 }
+            } else if !visible.is_empty() {
+                let unknown = args
+                    .iter()
+                    .filter(|arg| {
+                        arg.name.as_ref().is_some_and(|name| {
+                            visible
+                                .iter()
+                                .all(|ctor| ctor.params.iter().all(|param| param.name != *name))
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                if !unknown.is_empty() {
+                    for arg in &unknown {
+                        let name = arg.name.as_deref().unwrap_or("<unknown>");
+                        self.add_error(
+                            "unknown_argument_name",
+                            format!(
+                                "no constructor of {} '{}' has an input named '{name}'",
+                                type_kind_label(sig.kind),
+                                sig.name
+                            ),
+                            arg.span,
+                        );
+                    }
+                    for arg in args {
+                        self.check_expr(call_arg_value_expr(arg));
+                    }
+                    return ret;
+                }
             }
             let private = overloads
                 .iter()
@@ -9791,12 +9850,11 @@ impl<'a> Checker<'a> {
         args: &[crate::ast::CallArg],
         span: crate::source::Span,
     ) -> Ty {
+        let target_name = constructor_target_name(ret).unwrap_or("constructor");
         if args.iter().all(|arg| arg.name.is_none()) {
-            if let Some(message) = positional_constructor_prefix_message(
-                constructor_target_name(ret).unwrap_or("constructor"),
-                params,
-                args.len(),
-            ) {
+            if let Some(message) =
+                positional_constructor_prefix_message(target_name, params, args.len())
+            {
                 self.add_error("invalid_argument_count", message, span);
                 return materialize_type(ret);
             }
@@ -9879,8 +9937,75 @@ impl<'a> Checker<'a> {
             return self.capture_wildcards(ret);
         }
 
+        // Named and mixed construction: labels resolve against the
+        // constructor inputs, so each problem names the input involved.
+        let mut reported = !self.check_argument_layout(args);
+        let mut unknown_count = 0usize;
+        for arg in args.iter().filter(|arg| {
+            arg.name
+                .as_ref()
+                .is_some_and(|name| params.iter().all(|param| param.name != *name))
+        }) {
+            let name = arg.name.as_deref().unwrap_or("<unknown>");
+            self.add_error(
+                "unknown_argument_name",
+                format!("{target_name} has no construction input named '{name}'"),
+                arg.span,
+            );
+            self.check_expr(call_arg_value_expr(arg));
+            unknown_count += 1;
+            reported = true;
+        }
         let arrangement = arrange_constructor_args(params, args);
-        if arrangement.overflow > 0 || arrangement.missing_required > 0 {
+        for (name, spread, positional, conflict_span) in &arrangement.conflicts {
+            self.add_error(
+                if *spread {
+                    "conflicting_shape_arguments"
+                } else {
+                    "duplicate_argument"
+                },
+                if *spread {
+                    format!(
+                        "shape argument spreads both supply '{name}'; provide an explicit argument to choose its value"
+                    )
+                } else if *positional {
+                    format!(
+                        "construction input '{name}' is supplied both positionally and by name"
+                    )
+                } else {
+                    format!("construction input '{name}' is supplied more than once")
+                },
+                *conflict_span,
+            );
+            reported = true;
+        }
+        if arrangement.missing_required > 0 && unknown_count == 0 {
+            let missing = params
+                .iter()
+                .enumerate()
+                .filter(|(index, param)| {
+                    !param.variadic
+                        && !param.has_initializer
+                        && arrangement.slots[*index].is_empty()
+                })
+                .map(|(_, param)| format!("'{}'", param.name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            self.add_error(
+                "invalid_argument_count",
+                format!(
+                    "{target_name} construction is missing the required {} {missing}",
+                    if arrangement.missing_required == 1 {
+                        "input"
+                    } else {
+                        "inputs"
+                    }
+                ),
+                span,
+            );
+            reported = true;
+        }
+        if arrangement.overflow > unknown_count + arrangement.conflicts.len() && !reported {
             let min_required = params
                 .iter()
                 .filter(|param| !param.variadic && !param.has_initializer)
@@ -9965,7 +10090,7 @@ impl<'a> Checker<'a> {
         case: &EnumCaseSig,
         args: &[crate::ast::CallArg],
         span: crate::source::Span,
-        uses_brace_syntax: bool,
+        _uses_brace_syntax: bool,
         expected: &Ty,
     ) -> Ty {
         let (params, ret) = self.materialized_enum_case_signature_against(case, expected);
@@ -9979,7 +10104,6 @@ impl<'a> Checker<'a> {
             );
             return ret;
         }
-        self.reject_parenthesized_constructor_fields(args, uses_brace_syntax, span);
         self.check_constructor_signature(&params, &ret, args, span)
     }
 
@@ -15713,7 +15837,7 @@ fn positional_constructor_prefix_message(
         .map(|name| format!("the last supplied value initializes construction input '{name}'; "))
         .unwrap_or_else(|| "no construction inputs are supplied; ".to_string());
     Some(format!(
-        "positional construction for {target_name} with {arg_count} {} binds a declaration-order prefix: {supplied}required input '{}' remains unset because positional arguments do not skip defaulted input '{}'. Use {target_name} {{ {}: ... }} to omit the defaulted input, or pass the complete positional prefix.",
+        "positional construction for {target_name} with {arg_count} {} binds a declaration-order prefix: {supplied}required input '{}' remains unset because positional arguments do not skip defaulted input '{}'. Use a named argument such as {target_name}({}: ...) to omit the defaulted input, or pass the complete positional prefix.",
         if arg_count == 1 {
             "argument"
         } else {
@@ -15742,7 +15866,7 @@ fn positional_callable_prefix_message(
         .map(|name| format!("the last supplied value initializes parameter '{name}'; "))
         .unwrap_or_else(|| "no parameters are supplied; ".to_string());
     Some(format!(
-        "positional call to {callable_name} with {arg_count} {} binds a declaration-order prefix: {supplied}required parameter '{}' remains unset because positional arguments do not skip defaulted parameter '{}'. Use a named argument such as {callable_name}({} = ...), or pass the complete positional prefix.",
+        "positional call to {callable_name} with {arg_count} {} binds a declaration-order prefix: {supplied}required parameter '{}' remains unset because positional arguments do not skip defaulted parameter '{}'. Use a named argument such as {callable_name}({}: ...), or pass the complete positional prefix.",
         if arg_count == 1 {
             "argument"
         } else {
@@ -16386,7 +16510,8 @@ struct ArgArrangement<'a> {
     slots: Vec<Vec<&'a crate::ast::CallArg>>,
     overflow: usize,
     missing_required: usize,
-    conflicts: Vec<(String, bool, crate::source::Span)>,
+    /// `(input name, both values came from spreads, earlier value was positional, span)`
+    conflicts: Vec<(String, bool, bool, crate::source::Span)>,
 }
 
 fn arrange_param_args<'a>(
@@ -16414,6 +16539,7 @@ fn arrange_param_args<'a>(
                     conflicts.push((
                         name.clone(),
                         arg.from_shape_spread && slots[index][0].from_shape_spread,
+                        slots[index][0].name.is_none(),
                         arg.span,
                     ));
                 }
@@ -16490,6 +16616,7 @@ fn arrange_constructor_args<'a>(
                     conflicts.push((
                         name.clone(),
                         arg.from_shape_spread && slots[index][0].from_shape_spread,
+                        slots[index][0].name.is_none(),
                         arg.span,
                     ));
                 }
@@ -25072,10 +25199,11 @@ fn main() -> Unit {
         );
         let result = check_program(&program);
         assert!(
-            result
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "no_matching_overload"),
+            result.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "unknown_argument_name"
+                    && diagnostic.message
+                        == "no constructor of class 'Set' has an input named 'item'"
+            }),
             "{:#?}",
             result.diagnostics
         );
