@@ -5138,6 +5138,11 @@ Newline continuation:
 - Operators that require a right-hand expression may start that expression on
   the same line or the next indented line: `=`, `:=`, `+=`, `-=`, `*=`, `/=`,
   `%=`, and `<-`.
+- `if`, `while`, and `let ... else` conditions follow the same rules, so
+  `if try` on one line and `ready()` on the next are one condition, as are
+  `if !` and `ready()`. A condition that does not parse, such as
+  `if true && then ...`, is `expected_expression`; its body is dropped with
+  the statement and never runs on its own.
 - A newline after `then`, `do`, `else`, or `yield` is layout. `yield` takes one expression;
   expression `else` takes one expression, while statement `else` and
   `let ... else` take one statement or their permitted brace body. Multiple

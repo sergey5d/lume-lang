@@ -1,0 +1,37 @@
+# EXPECT:
+# None
+# positive
+# done
+
+module examples/features/condition_unary_newline_continuation
+
+# A unary prefix at the end of a line continues the condition onto the next
+# line, exactly as in any other expression (issue 77). Each guard below
+# behaves like its single-line form.
+fn ready -> Bool? = None
+
+fn guarded -> Int? {
+    if try
+    ready()
+    { return Some(2) }
+    Some(1)
+}
+
+fn check(value Int) -> Str {
+    if !
+    (value > 0)
+    { return "non-positive" }
+    if -
+        value < 0 then return "positive"
+    "zero"
+}
+
+fn main {
+    println(guarded())
+    println(check(3))
+    var remaining = 1
+    while !
+    (remaining == 0)
+    { remaining -= 1 }
+    println("done")
+}

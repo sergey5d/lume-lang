@@ -585,7 +585,10 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_if_stmt(&mut self) -> Option<IfStmt> {
         let start = self.consume_keyword(Keyword::If, "expected 'if'")?;
-        let mut parsed_clauses = self.parse_condition_clauses("if")?;
+        let Some(mut parsed_clauses) = self.parse_condition_clauses("if") else {
+            self.discard_condition_body();
+            return None;
+        };
         let (condition, condition_clauses) = if parsed_clauses.len() == 1 {
             match parsed_clauses.pop().expect("one condition clause") {
                 IfConditionClause::Expr(condition) => (Some(condition), Vec::new()),
@@ -639,7 +642,10 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_while_stmt(&mut self) -> Option<WhileStmt> {
         let start = self.consume_keyword(Keyword::While, "expected 'while'")?;
-        let condition_clauses = self.parse_condition_clauses("while")?;
+        let Some(condition_clauses) = self.parse_condition_clauses("while") else {
+            self.discard_condition_body();
+            return None;
+        };
         self.skip_newlines();
         let body = if self.match_keyword(Keyword::Do) {
             self.parse_block_or_inline_stmt_body("do")?

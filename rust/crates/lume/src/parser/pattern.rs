@@ -202,10 +202,18 @@ impl<'a> Parser<'a> {
             type_path: self.type_path.clone(),
             nested_items: Vec::new(),
         };
-        let expr = parser.parse_expr()?;
+        // The slice parser's diagnostics are the only record of a malformed
+        // condition; a failure must still report them, and the caller then
+        // stands at the body so it can be discarded with the statement.
+        let expr = parser.parse_expr();
+        let consumed = parser.index;
         self.diagnostics.extend(parser.diagnostics);
-        self.index += parser.index;
-        Some(expr)
+        if expr.is_none() {
+            self.index = end;
+        } else {
+            self.index += consumed;
+        }
+        expr
     }
 
     pub(super) fn parse_match_guard_expr(&mut self) -> Option<Expr> {
