@@ -237,7 +237,7 @@ fn parseTotal(text Str) -> Result[Int, Str] {
 }
 
 fn increase(value Either[Str, Int]) -> Either[Str, Int] {
-    let number <- value else return value
+    number = value ?? return value
     Right(number + 1)
 }
 

@@ -109,7 +109,7 @@ else if count == 1 then println("one")
 else println("many")
 
 label = if active then "enabled" else "disabled"
-while pending do processNext()
+for pending do processNext()
 for item &lt;- items do process(item)</code></pre>
 
         <h2 id="patterns">Pattern matching and destructuring</h2>
@@ -142,9 +142,9 @@ scores [Str: Int] = ["Ada": 10, "Grace": 12]
 emptyNames [Str] = []
 emptyScores [Str: Int] = []</code></pre>
         <p>Higher-order methods accept explicit lambdas or compatible function and bound-method references. A lambda uses <code>=&gt;</code> and may use a block body.</p>
-        <pre><code>lengths = names.map(name => name.size())
+        <pre><code>lengths = names.map(name => name.size)
 labels = names.map(name => {
-    upper = name.upper()
+    upper = name.toUpper()
     "$upper!"
 })</code></pre>
 
