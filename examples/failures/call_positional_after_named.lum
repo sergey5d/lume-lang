@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# positional argument follows the named argument 'b'; write positional arguments first or give this one a name
+
+fn f(a Int, b Int) -> Int = a * 10 + b
+
+fn main {
+    println(f(b: 2, 1))
+}

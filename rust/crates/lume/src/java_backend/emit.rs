@@ -9897,26 +9897,40 @@ impl<'a> SourceBodyEmitter<'a> {
         if source_spans == call.ordered_arg_spans {
             return None;
         }
-        let ordered_positions = source_spans
+        if source_spans
             .iter()
-            .map(|source| {
-                call.ordered_arg_spans
-                    .iter()
-                    .position(|ordered| ordered == source)
-            })
-            .collect::<Option<Vec<_>>>()?;
+            .any(|source| !call.ordered_arg_spans.contains(source))
+        {
+            return None;
+        }
         let variadic_index = call
             .param_specs
             .iter()
             .position(|spec| spec.as_ref().is_some_and(|spec| spec.variadic));
-        let source_specs = ordered_positions
+        // Each source argument binds a parameter: a named argument by its
+        // label, a positional one by its place in the positional prefix. The
+        // index among the supplied arguments would be wrong as soon as a
+        // defaulted parameter is omitted.
+        let mut positional = 0usize;
+        let source_specs = args
             .iter()
-            .map(|position| {
+            .map(|arg| {
+                let index = match &arg.name {
+                    Some(name) => call.param_specs.iter().position(|spec| {
+                        spec.as_ref()
+                            .is_some_and(|spec| spec.name.as_deref() == Some(name.as_str()))
+                    })?,
+                    None => {
+                        let index = positional;
+                        positional += 1;
+                        index
+                    }
+                };
                 call.param_specs
-                    .get(*position)
+                    .get(index)
                     .or_else(|| {
                         variadic_index
-                            .filter(|variadic| position >= variadic)
+                            .filter(|variadic| index >= *variadic)
                             .and_then(|variadic| call.param_specs.get(variadic))
                     })?
                     .as_ref()

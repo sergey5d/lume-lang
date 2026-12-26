@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# construction input 'host' is supplied both positionally and by name
+
+class Connection {
+    host Str
+    port Int = 443
+}
+
+fn main {
+    _ = Connection("h", host: "x")
+}

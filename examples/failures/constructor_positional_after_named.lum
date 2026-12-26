@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# positional argument follows the named argument 'port'; write positional arguments first or give this one a name
+
+class Connection {
+    host Str
+    port Int = 443
+}
+
+fn main {
+    _ = Connection(port: 1, "h")
+}

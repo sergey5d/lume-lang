@@ -1,6 +1,0 @@
-# FAIL_REGEX:
-# constructor parentheses accept positional arguments only; use braces for construction fields
-
-fn main {
-    _ Int? = Some(value: 5)
-}

@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# Connection construction is missing the required input 'host'
+
+class Connection {
+    host Str
+    port Int = 443
+}
+
+fn main {
+    _ = Connection(port: 1)
+}

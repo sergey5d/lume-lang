@@ -8054,6 +8054,21 @@ impl<'a> FunctionLowerer<'a> {
                 if let Some(specs) = self.local_function_arg_specs(name) {
                     return Some(specs.iter().cloned().map(Some).collect());
                 }
+                // `this(...)` inside a constructor delegates to another
+                // constructor of the owner, so its labels resolve against the
+                // owner's constructor inputs like any other construction call.
+                if name == "this"
+                    && self.function().name == "new"
+                    && matches!(self.function().kind, ir::FunctionKind::Method { .. })
+                    && let Some(owner) = self.lexical_owner_name()
+                {
+                    return self.constructor_expected_arg_specs(
+                        &owner,
+                        ordered_args,
+                        expected,
+                        explicit_type_args,
+                    );
+                }
                 if name == "assert" {
                     return Some(vec![
                         Some(ExpectedArgSpec {

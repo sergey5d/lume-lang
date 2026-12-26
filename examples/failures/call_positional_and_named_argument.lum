@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# parameter 'a' is supplied both positionally and by name
+
+fn f(a Int, b Int) -> Int = a * 10 + b
+
+fn main {
+    println(f(1, a: 2))
+}

@@ -1298,7 +1298,7 @@ Type { field }                   # named construction with field punning
 {}                               # Unit
 object { ... }                   # anonymous object value, not a constructor call
 object with Interface { ... }
-new(value, other)                # positional construction; parentheses, not braces
+new(value, other)                # parenthesized construction: positional, named or mixed
 ```
 
 - A leading labeled field or spread selects construction; otherwise bare braces
@@ -1417,7 +1417,9 @@ box = Box[Int] { value }
 qualifiedBox = models.Box[Int] { value }
 ```
 
-**Positional construction** `Type(...)` and `new(...)` fill inputs in a known
+**Parenthesized construction** `Type(...)` and `new(...)` takes the same
+arguments as a call: positional arguments, named arguments, or a positional
+prefix followed by named arguments. Positional arguments fill inputs in a known
 order: explicit `new` inputs, visible class fields, or named-shape fields in
 declaration order, and an explicitly written anonymous schema in its written
 field order. `new(...)` needs a target with such an order: a class only through
@@ -1437,6 +1439,44 @@ save(new("Ada", 42))              # invalid when save expects a class; use User(
 unknown = new(1, 2)               # invalid: no concrete expected target
 user User = Pair("Ada", 10)       # invalid: Pair -> class
 ```
+
+Labels resolve against the same inputs: the parameters of the selected
+explicit `new`, otherwise the public construction fields. Named arguments may
+omit defaulted inputs anywhere and let a mixed call show what a later value
+controls. Union payloads such as `Some(value: 5)` and `this(...)` delegation
+follow the same rule. Supplied expressions are evaluated once, in written
+order, even when labels reorder them:
+
+```txt
+class Connection {
+    host Str
+    port Int = 443
+    secure Bool = true
+}
+
+a = Connection("localhost", 443, false)
+b = Connection("localhost", secure: false)
+c = Connection(secure: false, host: "localhost")
+d = Connection { host: "localhost", secure: false }
+e Connection = new("localhost", secure: false)    # all five are equal
+
+class User {
+    name Str
+    new(rawName Str) { this.name = rawName.trim() }
+    new() = this(rawName: "Anonymous")
+}
+
+user = User(rawName: " Ada ")     # stores "Ada"
+other = User(name: "Ada")         # invalid: no constructor has an input named 'name'
+```
+
+A label that names no input is `unknown_argument_name`; an input supplied
+twice, by two labels or positionally and by name, is `duplicate_argument`; a
+positional argument after a named one is `positional_after_named`; and a
+required input nobody supplies is `invalid_argument_count`. Overload
+resolution, defaults, visibility and `vararg` rules are unchanged. Brace
+construction, punning and spreads keep their own rules, and a bare identifier
+in `Type(x)` is positional.
 
 **Inputs.** Omitted inputs use their declared field or parameter defaults; every
 other input must be supplied, since primitive, optional, and collection types do
@@ -2213,6 +2253,7 @@ Rules:
 - Positional arguments bind a contiguous declaration-order prefix.
 - A positional call may stop only when every remaining parameter has a default.
 - Named calls may omit defaulted parameters anywhere; a named argument is written `name: value`.
+- Positional arguments come first. A positional argument after a named one is `positional_after_named`, and a parameter supplied positionally cannot be named again (`duplicate_argument`).
 - A variadic parameter may have a default vector value, written after `vararg`.
 
 The minimum positional arity is the position of the last required parameter.
@@ -2263,7 +2304,7 @@ report("ready", ...options, error: 5)  # same winner, different evaluation order
 
 For calls containing shape spreads:
 
-- Write positional inputs first. After the first named input or shape spread, explicit named inputs and shape spreads may be interleaved; no further positional inputs are allowed.
+- After the first named input or shape spread, explicit named inputs and shape spreads may be interleaved; no further positional inputs are allowed.
 - Explicit inputs take precedence over fields supplied by any spread. Duplicate explicit inputs are errors.
 - Two spreads supplying the same input conflict unless an explicit input, wherever it appears, chooses its value. Spread order never chooses a winner.
 - Every expanded field must name an accepted parameter. Ordinary defaults fill omitted parameters; missing required inputs remain errors.
@@ -2496,7 +2537,7 @@ cannot declare constructors.
 - A variadic constructor input can be supplied as one vector-valued named construction field.
 - `internal new(...)` is callable only from the same module; `private new(...)` is callable only from the declaring class.
 - Every constructor must initialize each field without a field initializer or delegate to another constructor.
-- `this(...)` delegates positionally; `this { field: value }` delegates by input name.
+- `this(...)` delegates with call arguments, positional, named or mixed, resolved against the target constructor's parameters; `this { field: value }` delegates by input name.
 - Delegating constructors use expression bodies, for example `new(label Str) = this { name: label }`.
 - Direct and indirect delegation cycles are rejected.
 - In a class declaration, `new(...)` declares a constructor. In expression position, `new(...)` performs contextual construction and does not delegate.

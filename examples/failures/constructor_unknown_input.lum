@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# Connection has no construction input named 'nope'
+
+class Connection {
+    host Str
+    port Int = 443
+}
+
+fn main {
+    _ = Connection(nope: 1)
+}

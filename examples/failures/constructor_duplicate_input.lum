@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# construction input 'host' is supplied more than once
+
+class Connection {
+    host Str
+    port Int = 443
+}
+
+fn main {
+    _ = Connection(host: "h", host: "x")
+}
