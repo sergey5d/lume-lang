@@ -10051,8 +10051,8 @@ fn main() -> Int {
     println(x4One.a, x4One.b)
     println(x4Full.a, x4Full.b)
     println(article.body, article.title)
-    println(connect(host = "example.com"))
-    println(client.connect(host = "example.com", port = 8443))
+    println(connect(host: "example.com"))
+    println(client.connect(host: "example.com", port: 8443))
     0
 }
 "#,
@@ -10168,8 +10168,8 @@ fn keep(first Int, second fn() -> Int) -> Int = first
 fn main() -> Int {
     callRecorder = Recorder {}
     combined = combine(
-        second = callRecorder.mark(2),
-        first = callRecorder.mark(1)
+        second: callRecorder.mark(2),
+        first: callRecorder.mark(1)
     )
     println(combined, callRecorder.values[0], callRecorder.values[1])
 
@@ -10206,8 +10206,8 @@ fn main() -> Int {
     namedReceiverRecorder = Recorder {}
     namedHarness = Harness(namedReceiverRecorder)
     namedResult = namedHarness.makeService().combine(
-        second = namedHarness.makeRequest(),
-        first = namedReceiverRecorder.mark(3)
+        second: namedHarness.makeRequest(),
+        first: namedReceiverRecorder.mark(3)
     )
     println(namedResult, namedReceiverRecorder.values[0],
         namedReceiverRecorder.values[1], namedReceiverRecorder.values[2],
@@ -10215,16 +10215,16 @@ fn main() -> Int {
 
     variadicRecorder = Recorder {}
     variadicResult = collect(
-        values = [variadicRecorder.mark(2), variadicRecorder.mark(3)],
-        prefix = variadicRecorder.mark(1)
+        values: [variadicRecorder.mark(2), variadicRecorder.mark(3)],
+        prefix: variadicRecorder.mark(1)
     )
     println(variadicResult, variadicRecorder.values[0],
         variadicRecorder.values[1], variadicRecorder.values[2])
 
     callbackRecorder = Recorder {}
     callbackResult = keep(
-        second = { => panic("callback must not run") },
-        first = callbackRecorder.mark(1)
+        second: { => panic("callback must not run") },
+        first: callbackRecorder.mark(1)
     )
     println(callbackResult, callbackRecorder.values[0])
     0

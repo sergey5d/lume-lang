@@ -4,5 +4,5 @@
 # Named arguments to a local function must use its declared parameter names.
 fn main {
     fn label(a, b) -> _ = a
-    println(label(c = 1, a = 2))
+    println(label(c: 1, a: 2))
 }

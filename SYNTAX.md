@@ -777,7 +777,7 @@ fn assert(condition Bool, message Str = "assert condition was false")
 ```
 
 The message is optional but not variadic. Normal positional and named-argument
-rules apply, so `assert(message = "not ready", condition = ready)` is valid,
+rules apply, so `assert(message: "not ready", condition: ready)` is valid,
 while unknown argument names and multiple message values are rejected.
 
 ## Use
@@ -1699,8 +1699,8 @@ Rules:
 - Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
   varies. Explicit parameters check their arguments as usual. Called through
   its own name, a local function binds arguments by declaration name like a
-  top-level function: `fn label(a, b) -> _ = a` gives `label(b = "str", a = 42)`
-  the value `42`, and `label(c = 1, a = 2)` is `unknown_argument_name`. A
+  top-level function: `fn label(a, b) -> _ = a` gives `label(b: "str", a: 42)`
+  the value `42`, and `label(c: 1, a: 2)` is `unknown_argument_name`. A
   value of function type, such as a lambda or a parameter typed
   `fn(Int, Str) -> Int`, carries no parameter names and binds by position
   only.
@@ -2212,7 +2212,7 @@ Rules:
 - Defaults may appear anywhere in a parameter list.
 - Positional arguments bind a contiguous declaration-order prefix.
 - A positional call may stop only when every remaining parameter has a default.
-- Named calls may omit defaulted parameters anywhere.
+- Named calls may omit defaulted parameters anywhere; a named argument is written `name: value`.
 - A variadic parameter may have a default vector value, written after `vararg`.
 
 The minimum positional arity is the position of the last required parameter.
@@ -2230,8 +2230,8 @@ fn connect(protocol Str = "https", host Str, port Int = 443) -> Connection = ...
 
 connect("https", "example.com")
 connect("https", "example.com", 8443)
-connect(host = "example.com")
-connect(host = "example.com", port = 8443)
+connect(host: "example.com")
+connect(host: "example.com", port: 8443)
 
 # Invalid: the argument initializes protocol, leaving host unset.
 # connect("example.com")
@@ -2257,8 +2257,8 @@ options = { error: 6, amount: 11d }
 report(...{ value: "ready", error: 5, amount: 10d })
 report("ready", ...options)
 report("ready", 5, ...options)          # explicit error wins
-report("ready", error = 5, ...options)  # explicit named error wins
-report("ready", ...options, error = 5)  # same winner, different evaluation order
+report("ready", error: 5, ...options)  # explicit named error wins
+report("ready", ...options, error: 5)  # same winner, different evaluation order
 ```
 
 For calls containing shape spreads:
@@ -2996,15 +2996,19 @@ add(1, 2)
 Named arguments:
 
 ```txt
-format(prefix = "item", value = 5)
+format(prefix: "item", value: 5)
 ```
+
+A named argument is written `name: value`, the same spelling as a construction
+field. `name = value` inside a call is an error (`named_argument_equals`): `=`
+binds a local name and never names an argument.
 
 Explicit argument expressions are evaluated exactly once in written source
 order. Their resulting values are then bound to parameters by position or name.
 For a member call, the receiver is evaluated before any argument expression:
 
 ```txt
-combine(second = mark(2), first = mark(1))
+combine(second: mark(2), first: mark(1))
 # evaluates mark(2), then mark(1), then calls combine(firstValue, secondValue)
 
 makeService().send(makeRequest())
@@ -4859,7 +4863,7 @@ expansion does not terminate. Division and remainder by zero panic.
 Rounded division and rescaling require an explicit scale and rounding mode:
 
 ```txt
-third = 1d.divide(3d, scale = 2, rounding = Rounding.HalfEven)
+third = 1d.divide(3d, scale: 2, rounding: Rounding.HalfEven)
 rounded = 2.345d.round(2, HalfUp)     # 2.35
 ```
 

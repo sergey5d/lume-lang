@@ -66,7 +66,7 @@ fn main {
     assert(lookup[1.00d]! == "found")
 
     assert(1d.divide(3d, 2, HalfEven) == 0.33d)
-    assert(1d.divide(3d, scale = 2, rounding = Rounding.Up) == 0.34d)
+    assert(1d.divide(3d, scale: 2, rounding: Rounding.Up) == 0.34d)
     assert(2.345d.round(2, HalfEven) == 2.34d)
     assert(2.355d.round(2, HalfEven) == 2.36d)
     assert((-2.345d).round(2, Floor) == -2.35d)

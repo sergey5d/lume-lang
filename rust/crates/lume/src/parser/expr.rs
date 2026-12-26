@@ -1785,9 +1785,24 @@ impl<'a> Parser<'a> {
                         span,
                     },
                 });
-            } else if self.at_data_name() && self.at_next(TokenKind::Eq) {
+            } else if self.at_data_name()
+                && (self.at_next(TokenKind::Colon) || self.at_next(TokenKind::Eq))
+            {
                 let (name, name_span) = self.expect_data_name("expected named argument")?;
-                self.consume(TokenKind::Eq, "expected '=' after argument name")?;
+                if self.at(TokenKind::Eq) {
+                    // The old `name = value` spelling: report it and keep the argument
+                    // named so later checks still see the call the author meant.
+                    self.diagnostics.push(Diagnostic::error(
+                        "named_argument_equals",
+                        format!(
+                            "a named argument is written '{name}: value', not '{name} = value'"
+                        ),
+                        name_span.cover(self.current_span()),
+                    ));
+                    self.advance();
+                } else {
+                    self.consume(TokenKind::Colon, "expected ':' after argument name")?;
+                }
                 let value = self.parse_expr()?;
                 let span = name_span.cover(value.span());
                 args.push(CallArg {

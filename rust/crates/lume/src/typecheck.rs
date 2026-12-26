@@ -16620,7 +16620,7 @@ fn format_factory_help_args(args: &[crate::ast::CallArg]) -> Option<String> {
                 .iter()
                 .map(|field| {
                     Some(format!(
-                        "{} = {}",
+                        "{}: {}",
                         field.name.as_ref()?,
                         format_help_expr(&field.value)
                     ))
@@ -16640,7 +16640,7 @@ fn format_factory_help_args(args: &[crate::ast::CallArg]) -> Option<String> {
     args.iter()
         .map(|arg| {
             Some(match &arg.name {
-                Some(name) => format!("{name} = {}", format_help_expr(&arg.value)),
+                Some(name) => format!("{name}: {}", format_help_expr(&arg.value)),
                 None => format_help_expr(&arg.value),
             })
         })
@@ -17271,13 +17271,13 @@ fn main {
             r#"
 fn consume(values [[Int]]) -> Unit = {}
 fn main() -> Unit {
-    nested [[Int]] = Vector.fill(value = [], length = 2)
-    generated Array[[Int]] = Array.generate(generator = (index => []), length = 2)
-    conditional [Int]? = Option.when(value = [], condition = true)
-    copied [Int] = Vector.from(values = [])
+    nested [[Int]] = Vector.fill(value: [], length: 2)
+    generated Array[[Int]] = Array.generate(generator: (index => []), length: 2)
+    conditional [Int]? = Option.when(value: [], condition: true)
+    copied [Int] = Vector.from(values: [])
     consume(Vector.generate(2, index => []))
     println(1, true, nested)
-    print(value = [1, true])
+    print(value: [1, true])
 }
 "#,
         );
@@ -17288,12 +17288,12 @@ fn main() -> Unit {
     #[test]
     fn ordinary_stdlib_calls_validate_names_counts_and_types() {
         for source in [
-            "fn main() -> Unit { Vector.fill(misspelled = 1, value = 2) }",
+            "fn main() -> Unit { Vector.fill(misspelled: 1, value: 2) }",
             "fn main() -> Unit { Vector.generate(1) }",
             "fn main() -> Unit { Vector.fill(\"bad\", 2) }",
             "fn main() -> Unit { Option.when(1, 2) }",
-            "fn main() -> Unit { panic(misspelled = 1) }",
-            "fn main() -> Unit { println(misspelled = 1) }",
+            "fn main() -> Unit { panic(misspelled: 1) }",
+            "fn main() -> Unit { println(misspelled: 1) }",
         ] {
             let checked = check_program(&parse_inline(source));
             assert!(
@@ -18995,11 +18995,11 @@ fn consume(first Int, second Str = "default") -> Int = first
 fn main() {
     options = { first: "ignored", second: "spread" }
     consume(1, ...options)
-    consume(first = 1, ...options)
-    consume(...options, first = 1)
-    consume(...{ first: false }, first = 1, ...options)
-    consume(...options, ...{ first: false }, first = 1)
-    consume(...options, second = "explicit", first = 1)
+    consume(first: 1, ...options)
+    consume(...options, first: 1)
+    consume(...{ first: false }, first: 1, ...options)
+    consume(...options, ...{ first: false }, first: 1)
+    consume(...options, second: "explicit", first: 1)
     consume(1, "explicit", ...options, ...{ first: false })
     consume(...{ first: 1 })
 }
@@ -19014,7 +19014,7 @@ fn main() {
         for (body, code) in [
             ("consume(...{ value: 1 }, 2)", "shape_spread_argument_order"),
             (
-                "consume(value = 1, ...{}, 2)",
+                "consume(value: 1, ...{}, 2)",
                 "invalid_shape_argument_spread",
             ),
             (
@@ -19022,15 +19022,15 @@ fn main() {
                 "conflicting_shape_arguments",
             ),
             (
-                "consume(1, value = 2, ...{ value: 3 })",
+                "consume(1, value: 2, ...{ value: 3 })",
                 "duplicate_argument",
             ),
             (
-                "consume(value = 1, ...{ value: 3 }, value = 2)",
+                "consume(value: 1, ...{ value: 3 }, value: 2)",
                 "duplicate_argument",
             ),
             (
-                "consume(...{ value: 3 }, value = 1, value = 2)",
+                "consume(...{ value: 3 }, value: 1, value: 2)",
                 "duplicate_argument",
             ),
             ("consume(...{ value: 1, typo: 2 })", "unknown_argument_name"),
@@ -19750,10 +19750,10 @@ class Client {
 
 fn main() -> Unit {
     _ Str = connect("http", "example.com")
-    _ Str = connect(host = "example.com")
+    _ Str = connect(host: "example.com")
     client = Client {}
     _ Str = client.connect("http", "example.com")
-    _ Str = client.connect(host = "example.com", port = 8443)
+    _ Str = client.connect(host: "example.com", port: 8443)
 }
 "#,
         );
@@ -20100,7 +20100,7 @@ fn identity(get Int) -> Int = get
 
 fn main() -> Unit {
     get = identity(41)
-    named Int = identity(get = 42)
+    named Int = identity(get: 42)
     println(get)
 }
 "#,
@@ -20307,8 +20307,8 @@ fn main() -> Unit {
 fn main() -> Unit {
     assert(1 + 2 == 3)
     assert(true, "still true")
-    assert(condition = true)
-    assert(message = "still true", condition = true)
+    assert(condition: true)
+    assert(message: "still true", condition: true)
 }
 "#,
         );
@@ -20321,7 +20321,7 @@ fn main() -> Unit {
         let program = parse_inline(
             r#"
 fn main() -> Unit {
-    assert(misspelled = true)
+    assert(misspelled: true)
     assert(true, "first", "second")
 }
 "#,
@@ -20845,7 +20845,7 @@ fn main() -> Unit {
             diagnostic.notes,
             vec!["User declares a private primary constructor"]
         );
-        assert_eq!(diagnostic.helps, vec!["use User.create(name = \"Ada\")"]);
+        assert_eq!(diagnostic.helps, vec!["use User.create(name: \"Ada\")"]);
     }
 
     #[test]
@@ -23515,14 +23515,14 @@ fn run -> Str {
     #[test]
     fn binds_named_arguments_to_local_functions_by_declaration_name() {
         let result = check_program(&parse_inline(
-            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    y Str = label(\"pos\", b = 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b = \"n\", a = x)\n    w = [1, 2].map(n => typed(b = y, a = n))\n    z + w.size.toStr()\n}",
+            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b: \"str\", a: 42)\n    y Str = label(\"pos\", b: 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b: \"n\", a: x)\n    w = [1, 2].map(n => typed(b: y, a: n))\n    z + w.size.toStr()\n}",
         ));
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 
         // An unknown or repeated name is reported once, without a follow-on
         // count error.
         let unknown = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c = 1, a = 2)\n}",
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c: 1, a: 2)\n}",
         ));
         let codes = unknown
             .diagnostics
@@ -23540,7 +23540,7 @@ fn run -> Str {
             "local function 'label' has no parameter named 'c'"
         );
         let repeated = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a = 1, a = 2, b = 3)\n}",
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a: 1, a: 2, b: 3)\n}",
         ));
         let codes = repeated
             .diagnostics
@@ -23552,7 +23552,7 @@ fn run -> Str {
         // Typed local functions bind by name too; a value of function type
         // has no parameter names and binds by position.
         let typed = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c = 1, b = \"x\") + g(a = 1, b = \"x\")\n}",
+            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c: 1, b: \"x\") + g(a: 1, b: \"x\")\n}",
         ));
         let messages = typed
             .diagnostics

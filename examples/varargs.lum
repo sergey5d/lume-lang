@@ -36,7 +36,7 @@ class Reporter {
     }
 
     fn line(name Str, tags [Str] vararg) -> Str {
-        this.prefix + ":" + name + "|" + tags.size + "|" + joinWords(separator = ",", words = tags)
+        this.prefix + ":" + name + "|" + tags.size + "|" + joinWords(separator: ",", words: tags)
     }
 }
 
@@ -50,7 +50,7 @@ class Path {
         this.segments = segments
     }
 
-    fn render -> Str = this.label + " " + this.segments.size + " " + joinWords(separator = "/", words = this.segments)
+    fn render -> Str = this.label + " " + this.segments.size + " " + joinWords(separator: "/", words: this.segments)
 }
 
 
