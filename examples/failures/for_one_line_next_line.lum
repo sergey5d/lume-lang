@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# expected 'do' or a '\{ \.\.\. \}' block after for header
+# expected 'do' or a '\{ \.\.\. \}' block after the loop head
 
 fn main() -> Int {
     values [Int] = [1, 2, 3]

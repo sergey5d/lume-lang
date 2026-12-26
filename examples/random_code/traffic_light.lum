@@ -59,7 +59,7 @@ fn doProcess {
 
     var tryTime = min
 
-    while true {
+    for true {
 
         if control.getPassed() + 1 >= max {
             set_light()

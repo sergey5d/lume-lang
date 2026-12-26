@@ -1,6 +1,6 @@
 # EXPECT:
 # if record
-# while record
+# loop record
 # option wildcard
 # pair wildcard
 # list wildcard
@@ -23,8 +23,9 @@ fn main -> Int {
     }
 
     var checking = true
-    while let { age: 18 } = user && checking {
-        println("while record")
+    for checking {
+        let { age: 18 } = user else break
+        println("loop record")
         checking := false
     }
 

@@ -541,8 +541,10 @@ fn run(values [Int]) -> Unit {
     );
     assert!(
         result.diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == "invalid_for_header"
-                && diagnostic.message.contains("for needs one generator")
+            diagnostic.code == "missing_loop_head"
+                && diagnostic
+                    .message
+                    .contains("for needs a condition or a generator")
         }),
         "{:#?}",
         result.diagnostics
@@ -558,12 +560,12 @@ fn parses_then_and_do_short_bodies() {
         "fn run(flag Bool) -> Int = if flag then 1 else 2",
         "fn run(flag Bool) { rows = [if flag then 1 else 2]\nvalues = [\"key\": if flag then 1 else 2] }",
         "fn run(flag Bool) { if flag then if flag then println(1) else println(2) }",
-        "fn run(flag Bool) { while flag do break\nprintln(1) }",
-        "fn run(flag Bool) { while flag do\n if flag then break }",
+        "fn run(flag Bool) { for flag do break\nprintln(1) }",
+        "fn run(flag Bool) { for flag do\n if flag then break }",
         "fn run(value Int?) { if let item <- value then println(item) }",
-        "fn run(value Int?) { while let item <- value do println(item) }",
-        "fn run(values [Pair[Int, Int]]) { for let (x, y) <- values do println(x + y) }",
-        "fn run(values [{ x Int }]) { for let { x } <- values do println(x) }",
+        "fn run(value Int?) { for item <- value do println(item) }",
+        "fn run(values [Pair[Int, Int]]) { for (x, y) <- values do println(x + y) }",
+        "fn run(values [{ x Int }]) { for { x } <- values do println(x) }",
         "fn run(flag Bool) { result = { if flag then 1 else 2 } }",
     ] {
         let result = parse(source);
@@ -723,7 +725,7 @@ fn short_if_statement_bodies_keep_empty_blocks_and_control_flow() {
         "fn run(flag Bool) { if flag then {\n} else {\n} }",
         "fn run(flag Bool) { if flag then return else println(1) }",
         "fn run(flag Bool) { var x = 0\nif flag then x += 1 else x += 2 }",
-        "fn run(flag Bool) { while true do if flag then break else continue }",
+        "fn run(flag Bool) { for true do if flag then break else continue }",
         "fn run(flag Bool) { if flag then { value = 1\nprintln(value) } }",
     ] {
         let result = parse(source);
@@ -738,7 +740,7 @@ fn short_if_statement_bodies_keep_empty_blocks_and_control_flow() {
 #[test]
 fn short_bodies_do_not_consume_following_statements() {
     let result = parse(
-        "fn run() {\nif true then println(1)\nprintln(2)\nwhile false do println(3)\nprintln(4)\nfor x <- [1] do println(x)\nprintln(5)\n}",
+        "fn run() {\nif true then println(1)\nprintln(2)\nfor false do println(3)\nprintln(4)\nfor x <- [1] do println(x)\nprintln(5)\n}",
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
     let program = result.program.unwrap();
@@ -753,8 +755,8 @@ fn short_bodies_do_not_consume_following_statements() {
         panic!("expected if")
     };
     assert_eq!(stmt.then_block.statements.len(), 1);
-    let Stmt::While(stmt) = &block.statements[2] else {
-        panic!("expected while")
+    let Stmt::Loop(stmt) = &block.statements[2] else {
+        panic!("expected condition loop")
     };
     assert_eq!(stmt.body.statements.len(), 1);
     let Stmt::For(stmt) = &block.statements[4] else {
@@ -788,13 +790,13 @@ fn short_if_else_binds_to_the_nearest_if() {
 fn rejects_wrong_or_missing_short_body_markers() {
     for source in [
         "fn run() { if true: println(1) }",
-        "fn run() { while true: break }",
+        "fn run() { for true: break }",
         "fn run() { for x <- [1]: println(x) }",
         "fn run() { if true do println(1) }",
-        "fn run() { while true then break }",
+        "fn run() { for true then break }",
         "fn run() { for { x <- [1] } then println(x) }",
         "fn run() { if true then }",
-        "fn run() { while true do }",
+        "fn run() { for true do }",
         "fn run() -> Int = if true then 1",
     ] {
         let result = parse(source);
@@ -896,15 +898,19 @@ fn run(values [Int]) -> Unit {
 }
 
 #[test]
-fn parses_while_let_extraction_condition() {
+fn parses_condition_loops() {
     let result = parse(
         r#"
-fn consume(start Option[Int]) -> Unit {
+fn consume(start Int) -> Unit {
     var current = start
-    while let value <- current && value > 0 {
-        println(value)
-        current := None
+    for current > 0 {
+        println(current)
+        current -= 1
     }
+    for true {
+        break
+    }
+    for (current < 10) && !false do current += 1
 }
 "#,
     );
@@ -916,22 +922,20 @@ fn consume(start Option[Int]) -> Unit {
     let CallableBody::Block(block) = &function.body else {
         panic!("expected block body");
     };
-    let Stmt::While(stmt) = &block.statements[1] else {
-        panic!("expected while statement");
+    let Stmt::Loop(counting) = &block.statements[1] else {
+        panic!("expected condition loop");
     };
-    assert_eq!(stmt.condition_clauses.len(), 2);
-    let IfConditionClause::Let(clause) = &stmt.condition_clauses[0] else {
-        panic!("expected while let condition");
+    assert!(matches!(counting.condition, Expr::Binary { .. }));
+    assert_eq!(counting.body.statements.len(), 2);
+    let Stmt::Loop(endless) = &block.statements[2] else {
+        panic!("expected condition loop");
     };
-    assert!(matches!(
-        &clause.pattern,
-        Pattern::Extract { inner, .. }
-            if matches!(inner.as_ref(), Pattern::Binding { name, .. } if name == "value")
-    ));
-    assert!(matches!(
-        &stmt.condition_clauses[1],
-        IfConditionClause::Expr(Expr::Binary { .. })
-    ));
+    assert!(matches!(endless.condition, Expr::Bool { value: true, .. }));
+    let Stmt::Loop(short) = &block.statements[3] else {
+        panic!("expected condition loop");
+    };
+    assert!(matches!(short.condition, Expr::Binary { .. }));
+    assert_eq!(short.body.statements.len(), 1);
 }
 
 #[test]
@@ -947,12 +951,6 @@ fn choose(ready Bool, maybe Int?) -> Int {
 
     if let second <- maybe && ready && second > 0 {
         println(second)
-    }
-
-    while ready &&
-        let current <- maybe &&
-        current > 0 {
-        break
     }
 
     return if ready &&
@@ -1003,24 +1001,7 @@ fn choose(ready Bool, maybe Int?) -> Int {
         let_first.condition_clauses[1],
         IfConditionClause::Expr(_)
     ));
-    let Stmt::While(stmt) = &block.statements[2] else {
-        panic!("expected while statement");
-    };
-    assert_eq!(stmt.condition_clauses.len(), 3);
-    assert!(matches!(
-        stmt.condition_clauses[0],
-        IfConditionClause::Expr(_)
-    ));
-    assert!(matches!(
-        stmt.condition_clauses[1],
-        IfConditionClause::Let(_)
-    ));
-    assert!(matches!(
-        stmt.condition_clauses[2],
-        IfConditionClause::Expr(_)
-    ));
-
-    let Stmt::Return(return_stmt) = &block.statements[3] else {
+    let Stmt::Return(return_stmt) = &block.statements[2] else {
         panic!("expected return statement");
     };
     assert!(matches!(
@@ -1061,7 +1042,7 @@ fn choose(a Bool, b Bool, c Bool) -> Int {
         println("statement")
     }
 
-    while a || b && c {
+    for a || b && c {
         break
     }
 
@@ -1094,16 +1075,16 @@ fn choose(a Bool, b Bool, c Bool) -> Int {
         }) if matches!(right.as_ref(), Expr::Binary { op: BinaryOp::And, .. })
     ));
 
-    let Stmt::While(stmt) = &block.statements[1] else {
-        panic!("expected while statement");
+    let Stmt::Loop(stmt) = &block.statements[1] else {
+        panic!("expected condition loop");
     };
     assert!(matches!(
-        stmt.condition_clauses.as_slice(),
-        [IfConditionClause::Expr(Expr::Binary {
+        stmt.condition,
+        Expr::Binary {
             op: BinaryOp::Or,
-            right,
+            ref right,
             ..
-        })] if matches!(right.as_ref(), Expr::Binary { op: BinaryOp::And, .. })
+        } if matches!(right.as_ref(), Expr::Binary { op: BinaryOp::And, .. })
     ));
 
     let Stmt::Return(stmt) = &block.statements[2] else {
@@ -1130,7 +1111,6 @@ fn requires_grouped_disjunctions_with_extraction_clauses() {
     let invalid = [
         "fn run(cached Bool, ready Bool, maybeUser User?) -> Unit { if cached || ready && let user <- maybeUser { println(user) } }",
         "fn run(ready Bool, overrideEnabled Bool, maybeUser User?) -> Unit { if let user <- maybeUser && user.active || overrideEnabled { println(user) } }",
-        "fn run(cached Bool, ready Bool, maybeUser User?) -> Unit { while cached || ready && let user <- maybeUser { println(user) break } }",
         "fn run(cached Bool, ready Bool, maybeUser User?) -> Int = if cached || ready && let user <- maybeUser { 1 } else { 0 }",
     ];
 
@@ -1155,11 +1135,6 @@ fn run(cached Bool, ready Bool, overrideEnabled Bool, maybeUser User?) -> Unit {
 
     if let user <- maybeUser && (user.active || overrideEnabled) {
         println(user)
-    }
-
-    while (cached || ready) && let user <- maybeUser {
-        println(user)
-        break
     }
 
     value = if let user <- maybeUser && (user.active || overrideEnabled) {
@@ -1365,32 +1340,11 @@ class Holder {
 }
 
 #[test]
-fn rejects_for_positional_destructuring_in_generator() {
+fn parses_for_positional_destructuring_generator() {
     let result = parse(
         r#"
 fn run(rows Vector[Pair[Int, Int]]) -> Unit {
     for (value, idx) <- rows {
-        OS.println(value, idx)
-    }
-}
-"#,
-    );
-    assert!(
-        result
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "invalid_for_generator"),
-        "{:#?}",
-        result.diagnostics
-    );
-}
-
-#[test]
-fn parses_for_let_positional_destructuring_generator() {
-    let result = parse(
-        r#"
-fn run(rows Vector[Pair[Int, Int]]) -> Unit {
-    for let (value, idx) <- rows {
         println(value + idx)
     }
 }
@@ -1419,11 +1373,11 @@ fn run(rows Vector[Pair[Int, Int]]) -> Unit {
 }
 
 #[test]
-fn parses_for_let_shape_destructuring_generator() {
+fn parses_for_shape_destructuring_generator() {
     let result = parse(
         r#"
 fn run(users Vector[User]) -> Unit {
-    for let { name, age Int } <- users {
+    for { name, age Int } <- users {
         println(name)
         println(age)
     }
@@ -1454,11 +1408,11 @@ fn run(users Vector[User]) -> Unit {
 }
 
 #[test]
-fn parses_for_let_refutable_generator_pattern() {
+fn parses_for_refutable_generator_pattern() {
     let result = parse(
         r#"
 fn run(values Vector[Option[Int]]) -> Unit {
-    for let Some { value } <- values {
+    for Some { value } <- values {
         println(value)
     }
 }
@@ -1513,28 +1467,7 @@ fn run(events [Str]) -> Unit {
 }
 
 #[test]
-fn rejects_for_shape_destructuring_in_generator() {
-    let result = parse(
-        r#"
-fn run(rows Vector[Row]) -> Unit {
-    for { value, label } <- rows {
-        OS.println(value, label)
-    }
-}
-"#,
-    );
-    assert!(
-        result
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "invalid_for_header"),
-        "{:#?}",
-        result.diagnostics
-    );
-}
-
-#[test]
-fn rejects_for_named_shape_destructuring_in_generator() {
+fn parses_for_named_shape_destructuring_generator() {
     let result = parse(
         r#"
 fn run(users Vector[User]) -> Unit {
@@ -1544,14 +1477,7 @@ fn run(users Vector[User]) -> Unit {
 }
 "#,
     );
-    assert!(
-        result
-            .diagnostics
-            .iter()
-            .any(|diag| diag.code == "invalid_for_header"),
-        "{:#?}",
-        result.diagnostics
-    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 }
 
 #[test]
@@ -1569,7 +1495,7 @@ fn run(values Vector[Option[Int]]) -> Unit {
         result
             .diagnostics
             .iter()
-            .any(|diag| diag.code == "invalid_for_generator"),
+            .any(|diag| diag.code == "parenthesized_pattern"),
         "{:#?}",
         result.diagnostics
     );
@@ -1587,9 +1513,10 @@ fn run(rows Vector[Pair[Int, Int]]) -> Unit {
 "#,
     );
     assert!(
-        result.diagnostics.iter().any(|diag| diag
-            .message
-            .contains("for generator must bind a plain identifier or '_'")),
+        result
+            .diagnostics
+            .iter()
+            .any(|diag| diag.code == "for_body_required"),
         "{:#?}",
         result.diagnostics
     );
@@ -1696,12 +1623,12 @@ fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
 }
 
 #[test]
-fn parses_loop_expression_with_let_destructuring_generators() {
+fn parses_loop_expression_with_destructuring_generators() {
     let result = parse(
         r#"
 fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
-    values = for let (left, right) <- pairs {
-        yield ...for let { age Int } <- users yield left + right + age
+    values = for (left, right) <- pairs {
+        yield ...for { age Int } <- users yield left + right + age
     }
     return values
 }
@@ -1747,14 +1674,14 @@ fn run(pairs Vector[Pair[Int, Int]], users Vector[User]) -> [Int] {
 }
 
 #[test]
-fn parses_short_for_yield_with_let_destructuring_generator() {
+fn parses_short_for_yield_with_destructuring_generator() {
     let result = parse(
         r#"
 fn pairSums(pairs [Pair[Int, Int]]) -> [Int] =
-    for let (left, right) <- pairs yield left + right
+    for (left, right) <- pairs yield left + right
 
 fn ages(users [User]) -> [Int] =
-    for let { age } <- users yield age
+    for { age } <- users yield age
 "#,
     );
     assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
@@ -1802,7 +1729,7 @@ shape Point {
 }
 
 fn xs(points [Point]) -> [Int] {
-    for let { x } <- points yield x
+    for { x } <- points yield x
 }
 "#,
     );
@@ -1831,11 +1758,11 @@ fn xs(points [Point]) -> [Int] {
 }
 
 #[test]
-fn parses_loop_expression_let_refutable_generator_pattern() {
+fn parses_loop_expression_refutable_generator_pattern() {
     let result = parse(
         r#"
 fn run(values Vector[Option[Int]]) -> [Int] {
-    mapped = for let Some { value } <- values yield value
+    mapped = for Some { value } <- values yield value
     return mapped
 }
 "#,
@@ -4763,9 +4690,6 @@ fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
     if let { age: 18 } = user {
         println("eighteen")
     }
-    while let { age: 18 } = user {
-        break
-    }
     if let { age } as matched <- maybeUser {
         println(age, matched.age)
     }
@@ -4792,18 +4716,7 @@ fn run(user User, maybeUser User?, maybeLeft Int?, maybeRight Int?) -> Unit {
         })] if path.is_empty() && fields.len() == 1
     ));
 
-    let Stmt::While(while_stmt) = &body.statements[1] else {
-        panic!("expected while statement");
-    };
-    assert!(matches!(
-        while_stmt.condition_clauses.as_slice(),
-        [IfConditionClause::Let(RefutableClause {
-            pattern: Pattern::Record { path, fields, .. },
-            ..
-        })] if path.is_empty() && fields.len() == 1
-    ));
-
-    let Stmt::If(extracted_if) = &body.statements[2] else {
+    let Stmt::If(extracted_if) = &body.statements[1] else {
         panic!("expected extracted record if statement");
     };
     assert!(matches!(
@@ -4827,10 +4740,6 @@ fn rejects_grouped_let_clauses_in_conditions() {
         (
             "fn run(left Int?, right Int?) {\n    if let {\n        a <- left\n        b <- right\n    } {\n        println(a + b)\n    }\n    println(\"after\")\n}\n",
             "'if' conditions have no grouped 'let { ... }' form; chain the clauses with '&&': 'if let a <- first && let b <- second'",
-        ),
-        (
-            "fn run(left Int?) {\n    while let {\n        a <- left\n    } {\n        break\n    }\n    println(\"after\")\n}\n",
-            "'while' conditions have no grouped 'let { ... }' form; write the single clause as 'while let PATTERN <- value'",
         ),
         (
             "fn run(left Int?, right Int?) -> Int {\n    total = if let {\n        a <- left\n        b <- right\n    } { a + b } else { 0 }\n    return total\n}\n",
@@ -4929,10 +4838,8 @@ fn rejects_parenthesized_named_unpacking_in_every_pattern_context() {
             format!("let {pattern} = input else return"),
             format!("let {{\n{pattern} = input\n}} else return"),
             format!("if let {pattern} = input {{}}"),
-            format!("while let {pattern} = input {{ break }}"),
-            format!("for let {pattern} <- inputs {{}}"),
-            format!("items = for let {pattern} <- inputs yield 1"),
-            format!("items = for {{\nlet {pattern} <- inputs\n}} yield 1"),
+            format!("for {pattern} <- inputs {{}}"),
+            format!("items = for {pattern} <- inputs yield 1"),
         ] {
             let result = parse(&format!("fn run(input Any, inputs [Any]) {{\n{body}\n}}"));
             let diagnostic = result
@@ -5038,19 +4945,8 @@ class User {
     name Str
 }
 
-fn run(value User) -> Unit {
-    while let User { name } as user = value {
-        break
-    }
-}
-"#,
-        r#"
-class User {
-    name Str
-}
-
 fn run(users [User]) -> Unit {
-    for let User { name } as user <- users {
+    for User { name } as user <- users {
         println(name)
     }
 }
@@ -5061,7 +4957,7 @@ class User {
 }
 
 fn run(users [User]) -> [Str] =
-    for let User { name } as user <- users yield name
+    for User { name } as user <- users yield name
 "#,
     ];
 
@@ -5078,7 +4974,7 @@ fn composes_positional_patterns_with_aliases_and_refutable_elements() {
 fn run(pair Pair[Int?, Str], pairs [Pair[Int, Int]]) -> [Int] {
     let (left, right) as whole = Pair(10, 20)
     let (Some { value }, label) = pair else return []
-    return for let (x, y) as item <- pairs yield x + y + item.first + value + label.size
+    return for (x, y) as item <- pairs yield x + y + item.first + value + label.size
 }
 "#,
     );
@@ -6174,7 +6070,7 @@ fn main() -> Unit {
         println("if")
     }
 
-    while positive((Box { value: 1 })) {
+    for positive((Box { value: 1 })) {
         break
     }
 
@@ -6926,17 +6822,12 @@ fn run(maybe Int?, values [Int], pairs [Pair[Int, Int]]) -> Unit {
         println(selected)
     }
 
-    while let current <-
-        maybe && current > 0 {
-        break
-    }
-
     for value <-
         values {
         total += value
     }
 
-    for let (left, right) <-
+    for (left, right) <-
         pairs {
         total += left + right
     }
@@ -6948,7 +6839,7 @@ fn run(maybe Int?, values [Int], pairs [Pair[Int, Int]]) -> Unit {
 
 #[test]
 fn parses_newline_after_yield_without_extending_body() {
-    for header in ["item <- [1, 2]", "let (item, _) <- [Pair(1, 2)]"] {
+    for header in ["item <- [1, 2]", "(item, _) <- [Pair(1, 2)]"] {
         for expression in [
             "item * 2",
             "{ value: item }.value",

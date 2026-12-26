@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# for needs a condition or a generator before its body; write 'for true \{ \.\.\. \}' for a loop that stops only at 'break'
+
+fn main {
+    for {
+        println("never")
+    }
+}

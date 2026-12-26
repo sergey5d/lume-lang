@@ -10,9 +10,8 @@ use crate::{
         Annotation, AssignOp, AssignmentStmt, Binding, Block, CallableBody, ElseBranch,
         ElseExprBranch, Expr, ExprStmt, ExtensionBlock, ForBinding, ForStmt, FunctionDecl,
         GenericCondition, IfConditionClause, IfStmt, ImportSymbol, LambdaBody, LetElseStmt,
-        MatchCase, MatchCaseBody, MethodDecl, Pattern, PatternBindingStmt, Program,
+        LoopStmt, MatchCase, MatchCaseBody, MethodDecl, Pattern, PatternBindingStmt, Program,
         RecordTypeField, Stmt, TypeDecl, TypeKind, TypeMember, TypeParam, TypeRef, Visibility,
-        WhileStmt,
     },
     lexer::lex,
     parser::parse_program,
@@ -2365,21 +2364,11 @@ impl<'a> Resolver<'a> {
                     self.resolve_match_case(case);
                 }
             }
-            Stmt::While(WhileStmt {
-                condition_clauses,
-                body,
-                ..
+            Stmt::Loop(LoopStmt {
+                condition, body, ..
             }) => {
                 self.push_scope();
-                for condition in condition_clauses {
-                    match condition {
-                        IfConditionClause::Expr(condition) => self.resolve_expr(condition),
-                        IfConditionClause::Let(clause) => {
-                            self.resolve_expr(&clause.value);
-                            self.resolve_pattern(&clause.pattern);
-                        }
-                    }
-                }
+                self.resolve_expr(condition);
                 self.loop_depth += 1;
                 self.resolve_block(body);
                 self.loop_depth -= 1;
@@ -2904,9 +2893,13 @@ impl<'a> Resolver<'a> {
             }
             Expr::ForYield {
                 bindings,
+                condition,
                 yield_body,
                 ..
             } => {
+                if let Some(condition) = condition {
+                    self.resolve_expr(condition);
+                }
                 self.push_scope();
                 for binding in bindings {
                     self.resolve_for_binding(binding);

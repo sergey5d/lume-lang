@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# 'while' loops are written with 'for': 'for condition \{ \.\.\. \}'; a 'while let' extraction moves into the body as 'for true \{ let PATTERN <- source else break \.\.\. \}'
+
+fn main {
+    items = [1, 2]
+    var index = 0
+    while let item <- items.at(index) {
+        println(item)
+        index += 1
+    }
+}

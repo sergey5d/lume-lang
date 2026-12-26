@@ -20,7 +20,7 @@ fn dietPlanPerformance(calories [Int], k Int, lower Int, upper Int) -> Int {
     var window Int = 0
     var acc Int = 0
 
-    while window < k {
+    for window < k {
         acc += calories[window]
         window += 1
     }
@@ -28,7 +28,7 @@ fn dietPlanPerformance(calories [Int], k Int, lower Int, upper Int) -> Int {
     var start Int = 0
     var points Int = evalPoints(acc, lower, upper)
 
-    while window < calories.size {
+    for window < calories.size {
         acc += calories[window]
         acc -= calories[start]
         start += 1

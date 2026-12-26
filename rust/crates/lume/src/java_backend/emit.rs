@@ -2864,7 +2864,7 @@ impl<'a> SourceBodyEmitter<'a> {
                         branches_return,
                     )?;
                 }
-                core::Stmt::While(statement) => self.emit_while_statement(
+                core::Stmt::Loop(statement) => self.emit_loop_statement(
                     out,
                     statement,
                     indent,
@@ -4958,6 +4958,7 @@ impl<'a> SourceBodyEmitter<'a> {
     ) -> Option<String> {
         let core::Expr::ForYield {
             bindings: generators,
+            condition,
             yield_body,
             span,
             ..
@@ -4973,21 +4974,35 @@ impl<'a> SourceBodyEmitter<'a> {
             "{indent}{} {target} = lume.core.LumeVector.of();\n",
             self.names.value_type(&ty)
         ));
-        let statement = core::ForStmt {
-            bindings: generators.to_vec(),
-            body: yield_body.clone(),
-            span: *span,
-        };
         self.yield_targets.borrow_mut().push(target.clone());
-        let result = self.emit_for_statement(
-            out,
-            &statement,
-            indent,
-            bindings,
-            binding_types,
-            used_locals,
-            loop_depth,
-        );
+        let result = match condition {
+            Some(condition) => self.emit_loop_statement(
+                out,
+                &core::LoopStmt {
+                    condition: (**condition).clone(),
+                    body: yield_body.clone(),
+                    span: *span,
+                },
+                indent,
+                bindings,
+                binding_types,
+                used_locals,
+                loop_depth,
+            ),
+            None => self.emit_for_statement(
+                out,
+                &core::ForStmt {
+                    bindings: generators.to_vec(),
+                    body: yield_body.clone(),
+                    span: *span,
+                },
+                indent,
+                bindings,
+                binding_types,
+                used_locals,
+                loop_depth,
+            ),
+        };
         self.yield_targets.borrow_mut().pop();
         result.map(|()| target)
     }
@@ -5625,33 +5640,22 @@ impl<'a> SourceBodyEmitter<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn emit_while_statement(
+    fn emit_loop_statement(
         &self,
         out: &mut String,
-        statement: &core::WhileStmt,
+        statement: &core::LoopStmt,
         indent: &str,
         bindings: &HashMap<String, String>,
         binding_types: &HashMap<String, ir::Type>,
         used_locals: &mut HashSet<ir::LocalId>,
         loop_depth: usize,
     ) -> Option<()> {
-        let (condition, mut body_bindings, mut body_types) = self.emit_condition_clauses(
-            None,
-            &statement.condition_clauses,
-            bindings,
-            binding_types,
-        )?;
-        let literal_condition = match statement.condition_clauses.as_slice() {
-            [core::IfConditionClause::Expr(expr)] => Some(expr),
-            _ => None,
-        };
+        let (condition, mut body_bindings, mut body_types) =
+            self.emit_condition_clauses(Some(&statement.condition), &[], bindings, binding_types)?;
         out.push_str(indent);
         out.push_str("while (");
         // Lume permits zero-iteration loops; Java rejects a constant-false body.
-        if matches!(
-            literal_condition,
-            Some(core::Expr::Bool { value: false, .. })
-        ) {
+        if matches!(statement.condition, core::Expr::Bool { value: false, .. }) {
             out.push_str("Boolean.FALSE");
         } else {
             out.push_str(&condition);

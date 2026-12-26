@@ -3893,9 +3893,13 @@ impl<'a> Checker<'a> {
             }
             Expr::ForYield {
                 bindings,
+                condition,
                 yield_body,
                 ..
             } => {
+                if let Some(condition) = condition {
+                    self.check_field_initializer_expr(condition, owner, initialized_fields);
+                }
                 for binding in bindings {
                     if let Some(iterable) = &binding.iterable {
                         self.check_field_initializer_expr(iterable, owner, initialized_fields);
@@ -3980,21 +3984,8 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            Stmt::While(stmt) => {
-                for condition in &stmt.condition_clauses {
-                    match condition {
-                        IfConditionClause::Expr(condition) => {
-                            self.check_field_initializer_expr(condition, owner, initialized_fields);
-                        }
-                        IfConditionClause::Let(clause) => {
-                            self.check_field_initializer_expr(
-                                &clause.value,
-                                owner,
-                                initialized_fields,
-                            );
-                        }
-                    }
-                }
+            Stmt::Loop(stmt) => {
+                self.check_field_initializer_expr(&stmt.condition, owner, initialized_fields);
                 self.check_field_initializer_block(&stmt.body, owner, initialized_fields);
             }
             Stmt::For(stmt) => {
@@ -4640,32 +4631,9 @@ impl<'a> Checker<'a> {
                 let _ = self.check_match_stmt_value(stmt, &Ty::unit());
                 Ty::unit()
             }
-            Stmt::While(stmt) => {
+            Stmt::Loop(stmt) => {
                 self.push_scope();
-                for condition in &stmt.condition_clauses {
-                    match condition {
-                        IfConditionClause::Expr(condition) => {
-                            let condition_ty = self.check_expr(condition);
-                            self.require_bool(
-                                &condition_ty,
-                                condition.span(),
-                                "while condition must be Bool",
-                            );
-                            for narrowing in self.type_narrowings_for_condition(condition, true) {
-                                self.define_local(&narrowing.name, narrowing.ty, false);
-                            }
-                        }
-                        IfConditionClause::Let(clause) => {
-                            let value_ty = self.check_expr(&clause.value);
-                            self.require_refutable_while_pattern(
-                                &clause.pattern,
-                                &value_ty,
-                                clause.pattern.span(),
-                            );
-                            self.bind_pattern(&clause.pattern, &value_ty);
-                        }
-                    }
-                }
+                self.check_loop_condition(&stmt.condition);
                 self.loop_depth += 1;
                 self.check_block(&stmt.body);
                 self.loop_depth -= 1;
@@ -5466,21 +5434,17 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn require_refutable_while_pattern(
-        &mut self,
-        pattern: &Pattern,
-        scrutinee: &Ty,
-        span: crate::source::Span,
-    ) {
-        if self.pattern_is_irrefutable(pattern, scrutinee) {
-            self.add_error(
-                "irrefutable_while_let",
-                format!(
-                    "while let pattern is irrefutable for value of type '{}'; use a Boolean while condition or bind inside the loop body",
-                    scrutinee.describe()
-                ),
-                span,
-            );
+    /// The head of `for condition { ... }`: a Bool whose positive narrowings
+    /// are visible in the body.
+    fn check_loop_condition(&mut self, condition: &Expr) {
+        let condition_ty = self.check_expr(condition);
+        self.require_bool(
+            &condition_ty,
+            condition.span(),
+            "loop condition must be Bool",
+        );
+        for narrowing in self.type_narrowings_for_condition(condition, true) {
+            self.define_local(&narrowing.name, narrowing.ty, false);
         }
     }
 
@@ -7102,11 +7066,15 @@ impl<'a> Checker<'a> {
             }
             Expr::ForYield {
                 bindings,
+                condition,
                 yield_body,
                 span,
                 ..
             } => {
                 self.push_scope();
+                if let Some(condition) = condition {
+                    self.check_loop_condition(condition);
+                }
                 self.loop_depth += 1;
                 for binding in bindings {
                     self.check_for_binding(binding, false);
@@ -16884,7 +16852,7 @@ fn take[K, V](entry Entry[K, V]) -> K = entry.key
 fn main {
     let (name, number) = ["a", "b"].zip([1, 2])[0]
     let (item, index) = ["a"].zipWithIndex()[0]
-    for let (key, value) <- ["x": 1] {
+    for (key, value) <- ["x": 1] {
         println(key, value, name, number, item, index)
     }
     let { left, right } = Zipped(1, "one")
@@ -17691,7 +17659,7 @@ fn main(flag Bool) -> Unit {
         println(inIf(1))
     }
 
-    while flag {
+    for flag {
         fn inWhile(value Int) -> Int = value
         println(inWhile(1))
         break
@@ -23430,13 +23398,17 @@ fn main(
     }
 
     #[test]
-    fn allows_refutable_while_let_conditions() {
+    fn allows_extraction_loops_built_from_let_else() {
         let program = parse_inline(
             r#"
 fn sum(start Option[Int]) -> Int {
     var current = start
     var total = 0
-    while let value <- current && value > 0 {
+    for true {
+        let value <- current else break
+        if value <= 0 {
+            break
+        }
         total += value
         current := None
     }
@@ -23449,22 +23421,22 @@ fn sum(start Option[Int]) -> Int {
     }
 
     #[test]
-    fn rejects_irrefutable_while_let_conditions() {
+    fn rejects_non_bool_loop_conditions() {
         let program = parse_inline(
             r#"
 fn main() -> Unit {
-    while let value = 1 {
-        println(value)
+    for 1 {
+        break
     }
 }
 "#,
         );
         let result = check_program(&program);
         assert!(
-            result
-                .diagnostics
-                .iter()
-                .any(|diagnostic| diagnostic.code == "irrefutable_while_let"),
+            result.diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == "invalid_condition_type"
+                    && diagnostic.message == "loop condition must be Bool"
+            }),
             "{:#?}",
             result.diagnostics
         );
@@ -23704,7 +23676,7 @@ fn main(value) -> Int {
         let program = parse_inline(
             r#"
 fn values(options [Int?]) -> [Int] =
-    for let Some { value } <- options yield value
+    for Some { value } <- options yield value
 "#,
         );
         let result = check_program(&program);

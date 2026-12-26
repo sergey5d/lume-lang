@@ -1,5 +1,11 @@
 use super::*;
 
+/// The head of a loop: a generator or a Boolean condition.
+pub(super) enum LoopHead {
+    Generator(ForBinding),
+    Condition(Expr),
+}
+
 impl<'a> Parser<'a> {
     fn at_match_case_body_boundary(&self) -> bool {
         matches!(
@@ -78,14 +84,14 @@ impl<'a> Parser<'a> {
             TokenKind::Keyword(Keyword::If) => self
                 .try_parse_composed_control_flow_expr_stmt(Keyword::If)
                 .or_else(|| self.parse_if_stmt().map(Stmt::If)),
-            TokenKind::Keyword(Keyword::While) => self.parse_while_stmt().map(Stmt::While),
+            TokenKind::Keyword(Keyword::While) => self.parse_while_stmt(),
             TokenKind::Keyword(Keyword::For) => {
                 if self.is_for_yield_start() {
                     let expr = self.parse_expr()?;
                     let span = expr.span();
                     Some(Stmt::Expr(ExprStmt { expr, span }))
                 } else {
-                    self.parse_for_stmt().map(Stmt::For)
+                    self.parse_for_stmt()
                 }
             }
             TokenKind::Keyword(Keyword::Return) => self.parse_return_stmt().map(Stmt::Return),
@@ -469,32 +475,6 @@ impl<'a> Parser<'a> {
         Some(bindings)
     }
 
-    pub(super) fn parse_plain_for_generator_binding(&mut self) -> Option<Binding> {
-        const MESSAGE: &str = "for generator must bind a plain identifier or '_' before '<-'; use 'for let (...) <-' or 'for let { ... } <-' for irrefutable destructuring";
-        if !self.at(TokenKind::Identifier) {
-            self.error_at_current("invalid_for_generator", MESSAGE);
-            return None;
-        }
-        let (name, span) = self.expect_binding_name(MESSAGE)?;
-        Some(Binding {
-            name,
-            field_name: None,
-            ty: None,
-            mutable: false,
-            span,
-        })
-    }
-
-    pub(super) fn consume_for_generator_arrow(&mut self) -> Option<Span> {
-        const MESSAGE: &str = "for generator must bind a plain identifier or '_' before '<-'; use 'for let (...) <-' or 'for let { ... } <-' for irrefutable destructuring";
-        if self.match_token(TokenKind::LeftArrow) {
-            Some(self.previous_span())
-        } else {
-            self.error_at_current("invalid_for_generator", MESSAGE);
-            None
-        }
-    }
-
     pub(super) fn is_binding_start(&self) -> bool {
         self.at(TokenKind::Identifier)
     }
@@ -514,21 +494,6 @@ impl<'a> Parser<'a> {
             value,
             spread,
             span,
-        })
-    }
-
-    pub(super) fn parse_for_let_generator_head(&mut self) -> Option<ForBinding> {
-        let pattern = self.parse_pattern()?;
-        self.consume_for_generator_arrow()?;
-        let iterable = self.parse_expr_without_trailing_block_call()?;
-        let end = iterable.span();
-        Some(ForBinding {
-            span: pattern.span().cover(end),
-            bindings: Vec::new(),
-            destructure: None,
-            pattern: Some(pattern),
-            iterable: Some(iterable),
-            values: Vec::new(),
         })
     }
 
@@ -637,91 +602,146 @@ impl<'a> Parser<'a> {
         })
     }
 
-    pub(super) fn parse_while_stmt(&mut self) -> Option<WhileStmt> {
+    /// `while` was replaced by `for condition`; report it and parse the loop
+    /// as a `for` so the body still produces its own diagnostics.
+    pub(super) fn parse_while_stmt(&mut self) -> Option<Stmt> {
         let start = self.consume_keyword(Keyword::While, "expected 'while'")?;
-        let condition_clauses = self.parse_condition_clauses("while")?;
-        self.skip_newlines();
-        let body = if self.match_keyword(Keyword::Do) {
-            self.parse_block_or_inline_stmt_body("do")?
-        } else if self.at(TokenKind::LBrace) {
-            self.parse_block()?
-        } else {
-            self.error_at_current(
-                "while_body_required",
-                "expected 'do' or '{' after while condition",
-            );
-            return None;
-        };
-        Some(WhileStmt {
-            condition_clauses,
-            body: body.clone(),
-            span: start.cover(body.span),
+        self.diagnostics.push(Diagnostic::error(
+            "while_loop",
+            "'while' loops are written with 'for': 'for condition { ... }'; a 'while let' extraction moves into the body as 'for true { let PATTERN <- source else break ... }'",
+            start,
+        ));
+        self.parse_loop_after_keyword(start)
+    }
+
+    /// `for condition { ... }`, `for pattern <- source { ... }`, or either with `do`.
+    pub(super) fn parse_for_stmt(&mut self) -> Option<Stmt> {
+        let start = self.consume_keyword(Keyword::For, "expected 'for'")?;
+        self.parse_loop_after_keyword(start)
+    }
+
+    fn parse_loop_after_keyword(&mut self, start: Span) -> Option<Stmt> {
+        let head = self.parse_loop_head()?;
+        let body = self.parse_loop_body()?;
+        let span = start.cover(body.span);
+        Some(match head {
+            LoopHead::Condition(condition) => Stmt::Loop(LoopStmt {
+                condition,
+                body,
+                span,
+            }),
+            LoopHead::Generator(binding) => Stmt::For(ForStmt {
+                bindings: vec![binding],
+                body,
+                span,
+            }),
         })
     }
 
-    pub(super) fn parse_for_stmt(&mut self) -> Option<ForStmt> {
-        let start = self.consume_keyword(Keyword::For, "expected 'for'")?;
+    /// What follows `for`: a generator `PATTERN <- source`, or a Boolean
+    /// condition. A complete pattern followed by `<-` selects iteration;
+    /// anything else is a condition.
+    pub(super) fn parse_loop_head(&mut self) -> Option<LoopHead> {
         if self.parenthesized_for_generator_header() {
             self.error_at_current(
                 "parenthesized_for_generator",
                 "for generator headers cannot be parenthesized; write 'for item <- items { ... }' without parentheses",
             );
             self.discard_parenthesized_for_generator_header();
-            if self.at(TokenKind::LBrace) {
-                self.parse_block()?;
-            }
             return None;
         }
-        if self.at(TokenKind::LBrace) {
+        if self.at_keyword(Keyword::Let) {
+            let let_span = self.current_span();
+            self.advance();
+            self.diagnostics.push(Diagnostic::error(
+                "loop_head_let",
+                "'let' is not written in a loop head; iterate with 'for PATTERN <- source { ... }', or repeat an extraction with 'for true { let PATTERN <- source else break ... }'",
+                let_span,
+            ));
+            // Recover by reading the old `for let` / `while let` head.
+            let pattern = self.parse_pattern()?;
+            if !self.match_token(TokenKind::LeftArrow) && !self.match_token(TokenKind::Eq) {
+                self.error_at_current(
+                    "invalid_for_generator",
+                    "expected '<-' after the loop pattern",
+                );
+                return None;
+            }
+            let iterable = self.parse_expr_without_trailing_block_call()?;
+            return Some(LoopHead::Generator(Self::for_binding_from_pattern(
+                pattern, iterable,
+            )));
+        }
+        if self.at(TokenKind::LBrace) && !self.is_headless_record_pattern_assignment_start() {
             self.error_at_current(
-                "invalid_for_header",
-                "for needs one generator, such as 'for item <- items'; nest loops for several sources",
+                "missing_loop_head",
+                "for needs a condition or a generator before its body; write 'for true { ... }' for a loop that stops only at 'break'",
             );
             return None;
         }
-        let bindings = if self.match_keyword(Keyword::Let) {
-            vec![self.parse_for_let_generator_head()?]
-        } else {
-            let binding = self.parse_plain_for_generator_binding()?;
-            let target_span = binding.span;
-            self.consume_for_generator_arrow()?;
+        let checkpoint = self.checkpoint();
+        if let Some(pattern) = self.parse_pattern()
+            && self.match_token(TokenKind::LeftArrow)
+        {
             let iterable = self.parse_expr_without_trailing_block_call()?;
-            vec![ForBinding {
-                span: target_span.cover(iterable.span()),
-                bindings: vec![binding],
+            return Some(LoopHead::Generator(Self::for_binding_from_pattern(
+                pattern, iterable,
+            )));
+        }
+        self.restore(checkpoint);
+        let condition = self.parse_expr_without_trailing_block_call()?;
+        Some(LoopHead::Condition(condition))
+    }
+
+    /// A plain name or `_` binds the element directly, as before; any other
+    /// pattern destructures it and must be irrefutable for the element type.
+    fn for_binding_from_pattern(pattern: Pattern, iterable: Expr) -> ForBinding {
+        let span = pattern.span().cover(iterable.span());
+        let plain = match &pattern {
+            Pattern::Binding { name, span, .. } => Some((name.clone(), *span)),
+            Pattern::Wildcard { span } => Some(("_".to_string(), *span)),
+            _ => None,
+        };
+        match plain {
+            Some((name, binding_span)) => ForBinding {
+                span,
+                bindings: vec![Binding {
+                    name,
+                    field_name: None,
+                    ty: None,
+                    mutable: false,
+                    span: binding_span,
+                }],
                 destructure: None,
                 pattern: None,
                 iterable: Some(iterable),
                 values: Vec::new(),
-            }]
-        };
-        self.skip_newlines();
-        let has_do = self.match_keyword(Keyword::Do);
-        if has_do {
-            self.skip_newlines();
-        }
-        if !has_do && !self.at(TokenKind::LBrace) {
-            self.error_at_current(
-                "for_body_required",
-                "expected 'do' or a '{ ... }' block after for header",
-            );
-            return None;
-        }
-        let body = if self.at(TokenKind::LBrace) {
-            self.parse_block()?
-        } else {
-            let statement = self.parse_stmt()?;
-            let span = statement.span();
-            Block {
-                statements: vec![statement],
+            },
+            None => ForBinding {
                 span,
-            }
-        };
-        Some(ForStmt {
-            bindings,
-            body: body.clone(),
-            span: start.cover(body.span),
-        })
+                bindings: Vec::new(),
+                destructure: None,
+                pattern: Some(pattern),
+                iterable: Some(iterable),
+                values: Vec::new(),
+            },
+        }
+    }
+
+    /// A braced body, or `do` followed by one statement or a block.
+    fn parse_loop_body(&mut self) -> Option<Block> {
+        self.skip_newlines();
+        if self.match_keyword(Keyword::Do) {
+            return self.parse_block_or_inline_stmt_body("do");
+        }
+        if self.at(TokenKind::LBrace) {
+            return self.parse_block();
+        }
+        self.error_at_current(
+            "for_body_required",
+            "expected 'do' or a '{ ... }' block after the loop head",
+        );
+        None
     }
 
     pub(super) fn parse_match_stmt(&mut self) -> Option<MatchStmt> {

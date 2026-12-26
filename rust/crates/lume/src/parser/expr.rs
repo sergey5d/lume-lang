@@ -1,3 +1,4 @@
+use super::stmt::LoopHead;
 use super::*;
 
 impl<'a> Parser<'a> {
@@ -190,43 +191,11 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// A loop used as an expression: `for item <- items { ... yield value ... }`
-    /// or the one-line form `for item <- items yield value`.
+    /// A loop used as an expression: `for item <- items { ... yield value ... }`,
+    /// `for condition { ... yield value ... }`, or the one-line form
+    /// `for item <- items yield value`.
     pub(super) fn parse_for_yield_expr_after_start(&mut self, start: Span) -> Option<Expr> {
-        if self.parenthesized_for_generator_header() {
-            self.error_at_current(
-                "parenthesized_for_generator",
-                "for generator headers cannot be parenthesized; write 'for item <- items yield value' without parentheses",
-            );
-            self.discard_parenthesized_for_generator_header();
-            if self.match_keyword(Keyword::Yield) {
-                self.parse_expr()?;
-            }
-            return None;
-        }
-        if self.at(TokenKind::LBrace) {
-            self.error_at_current(
-                "invalid_for_header",
-                "for needs one generator, such as 'for item <- items'; nest loops for several sources",
-            );
-            return None;
-        }
-        let binding = if self.match_keyword(Keyword::Let) {
-            self.parse_for_let_generator_head()?
-        } else {
-            let binding = self.parse_plain_for_generator_binding()?;
-            self.consume_for_generator_arrow()?;
-            let iterable = self.parse_expr_without_trailing_block_call()?;
-            let target_span = binding.span;
-            ForBinding {
-                span: target_span.cover(iterable.span()),
-                bindings: vec![binding],
-                destructure: None,
-                pattern: None,
-                iterable: Some(iterable),
-                values: Vec::new(),
-            }
-        };
+        let head = self.parse_loop_head()?;
         self.skip_newlines();
         let yield_body = if self.match_keyword(Keyword::Yield) {
             let yield_start = self.previous_span();
@@ -241,13 +210,18 @@ impl<'a> Parser<'a> {
         } else {
             self.error_at_current(
                 "for_body_required",
-                "expected 'yield' or a '{ ... }' block after for header",
+                "expected 'yield' or a '{ ... }' block after the loop head",
             );
             return None;
         };
+        let (bindings, condition) = match head {
+            LoopHead::Generator(binding) => (vec![binding], None),
+            LoopHead::Condition(condition) => (Vec::new(), Some(Box::new(condition))),
+        };
         Some(Expr::ForYield {
             span: start.cover(yield_body.span),
-            bindings: vec![binding],
+            bindings,
+            condition,
             yield_body,
             checked_item: None,
         })

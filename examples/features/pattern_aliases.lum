@@ -1,7 +1,7 @@
 # EXPECT:
 # let Ada Ada
 # if Ada Ada
-# while 5 5
+# loop 5 5
 # for Bob Bob
 # yield CaraCara
 # pair 10 20 10 20
@@ -29,23 +29,24 @@ fn main {
     }
 
     current Int? = Some(5)
-    while let Some { value } as some = current {
-        println("while", value, some.value)
+    for true {
+        let Some { value } as some = current else break
+        println("loop", value, some.value)
         break
     }
 
     users = [User("Bob")]
-    for let User { name as forName } as forUser <- users {
+    for User { name as forName } as forUser <- users {
         println("for", forName, forUser.name)
     }
 
-    labels = for let User { name as itemName } as item <- [User("Cara")] yield itemName + item.name
+    labels = for User { name as itemName } as item <- [User("Cara")] yield itemName + item.name
     println("yield", labels[0])
 
     let (left, right) as pair = Pair(10, 20)
     println("pair", left, right, pair.first, pair.second)
 
-    sums = for let (x, y) as item <- [Pair(1, 2), Pair(3, 4)] yield x + y + item.first
+    sums = for (x, y) as item <- [Pair(1, 2), Pair(3, 4)] yield x + y + item.first
     println("pair yield", sums[0], sums[1])
     missing Int? = None
     println("nested", nestedPair(Pair(Some(5), "ok")), nestedPair(Pair(missing, "no")))

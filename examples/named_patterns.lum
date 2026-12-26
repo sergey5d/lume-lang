@@ -216,7 +216,7 @@ fn main -> Int {
     }
 
     boxes = [Box(16)]
-    for let Box { value as loopValue } <- boxes {
+    for Box { value as loopValue } <- boxes {
         println("for let", loopValue)
     }
 

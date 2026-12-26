@@ -37,7 +37,7 @@ fn continueSum(values [Int?]) -> Int {
 fn breakSum(values [Int]) -> Int {
     var total Int = 0
     var index Int = 0
-    while true {
+    for true {
         item = values.at(index) ?? break
         total += item
         index += 1

@@ -3,8 +3,5 @@
 
 fn main {
     var remaining = 3
-    while remaining > 0 {
-        remaining -= 1
-        yield remaining
-    }
+    for remaining > 0 do yield remaining
 }

@@ -35,12 +35,15 @@ fn main {
     total = if let a <- present && let b <- right() && let c <- other { a + b + c - 8 } else { 0 }
     println("total ${total}")
 
-    # while stops at the first clause that fails: the third pass ends at lefts.at(2),
-    # so right() is probed only twice.
+    # Each extraction leaves the loop at the first source that runs dry: the third
+    # pass ends at lefts.at(2), so right() is probed only twice.
     lefts = [1, 2]
     rights = [10, 20, 30]
     var index = 0
-    while let left <- lefts.at(index) && let value <- right() && let paired <- rights.at(index) {
+    for true {
+        left = lefts.at(index) ?? break
+        value = right() ?? break
+        paired = rights.at(index) ?? break
         println("pair ${left} ${paired + value - 10}")
         index += 1
     }

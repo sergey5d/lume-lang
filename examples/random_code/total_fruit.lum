@@ -29,7 +29,7 @@ fn totalFruit(fruits [Int]) -> Int {
     len Int = fruits.size
     var i Int = 0
 
-    while i < len {
+    for i < len {
         count := 1
 
         type1 Int = fruits[i]
@@ -37,7 +37,7 @@ fn totalFruit(fruits [Int]) -> Int {
 
         # Consume the first contiguous run. This makes the next fruit, if any,
         # the second basket type rather than accidentally picking type1 again.
-        while i < len && fruits[i] == type1 {
+        for i < len && fruits[i] == type1 {
             i += 1
             count += 1
         }
@@ -60,7 +60,7 @@ fn totalFruit(fruits [Int]) -> Int {
         # Walk the current two-type window and remember the last seen position
         # for each type. When a third type appears, the older last position is
         # where the next candidate window should restart.
-        while j < len {
+        for j < len {
             if fruits[j] == type1 {
                 last1 := j
             } else if fruits[j] == type2 {

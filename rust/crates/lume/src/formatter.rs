@@ -1166,12 +1166,10 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
                 collect_match_case_rewrites(case, tokens, rewrites);
             }
         }
-        Stmt::While(stmt) => {
+        Stmt::Loop(stmt) => {
             collect_redundant_body_marker(&stmt.body, Keyword::Do, tokens, rewrites);
             rewrites.body_layout.body(tokens, stmt.span, stmt.body.span);
-            for clause in &stmt.condition_clauses {
-                collect_condition_clause_rewrites(clause, tokens, rewrites);
-            }
+            collect_expr_rewrites(&stmt.condition, tokens, rewrites);
             collect_block_rewrites(&stmt.body, tokens, rewrites);
         }
         Stmt::For(stmt) => {
@@ -1371,9 +1369,13 @@ fn collect_expr_rewrites(expr: &Expr, tokens: &[Token], rewrites: &mut SourceRew
         }
         Expr::ForYield {
             bindings,
+            condition,
             yield_body,
             ..
         } => {
+            if let Some(condition) = condition {
+                collect_expr_rewrites(condition, tokens, rewrites);
+            }
             for binding in bindings {
                 collect_for_binding_rewrites(binding, tokens, rewrites);
             }
@@ -2541,10 +2543,10 @@ fn main {
     }
 
     #[test]
-    fn formats_then_and_while_do_bodies_without_changing_scope() {
+    fn formats_then_and_do_bodies_without_changing_scope() {
         assert_formatted(
-            "fn run(flag Bool) -> Unit {\nif flag then println( 1 ) else if !flag then println(2) else println(3)\nwhile flag do\nif flag then break\nprintln(4)\nif flag then\nprintln(5)\nelse println(6)\nprintln(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
-            "fn run(flag Bool) {\n    if flag then println(1) else if !flag then println(2) else println(3)\n    while flag do\n        if flag then break\n    println(4)\n    if flag then\n        println(5)\n    else println(6)\n    println(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
+            "fn run(flag Bool) -> Unit {\nif flag then println( 1 ) else if !flag then println(2) else println(3)\nfor flag do\nif flag then break\nprintln(4)\nif flag then\nprintln(5)\nelse println(6)\nprintln(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
+            "fn run(flag Bool) {\n    if flag then println(1) else if !flag then println(2) else println(3)\n    for flag do\n        if flag then break\n    println(4)\n    if flag then\n        println(5)\n    else println(6)\n    println(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
         );
         assert_formatted(
             "fn nested(a Bool, b Bool) {\nif a then if b then println(1) else println(2)\nprintln(3)\n}\n",
@@ -2612,8 +2614,8 @@ fn main {
     #[test]
     fn indents_nested_short_loop_bodies_without_extending_their_scope() {
         assert_formatted(
-            "fn run(values [Int]) {\nwhile true do\nfor value <- values do\nif value == 0 then\ncontinue\nelse\nbreak\nprintln(\"after\")\nfor value <- values do\nif value > 0 then\nprintln(value)\nelse\nprintln(0)\nprintln(\"done\")\n}\n",
-            "fn run(values [Int]) {\n    while true do\n        for value <- values do\n            if value == 0 then\n                continue\n            else\n                break\n    println(\"after\")\n    for value <- values do\n        if value > 0 then\n            println(value)\n        else\n            println(0)\n    println(\"done\")\n}\n",
+            "fn run(values [Int]) {\nfor true do\nfor value <- values do\nif value == 0 then\ncontinue\nelse\nbreak\nprintln(\"after\")\nfor value <- values do\nif value > 0 then\nprintln(value)\nelse\nprintln(0)\nprintln(\"done\")\n}\n",
+            "fn run(values [Int]) {\n    for true do\n        for value <- values do\n            if value == 0 then\n                continue\n            else\n                break\n    println(\"after\")\n    for value <- values do\n        if value > 0 then\n            println(value)\n        else\n            println(0)\n    println(\"done\")\n}\n",
         );
     }
 
@@ -2661,7 +2663,7 @@ if value == 0 then { "zero" } else if value > 0 then { "positive" } else "negati
 fn main {
 for value <- [-1, 0, 1] do { println(describe(value)) }
 var count = 0
-while count < 2 do
+for count < 2 do
 { count += 1 }
 if count == 0 then { println("zero") } else if count == 2 then { println("done") }
 for value <- [3] do { println(value) }
@@ -2673,7 +2675,7 @@ for value <- [3] do { println(value) }
 fn main {
     for value <- [-1, 0, 1] { println(describe(value)) }
     var count = 0
-    while count < 2 { count += 1 }
+    for count < 2 { count += 1 }
     if count == 0 { println("zero") } else if count == 2 { println("done") }
     for value <- [3] { println(value) }
 }
@@ -2686,8 +2688,8 @@ fn main {
     #[test]
     fn removes_braced_body_markers_without_deleting_comments() {
         assert_formatted(
-            "fn visit(rows [Pair[Int, Int]]) {\nfor let (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
-            "fn visit(rows [Pair[Int, Int]]) {\n    for let (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
+            "fn visit(rows [Pair[Int, Int]]) {\nfor (a,b) <- rows do # one pair\n{\nprintln(a,b)\n}\n}\n",
+            "fn visit(rows [Pair[Int, Int]]) {\n    for (a, b) <- rows # one pair\n    {\n        println(a, b)\n    }\n}\n",
         );
     }
 
