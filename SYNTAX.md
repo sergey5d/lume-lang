@@ -1697,18 +1697,32 @@ Rules:
   specialized; its declaration is still checked for generic-clause and
   return-type errors.
 - Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
-  varies. Explicit parameters check their arguments as usual.
+  varies. Explicit parameters check their arguments as usual. Called through
+  its own name, a local function binds arguments by declaration name like a
+  top-level function: `fn label(a, b) -> _ = a` gives `label(b = "str", a = 42)`
+  the value `42`, and `label(c = 1, a = 2)` is `unknown_argument_name`. A
+  value of function type, such as a lambda or a parameter typed
+  `fn(Int, Str) -> Int`, carries no parameter names and binds by position
+  only.
 - Every argument is checked and evaluated exactly once, and the body sees the
   same captured values as any local function.
 - The return rules above apply per specialization: `-> T` checks every
   specialization against `T`, `-> _` infers each one separately
   (`fn identity(x) -> _ = x` gives `identity(1)` type `Int` and
   `identity("hi")` type `Str`), and no arrow means `Unit`.
-- An argument whose type needs context, such as `[]` or a lambda without
-  parameter types, cannot supply a parameter type; the compiler reports
-  `unresolved_argument_type` (or the argument's own error) and asks for an
-  annotation at that call. Other calls never fill the gap, and no union or
-  `Any` is inferred.
+- An argument with no type of its own, a lambda with untyped parameters or
+  another local function with omitted parameter types, takes its type from
+  how the body calls that parameter. Arguments with their own types are
+  bound first; the body is then checked on trial, and a call such as
+  `items(0)` or `g(value)` with `value Int` fixes the parameter as
+  `fn(Int) -> ...`, with the return type coming from the argument itself.
+  Deferred arguments may depend on each other (`f(g(1))` learns `g` first).
+  If the body never calls the parameter with arguments of known types, or
+  calls it with different argument types, or the lambda takes a different
+  number of parameters, the compiler reports `unresolved_argument_type`
+  (or `invalid_argument_type` for the arity) and asks for the type of the
+  parameter or of the argument. An argument such as `[]` reports its own
+  error. Other calls never fill the gap, and no union or `Any` is inferred.
 - Used as a value, the function needs an expected function type that fixes
   every omitted parameter: a typed binding `f fn(Int) -> Int = identity`, a
   typed parameter, a typed collection element or a declared return type all
@@ -1717,10 +1731,11 @@ Rules:
   and must agree with the explicit ones (`local_function_parameter_mismatch`
   otherwise); the body then decides the return type, and `g fn(Int) -> Bool
   = identity` is `local_function_return_mismatch` because `identity` returns
-  `Int` for `Int`. A bare `g = identity`, a use where `Any` is expected such
-  as `println(identity)`, or passing it to another omitted parameter is
-  `unresolved_local_function_type`; an expected function type with a
-  different number of parameters is `local_function_arity_mismatch`.
+  `Int` for `Int`. A bare `g = identity` or a use where `Any` is expected such
+  as `println(identity)` is `unresolved_local_function_type`; an expected
+  function type with a different number of parameters is
+  `local_function_arity_mismatch`. Passed to another omitted parameter, it
+  is inferred from that body's calls as described above.
 - Recursion requires every parameter type. A local function that omits one
   and calls itself, directly or through another local function, is
   `recursive_local_function_parameters` at the recursive call, even when the

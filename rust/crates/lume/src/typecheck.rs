@@ -417,6 +417,10 @@ struct ValueInfo {
     /// Set when the value is a local function with omitted parameter types,
     /// which is specialized at each use instead of being called directly.
     template: Option<usize>,
+    /// Set when the value is a typed local function: a call through its own
+    /// name binds arguments by these declared parameters, like a call to a
+    /// top-level function, instead of by position alone.
+    local_params: Option<std::rc::Rc<Vec<ParamSig>>>,
 }
 
 /// A local function with omitted parameter types. Its body is checked once
@@ -429,6 +433,26 @@ struct LocalTemplate {
     scope_depth: usize,
     in_progress: bool,
     specializations: Vec<TemplateSpecialization>,
+}
+
+/// Records how a template body calls one of its parameters while the body
+/// is checked on trial, so an argument without a type of its own, such as a
+/// lambda with untyped parameters, can take its type from those calls.
+struct CallProbe {
+    name: String,
+    observed: Vec<Vec<Ty>>,
+}
+
+/// What a trial check of a template body learned about one parameter.
+enum ParameterCalls {
+    /// Every complete call passes these argument types.
+    Inferred(Vec<Ty>),
+    /// The body never calls the parameter with arguments of known types.
+    NoCall,
+    /// Complete calls disagree on the argument types.
+    Conflict(Vec<Vec<Ty>>),
+    /// The body recursed into the template; that diagnostic is kept.
+    Recursive,
 }
 
 #[derive(Debug, Clone)]
@@ -1815,6 +1839,9 @@ struct Checker<'a> {
     /// True while a template specialization's body is being checked, so the
     /// per-span return record is not overwritten by each combination.
     specializing_template: bool,
+    /// Set while a template body is checked on trial to learn how it calls
+    /// one parameter; see `infer_parameter_call_types`.
+    call_probe: Option<CallProbe>,
     next_capture_id: usize,
     capture_labels: HashMap<usize, String>,
     globals: HashMap<String, ValueInfo>,
@@ -1848,6 +1875,7 @@ impl<'a> Checker<'a> {
             inferred_returns: None,
             checking_local_function: false,
             specializing_template: false,
+            call_probe: None,
             defer_depth: 0,
             next_capture_id: 0,
             capture_labels: HashMap::new(),
@@ -2333,6 +2361,7 @@ impl<'a> Checker<'a> {
                         mutable: binding.mutable,
                         stable: !binding.mutable,
                         template: None,
+                        local_params: None,
                     },
                 );
             }
@@ -4727,18 +4756,19 @@ impl<'a> Checker<'a> {
                 } else {
                     sig.ret.clone()
                 };
-                self.define_local(
+                let declared = std::rc::Rc::new(sig.params.clone());
+                self.define_local_function(
                     &function.name,
                     Ty::Function(params.clone(), Box::new(provisional)),
-                    false,
+                    declared.clone(),
                 );
                 self.checking_local_function = true;
                 let result = self.check_function(function);
                 if infer_return {
-                    self.define_local(
+                    self.define_local_function(
                         &function.name,
                         Ty::Function(params, Box::new(result)),
-                        false,
+                        declared,
                     );
                 }
                 Ty::unit()
@@ -4974,6 +5004,7 @@ impl<'a> Checker<'a> {
                     mutable: false,
                     stable: true,
                     template: Some(template),
+                    local_params: None,
                 },
             );
         }
@@ -4991,34 +5022,50 @@ impl<'a> Checker<'a> {
         span: crate::source::Span,
     ) -> Ty {
         let decl = self.local_templates[template].decl.clone();
+        if self.report_recursive_template(template, callee_span) {
+            for arg in args {
+                self.check_expr(&arg.value);
+            }
+            return Ty::Unknown;
+        }
         let mut bound: Vec<Option<&crate::ast::CallArg>> = vec![None; decl.params.len()];
         let mut complete = true;
-        let mut positional = 0;
+        let mut unknown_names = false;
+        // Named arguments bind by declaration name and positional arguments
+        // fill the remaining parameters in order, as for any declared
+        // function; lowering hands the runtime the declaration order.
         for arg in args {
-            if let Some(name) = &arg.name {
-                match decl.params.iter().position(|param| param.name == *name) {
-                    Some(index) if bound[index].is_none() => bound[index] = Some(arg),
-                    Some(_) => {
-                        self.check_expr(&arg.value);
-                        self.add_error(
-                            "duplicate_argument",
-                            format!("argument '{}' is supplied more than once", name),
-                            arg.span,
-                        );
-                        complete = false;
-                    }
-                    None => {
-                        self.check_expr(&arg.value);
-                        self.add_error(
-                            "unknown_argument",
-                            format!("local function '{}' has no parameter '{}'", decl.name, name),
-                            arg.span,
-                        );
-                        complete = false;
-                    }
-                }
+            let Some(name) = &arg.name else {
                 continue;
+            };
+            match decl.params.iter().position(|param| param.name == *name) {
+                Some(index) if bound[index].is_none() => bound[index] = Some(arg),
+                Some(_) => {
+                    self.check_expr(call_arg_value_expr(arg));
+                    self.add_error(
+                        "duplicate_argument",
+                        format!("parameter '{name}' is supplied more than once explicitly"),
+                        arg.span,
+                    );
+                    complete = false;
+                }
+                None => {
+                    self.check_expr(call_arg_value_expr(arg));
+                    self.add_error(
+                        "unknown_argument_name",
+                        format!(
+                            "local function '{}' has no parameter named '{}'",
+                            decl.name, name
+                        ),
+                        arg.span,
+                    );
+                    complete = false;
+                    unknown_names = true;
+                }
             }
+        }
+        let mut positional = 0;
+        for arg in args.iter().filter(|arg| arg.name.is_none()) {
             while positional < bound.len() && bound[positional].is_some() {
                 positional += 1;
             }
@@ -5040,9 +5087,21 @@ impl<'a> Checker<'a> {
             positional += 1;
         }
 
-        let mut key = Vec::new();
-        for (param, arg) in decl.params.iter().zip(&bound) {
+        // Omitted parameters take their types from the arguments. An argument
+        // with no type of its own, a lambda with untyped parameters or another
+        // local function with omitted parameter types, is deferred: the body
+        // is checked on trial to see how it calls that parameter, and the
+        // argument is then checked against the function type those calls
+        // describe.
+        let mut slots: Vec<Option<Ty>> = Vec::new();
+        let mut deferred: Vec<(usize, usize, &crate::ast::CallArg)> = Vec::new();
+        for (index, (param, arg)) in decl.params.iter().zip(&bound).enumerate() {
             match (arg, &param.ty) {
+                (Some(arg), None) if self.argument_needs_expected_type(&arg.value) => {
+                    deferred.push((index, slots.len(), arg));
+                    slots.push(None);
+                    continue;
+                }
                 (Some(arg), Some(ty)) => {
                     let expected = self.ty_from_type_ref(ty);
                     let actual = self.check_expr_against(&arg.value, &expected);
@@ -5077,8 +5136,9 @@ impl<'a> Checker<'a> {
                             );
                         }
                         complete = false;
+                        slots.push(None);
                     } else {
-                        key.push(actual);
+                        slots.push(Some(actual));
                     }
                 }
                 (None, _) if param.initializer.is_some() => {
@@ -5086,27 +5146,136 @@ impl<'a> Checker<'a> {
                         let ty = self.probe_expr_type(param.initializer.as_ref().unwrap());
                         if self.ty_is_incomplete(&ty) {
                             complete = false;
+                            slots.push(None);
                         } else {
-                            key.push(ty);
+                            slots.push(Some(ty));
                         }
                     }
                 }
                 (None, _) => {
-                    self.add_error(
-                        "invalid_argument_count",
-                        format!(
-                            "call to local function '{}' is missing argument '{}'",
-                            decl.name, param.name
-                        ),
-                        span,
-                    );
+                    // A misspelled name was most likely meant for this
+                    // parameter; its own error already says so.
+                    if !unknown_names {
+                        self.add_error(
+                            "invalid_argument_count",
+                            format!(
+                                "call to local function '{}' is missing argument '{}'",
+                                decl.name, param.name
+                            ),
+                            span,
+                        );
+                    }
                     complete = false;
+                    if param.ty.is_none() {
+                        slots.push(None);
+                    }
                 }
             }
+        }
+        // Deferred arguments may depend on each other (`f(g(1))` learns `g`
+        // first), so keep trying until a pass infers nothing new.
+        while complete && !deferred.is_empty() {
+            let mut progressed = false;
+            let mut remaining = Vec::new();
+            for (param_index, slot, arg) in deferred {
+                let param = &decl.params[param_index];
+                let call_types = match self.infer_parameter_call_types(
+                    template,
+                    &decl,
+                    &slots,
+                    &param.name,
+                ) {
+                    ParameterCalls::Inferred(types) => types,
+                    ParameterCalls::NoCall => {
+                        remaining.push((param_index, slot, arg));
+                        continue;
+                    }
+                    ParameterCalls::Recursive => {
+                        complete = false;
+                        continue;
+                    }
+                    ParameterCalls::Conflict(calls) => {
+                        let calls = calls
+                            .iter()
+                            .map(|types| {
+                                format!(
+                                    "({})",
+                                    types
+                                        .iter()
+                                        .map(|ty| ty.describe())
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(" and ");
+                        self.add_error(
+                                "unresolved_argument_type",
+                                format!(
+                                    "local function '{}' calls '{}' with different argument types, {}, so '{}' cannot be inferred from this argument; write the type of '{}' or of the argument",
+                                    decl.name, param.name, calls, param.name, param.name
+                                ),
+                                arg.value.span(),
+                            );
+                        complete = false;
+                        continue;
+                    }
+                };
+                progressed = true;
+                if let Expr::Lambda { params, .. } = &arg.value
+                    && params.len() != call_types.len()
+                {
+                    self.add_error(
+                        "invalid_argument_type",
+                        format!(
+                            "this lambda takes {} parameter{}, but local function '{}' calls '{}' with {} argument{}",
+                            params.len(),
+                            if params.len() == 1 { "" } else { "s" },
+                            decl.name,
+                            param.name,
+                            call_types.len(),
+                            if call_types.len() == 1 { "" } else { "s" }
+                        ),
+                        arg.value.span(),
+                    );
+                    complete = false;
+                    continue;
+                }
+                let expected = Ty::Function(call_types, Box::new(Ty::Unknown));
+                let actual = self.check_expr_against(&arg.value, &expected);
+                if self.ty_is_incomplete(&actual) {
+                    complete = false;
+                } else {
+                    slots[slot] = Some(actual);
+                }
+            }
+            deferred = remaining;
+            if !progressed {
+                break;
+            }
+        }
+        for (param_index, _, arg) in &deferred {
+            if !complete {
+                break;
+            }
+            let param = &decl.params[*param_index];
+            self.add_error(
+                "unresolved_argument_type",
+                format!(
+                    "the type of this argument is not known here, and local function '{}' does not call '{}' with arguments of known types, so '{}' cannot be inferred; write the type of '{}' or of the argument",
+                    decl.name, param.name, param.name, param.name
+                ),
+                arg.value.span(),
+            );
+            complete = false;
         }
         if !complete {
             return Ty::Unknown;
         }
+        let key = slots
+            .into_iter()
+            .map(|slot| slot.expect("every omitted parameter has a type once complete"))
+            .collect();
         let Some((index, _, ret)) = self.specialize_local_template(template, key, callee_span)
         else {
             return Ty::Unknown;
@@ -5114,6 +5283,96 @@ impl<'a> Checker<'a> {
         self.checked_types
             .specialized_uses
             .insert((callee_span.start, callee_span.end), index);
+        ret
+    }
+
+    /// True for an argument that has no type of its own and takes it from
+    /// the expected type: a lambda with an untyped parameter, or a local
+    /// function with omitted parameter types.
+    fn argument_needs_expected_type(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Lambda { params, .. } => params.iter().any(|param| param.ty.is_none()),
+            Expr::Identifier { name, .. } => self
+                .lookup_scoped_value(name)
+                .is_some_and(|value| value.template.is_some()),
+            Expr::Group { inner, .. } => self.argument_needs_expected_type(inner),
+            _ => false,
+        }
+    }
+
+    /// Learns the argument types a template body passes to its parameter
+    /// `name` by checking the body on trial with that parameter unknown and
+    /// the other omitted parameters bound to `slots`. Returns the types of
+    /// one complete call when every complete call agrees; the trial leaves
+    /// no diagnostics or recorded facts behind.
+    fn infer_parameter_call_types(
+        &mut self,
+        template: usize,
+        decl: &FunctionDecl,
+        slots: &[Option<Ty>],
+        name: &str,
+    ) -> ParameterCalls {
+        let mut trial = decl.clone();
+        let mut slot_types = slots.iter();
+        for param in &mut trial.params {
+            if param.ty.is_none() {
+                let ty = slot_types.next().cloned().flatten();
+                let ty = if param.name == name { None } else { ty };
+                param.ty = Some(checked_type_ref(&ty.unwrap_or(Ty::Unknown), param.span));
+            }
+        }
+        let diagnostics_len = self.diagnostics.len();
+        let templates = self.local_templates.clone();
+        let checked_types = self.checked_types.clone();
+        let previous_probe = self.call_probe.replace(CallProbe {
+            name: name.to_string(),
+            observed: Vec::new(),
+        });
+        self.check_in_template_environment(template, &trial);
+        let probe = std::mem::replace(&mut self.call_probe, previous_probe)
+            .expect("call probe is set for the trial");
+        let recursion = self.diagnostics[diagnostics_len..]
+            .iter()
+            .find(|diagnostic| diagnostic.code == "recursive_local_function_parameters")
+            .cloned();
+        self.diagnostics.truncate(diagnostics_len);
+        self.local_templates = templates;
+        self.checked_types = checked_types;
+        if let Some(recursion) = recursion {
+            self.diagnostics.push(recursion);
+            return ParameterCalls::Recursive;
+        }
+
+        let mut complete = probe
+            .observed
+            .into_iter()
+            .filter(|types| !types.iter().any(|ty| self.ty_is_incomplete(ty)))
+            .collect::<Vec<_>>();
+        complete.dedup();
+        match complete.len() {
+            0 => ParameterCalls::NoCall,
+            1 => ParameterCalls::Inferred(complete.remove(0)),
+            _ => ParameterCalls::Conflict(complete),
+        }
+    }
+
+    /// Checks `function` as a body of `template`: in the lexical environment
+    /// of the declaration, outside any enclosing loop or yield, and marked in
+    /// progress so a recursive call through the template is reported.
+    fn check_in_template_environment(&mut self, template: usize, function: &FunctionDecl) -> Ty {
+        let scope_depth = self.local_templates[template].scope_depth;
+        let inner_scopes = self.scopes.split_off(scope_depth.min(self.scopes.len()));
+        let previous_loop_depth = std::mem::take(&mut self.loop_depth);
+        let previous_yield_frames = std::mem::take(&mut self.yield_frames);
+        let previous_specializing = std::mem::replace(&mut self.specializing_template, true);
+        self.local_templates[template].in_progress = true;
+        self.checking_local_function = true;
+        let ret = self.check_function(function);
+        self.local_templates[template].in_progress = false;
+        self.specializing_template = previous_specializing;
+        self.yield_frames = previous_yield_frames;
+        self.loop_depth = previous_loop_depth;
+        self.scopes.extend(inner_scopes);
         ret
     }
 
@@ -5238,6 +5497,46 @@ impl<'a> Checker<'a> {
         Ty::Function(params, Box::new(ret))
     }
 
+    /// Reports a use of `template` from inside its own body, which cannot be
+    /// specialized because its parameter types would depend on themselves.
+    /// Returns true when the use was recursive.
+    fn report_recursive_template(
+        &mut self,
+        template: usize,
+        use_span: crate::source::Span,
+    ) -> bool {
+        if !self.local_templates[template].in_progress {
+            return false;
+        }
+        let decl = &self.local_templates[template].decl;
+        let omitted = decl
+            .params
+            .iter()
+            .filter(|param| param.ty.is_none())
+            .map(|param| format!("'{}'", param.name))
+            .collect::<Vec<_>>();
+        let (noun, names) = if omitted.len() == 1 {
+            ("type", omitted[0].clone())
+        } else {
+            ("types", omitted.join(", "))
+        };
+        self.diagnostics.push(
+            Diagnostic::error(
+                "recursive_local_function_parameters",
+                format!(
+                    "local function '{}' calls itself, so its parameter types cannot be inferred from each use; write the {} of {}",
+                    decl.name, noun, names
+                ),
+                use_span,
+            )
+            .with_note(format!(
+                "'{}' is declared at {}:{}",
+                decl.name, decl.span.start_pos.line, decl.span.start_pos.column
+            )),
+        );
+        true
+    }
+
     /// Returns the specialization of `template` for `key`, checking the body
     /// in the declaration's lexical environment the first time the
     /// combination is requested.
@@ -5256,32 +5555,7 @@ impl<'a> Checker<'a> {
             return Some((index, existing.params.clone(), existing.ret.clone()));
         }
         let decl = self.local_templates[template].decl.clone();
-        if self.local_templates[template].in_progress {
-            let omitted = decl
-                .params
-                .iter()
-                .filter(|param| param.ty.is_none())
-                .map(|param| format!("'{}'", param.name))
-                .collect::<Vec<_>>();
-            let (noun, names) = if omitted.len() == 1 {
-                ("type", omitted[0].clone())
-            } else {
-                ("types", omitted.join(", "))
-            };
-            self.diagnostics.push(
-                Diagnostic::error(
-                    "recursive_local_function_parameters",
-                    format!(
-                        "local function '{}' calls itself, so its parameter types cannot be inferred from each use; write the {} of {}",
-                        decl.name, noun, names
-                    ),
-                    use_span,
-                )
-                .with_note(format!(
-                    "'{}' is declared at {}:{}",
-                    decl.name, decl.span.start_pos.line, decl.span.start_pos.column
-                )),
-            );
+        if self.report_recursive_template(template, use_span) {
             return None;
         }
 
@@ -5299,20 +5573,8 @@ impl<'a> Checker<'a> {
             }
         }
 
-        let scope_depth = self.local_templates[template].scope_depth;
-        let inner_scopes = self.scopes.split_off(scope_depth.min(self.scopes.len()));
-        let previous_loop_depth = std::mem::take(&mut self.loop_depth);
-        let previous_yield_frames = std::mem::take(&mut self.yield_frames);
-        let previous_specializing = std::mem::replace(&mut self.specializing_template, true);
         let first_new_diagnostic = self.diagnostics.len();
-        self.local_templates[template].in_progress = true;
-        self.checking_local_function = true;
-        let ret = self.check_function(&specialized);
-        self.local_templates[template].in_progress = false;
-        self.specializing_template = previous_specializing;
-        self.yield_frames = previous_yield_frames;
-        self.loop_depth = previous_loop_depth;
-        self.scopes.extend(inner_scopes);
+        let ret = self.check_in_template_environment(template, &specialized);
 
         let described = decl
             .params
@@ -7452,6 +7714,27 @@ impl<'a> Checker<'a> {
                 return getter.ret;
             }
         }
+        // While a template body is checked on trial, a call through a
+        // parameter of unknown type still checks its arguments, so a call
+        // nested in them (`f(g(1))`) is observed for `g`; the call to the
+        // probed parameter records its argument types.
+        if self.call_probe.is_some()
+            && let Expr::Identifier { name, .. } = callee
+            && self.lookup_scoped_value(name).is_some_and(|value| {
+                matches!(value.ty, Ty::Capture(_) | Ty::Unknown | Ty::Wildcard)
+            })
+        {
+            let observed = normalized_args
+                .iter()
+                .map(|arg| self.check_expr(&arg.value))
+                .collect::<Vec<_>>();
+            if let Some(probe) = self.call_probe.as_mut()
+                && probe.name == *name
+            {
+                probe.observed.push(observed);
+            }
+            return Ty::Unknown;
+        }
         if let Expr::Identifier {
             name,
             span: callee_span,
@@ -7485,6 +7768,42 @@ impl<'a> Checker<'a> {
         let callee_ty = self.check_expr(callee);
         match callee_ty {
             Ty::Function(params, ret) => {
+                // A local function called through its own name binds
+                // arguments by declaration name, with its defaults, like a
+                // top-level function. Any other function value, a lambda or
+                // a parameter of function type, has no parameter names and
+                // binds by position.
+                let declared = match callee {
+                    Expr::Identifier { name, .. } => self
+                        .lookup_scoped_value(name)
+                        .and_then(|value| value.local_params)
+                        .filter(|declared| declared.len() == params.len()),
+                    _ => None,
+                };
+                if let Some(declared) = declared {
+                    let sig_params = declared
+                        .iter()
+                        .zip(params)
+                        .map(|(param, ty)| ParamSig {
+                            name: param.name.clone(),
+                            ty,
+                            variadic: param.variadic,
+                            has_initializer: param.has_initializer,
+                        })
+                        .collect::<Vec<_>>();
+                    let callee_name = callable_name_for_diagnostic(callee);
+                    return self
+                        .check_signature_call_with_subst(
+                            &sig_params,
+                            &ret,
+                            &normalized_args,
+                            span,
+                            HashMap::new(),
+                            Some(&callee_name),
+                            &[],
+                        )
+                        .0;
+                }
                 let sig_params = params
                     .into_iter()
                     .map(|ty| ParamSig {
@@ -14246,8 +14565,18 @@ impl<'a> Checker<'a> {
                     mutable,
                     stable: !mutable,
                     template: None,
+                    local_params: None,
                 },
             );
+        }
+    }
+
+    /// Binds a typed local function. Its declared parameters stay with the
+    /// binding so a call through the name can bind arguments by name.
+    fn define_local_function(&mut self, name: &str, ty: Ty, params: std::rc::Rc<Vec<ParamSig>>) {
+        self.define_local(name, ty, false);
+        if let Some(value) = self.scopes.last_mut().and_then(|scope| scope.get_mut(name)) {
+            value.local_params = Some(params);
         }
     }
 
@@ -23113,17 +23442,13 @@ fn run -> Str {
         );
 
         let lambda = check_program(&parse_inline(
-            "fn run -> Int {\n    fn first(items) -> Int = items(0)\n    first(index => index + 1)\n}",
+            "fn run -> Int {\n    fn size(items) -> Int = items.size\n    size(index => index + 1)\n}",
         ));
-        assert!(
-            lambda.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "unresolved_argument_type"
-                    && diagnostic
-                        .message
-                        .contains("local function 'first' cannot infer its parameter 'items'")
-            }),
-            "{:#?}",
-            lambda.diagnostics
+        assert_eq!(lambda.diagnostics.len(), 1, "{:#?}", lambda.diagnostics);
+        assert_eq!(lambda.diagnostics[0].code, "unresolved_argument_type");
+        assert_eq!(
+            lambda.diagnostics[0].message,
+            "the type of this argument is not known here, and local function 'size' does not call 'items' with arguments of known types, so 'items' cannot be inferred; write the type of 'items' or of the argument"
         );
 
         let bare = check_program(&parse_inline(
@@ -23153,12 +23478,6 @@ fn run -> Str {
         ));
         assert_eq!(any.diagnostics.len(), 1, "{:#?}", any.diagnostics);
         assert_eq!(any.diagnostics[0].code, "unresolved_local_function_type");
-
-        let nested = check_program(&parse_inline(
-            "fn run -> Int {\n    fn identity(x) -> _ = x\n    fn apply(g, v Int) -> Int = g(v)\n    apply(identity, 1)\n}",
-        ));
-        assert_eq!(nested.diagnostics.len(), 1, "{:#?}", nested.diagnostics);
-        assert_eq!(nested.diagnostics[0].code, "unresolved_local_function_type");
 
         let ret = check_program(&parse_inline(
             "fn run -> Bool {\n    fn identity(x) -> _ = x\n    g fn(Int) -> Bool = identity\n    g(1)\n}",
@@ -23190,6 +23509,121 @@ fn run -> Str {
             explicit_ok.diagnostics.is_empty(),
             "{:#?}",
             explicit_ok.diagnostics
+        );
+    }
+
+    #[test]
+    fn binds_named_arguments_to_local_functions_by_declaration_name() {
+        let result = check_program(&parse_inline(
+            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    y Str = label(\"pos\", b = 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b = \"n\", a = x)\n    w = [1, 2].map(n => typed(b = y, a = n))\n    z + w.size.toStr()\n}",
+        ));
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        // An unknown or repeated name is reported once, without a follow-on
+        // count error.
+        let unknown = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c = 1, a = 2)\n}",
+        ));
+        let codes = unknown
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            codes,
+            ["unknown_argument_name"],
+            "{:#?}",
+            unknown.diagnostics
+        );
+        assert_eq!(
+            unknown.diagnostics[0].message,
+            "local function 'label' has no parameter named 'c'"
+        );
+        let repeated = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a = 1, a = 2, b = 3)\n}",
+        ));
+        let codes = repeated
+            .diagnostics
+            .iter()
+            .map(|diagnostic| &*diagnostic.code)
+            .collect::<Vec<_>>();
+        assert_eq!(codes, ["duplicate_argument"], "{:#?}", repeated.diagnostics);
+
+        // Typed local functions bind by name too; a value of function type
+        // has no parameter names and binds by position.
+        let typed = check_program(&parse_inline(
+            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c = 1, b = \"x\") + g(a = 1, b = \"x\")\n}",
+        ));
+        let messages = typed
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            [
+                "callable has no parameter named 'c'",
+                "callable has no parameter named 'a'",
+                "callable has no parameter named 'b'",
+            ],
+            "{:#?}",
+            typed.diagnostics
+        );
+    }
+
+    #[test]
+    fn infers_callback_parameters_from_how_the_body_calls_them() {
+        let result = check_program(&parse_inline(
+            "fn run -> Str {\n    fn identity(x) -> _ = x\n    fn apply(g, value Int) -> Int = g(value)\n    a = apply(identity, 1)\n    fn first(items) -> Int = items(0)\n    b = first(index => index + 1)\n    fn applyBoth(g, x) -> Int = g(x)\n    c = applyBoth(n => n * 2, 21)\n    fn pick(f, g) -> Int = f(g(1))\n    d = pick(a => a + 1, b => b * 10)\n    fn twice(f, x Int) -> Int {\n        y = f(x)\n        f(y)\n    }\n    e = twice(n => n + 5, 0)\n    fn viaSibling(h, value Int) -> Str {\n        fn show(x) -> Str = x.toStr()\n        show(h(value))\n    }\n    f = viaSibling(n => n + 0.5, 1)\n    (a + b + c + d + e).toStr() + f\n}",
+        ));
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+
+        let conflict = check_program(&parse_inline(
+            "fn run -> Int {\n    fn mixed(f) -> Int = f(1) + f(\"a\")\n    mixed(x => 1)\n}",
+        ));
+        assert_eq!(conflict.diagnostics.len(), 1, "{:#?}", conflict.diagnostics);
+        assert_eq!(conflict.diagnostics[0].code, "unresolved_argument_type");
+        assert_eq!(
+            conflict.diagnostics[0].message,
+            "local function 'mixed' calls 'f' with different argument types, (Int) and (Str), so 'f' cannot be inferred from this argument; write the type of 'f' or of the argument"
+        );
+
+        let arity = check_program(&parse_inline(
+            "fn run -> Int {\n    fn first(items) -> Int = items(0)\n    first((a, b) => a + b)\n}",
+        ));
+        assert_eq!(arity.diagnostics.len(), 1, "{:#?}", arity.diagnostics);
+        assert_eq!(arity.diagnostics[0].code, "invalid_argument_type");
+        assert_eq!(
+            arity.diagnostics[0].message,
+            "this lambda takes 2 parameters, but local function 'first' calls 'items' with 1 argument"
+        );
+
+        let body = check_program(&parse_inline(
+            "fn run -> Int {\n    fn first(items) -> Int = items(0)\n    first(index => index + \"a\")\n}",
+        ));
+        assert_eq!(body.diagnostics.len(), 1, "{:#?}", body.diagnostics);
+        assert_eq!(body.diagnostics[0].code, "invalid_return_type");
+        assert!(
+            body.diagnostics[0]
+                .notes
+                .iter()
+                .any(|note| note.contains("checked with (items fn(Int) -> Str)")),
+            "{:#?}",
+            body.diagnostics
+        );
+
+        let recursive = check_program(&parse_inline(
+            "fn run -> Int {\n    fn selfish(g) -> Int = selfish(g)\n    selfish(x => x)\n}",
+        ));
+        assert_eq!(
+            recursive.diagnostics.len(),
+            1,
+            "{:#?}",
+            recursive.diagnostics
+        );
+        assert_eq!(
+            recursive.diagnostics[0].code,
+            "recursive_local_function_parameters"
         );
     }
 

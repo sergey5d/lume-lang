@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# callable has no parameter named 'a'
+
+# A value of function type carries no parameter names, so it takes its
+# arguments by position only; call the local function by its own name to use
+# them.
+fn main {
+    fn label(a Int, b Str) -> Int = a
+    g fn(Int, Str) -> Int = label
+    println(g(a = 1, b = "x"))
+}

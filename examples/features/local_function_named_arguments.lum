@@ -1,0 +1,24 @@
+# EXPECT:
+# 42
+# first
+# pos
+# n7 m7
+# [k1,k2]
+
+module examples/features/local_function_named_arguments
+
+# A local function called through its own name binds arguments by
+# declaration name, like a top-level function, whether or not its parameter
+# types are written. Only a value of function type, such as a lambda or a
+# parameter typed `fn(Int, Str) -> Int`, binds by position alone.
+fn main {
+    fn label(a, b) -> _ = a
+    x Int = label(b = "str", a = 42)
+    println(x)
+    println(label(b = 1, a = "first"))
+    println(label("pos", b = 2))
+
+    fn typed(a Int, b Str) -> Str = b + a.toStr()
+    println(typed(b = "n", a = 7) + " " + typed(7, b = "m"))
+    println([1, 2].map(n => typed(b = "k", a = n)))
+}

@@ -1,0 +1,12 @@
+# FAIL_REGEX:
+# local function 'mixed' calls 'f' with different argument types, \(Int\) and \(Str\), so 'f' cannot be inferred from this argument; write the type of 'f' or of the argument
+
+# The body calls `f` two ways, so no single function type fits the lambda.
+fn run -> Int {
+    fn mixed(f) -> Int = f(1) + f("a")
+    mixed(x => 1)
+}
+
+fn main {
+    println(run())
+}

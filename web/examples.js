@@ -88,7 +88,7 @@ public fn discounted(price Decimal) -> Decimal =
     },
   },
   functions: {
-    label: 'Functions, lambdas & local functions',
+    label: 'Functions and lambdas',
     entry: 'main.lum',
     files: {
       'main.lum': `# A function has typed parameters and a return arrow.
@@ -122,9 +122,9 @@ fn main {
     fn label(value Int) -> _ = if value > 2 then "big" else "small"
     println("Labels:", [1, 5].map(label))
 
-    # A local function may omit parameter types; each call checks the body
-    # for the argument types it receives.
-    fn show(x) -> Str = "<" + x.toStr() + ">"
+    # A local function may omit parameter types and infer its return type;
+    # each call checks the body for the argument types it receives.
+    fn show(x) -> _ = "<" + x.toStr() + ">"
     println(show(7), show("seven"), show(true))
 
     # Used as a value, it needs a function type that selects one specialization.
