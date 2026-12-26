@@ -698,16 +698,8 @@ impl<'a> Parser<'a> {
         let checkpoint = self.checkpoint();
         self.advance();
 
-        let parsed_generator = if self.match_keyword(Keyword::Let) {
-            self.parse_for_let_generator_head().is_some()
-        } else if self.parse_plain_for_generator_binding().is_some()
-            && self.consume_for_generator_arrow().is_some()
-        {
-            self.parse_expr_without_trailing_block_call().is_some()
-        } else {
-            false
-        };
-        let is_for_yield = parsed_generator
+        let parsed_head = self.parse_loop_head().is_some();
+        let is_for_yield = parsed_head
             && (self.at_keyword(Keyword::Yield)
                 || (self.at(TokenKind::LBrace)
                     && self

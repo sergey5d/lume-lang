@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# discarded_expression at .*: discarded expression has no effect; did you mean to assign it or return it\?
+
+fn main {
+    var remaining = 3
+    for remaining > 0 {
+        remaining -= 1
+        yield remaining
+    }
+}

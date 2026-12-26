@@ -26,7 +26,7 @@ fn main {
     for value <- [-1, 0, 1] do println(value, describe(value))
 
     var count = 0
-    while count < 3 do count += 1
+    for count < 3 do count += 1
     println("Count:", count)
 
     if count == 3 then println("Finished")
@@ -100,7 +100,7 @@ fn applyTwice(op fn(Int) -> Int, value Int) -> Int = op(op(value))
 
 fn repeat(times Int, action fn) {
     var left = times
-    while left > 0 {
+    for left > 0 {
         action()
         left -= 1
     }
@@ -191,7 +191,7 @@ fn main {
       'main.lum': `fn main {
     defer println("Cleanup still runs on a managed limit error.")
     println("Starting a deliberately infinite loop...")
-    while true {}
+    for true {}
 }
 `,
     },

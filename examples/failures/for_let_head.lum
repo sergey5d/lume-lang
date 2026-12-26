@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# 'let' is not written in a loop head; iterate with 'for PATTERN <- source \{ \.\.\. \}', or repeat an extraction with 'for true \{ let PATTERN <- source else break \.\.\. \}'
+
+fn main {
+    pairs = [Pair(1, 2)]
+    for let (left, right) <- pairs {
+        println(left + right)
+    }
+}

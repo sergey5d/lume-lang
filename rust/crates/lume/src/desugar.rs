@@ -102,12 +102,8 @@ pub fn desugar_stmt(stmt: &ast::Stmt) -> core::Stmt {
             cases: stmt.cases.iter().map(desugar_match_case).collect(),
             span: stmt.span,
         }),
-        ast::Stmt::While(stmt) => core::Stmt::While(core::WhileStmt {
-            condition_clauses: stmt
-                .condition_clauses
-                .iter()
-                .map(desugar_if_condition_clause)
-                .collect(),
+        ast::Stmt::Loop(stmt) => core::Stmt::Loop(core::LoopStmt {
+            condition: desugar_expr(&stmt.condition),
             body: desugar_block(&stmt.body),
             span: stmt.span,
         }),
@@ -337,11 +333,15 @@ pub fn desugar_expr(expr: &ast::Expr) -> core::Expr {
         },
         ast::Expr::ForYield {
             bindings,
+            condition,
             yield_body,
             checked_item,
             span,
         } => core::Expr::ForYield {
             bindings: bindings.iter().map(desugar_for_binding).collect(),
+            condition: condition
+                .as_ref()
+                .map(|condition| Box::new(desugar_expr(condition))),
             yield_body: desugar_block(yield_body),
             checked_item: checked_item.clone(),
             span: *span,

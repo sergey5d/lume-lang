@@ -118,9 +118,9 @@ fn browser_rejects_file_access_before_side_effects_but_not_source_names() {
 #[test]
 fn execution_limits_handle_loops_recursion_output_and_allocations() {
     for source in [
-        "fn main() { while true {} }",
+        "fn main() { for true {} }",
         "fn again() { again() }\nfn main() { again() }",
-        "fn main() { while true { println(\"spam\") } }",
+        "fn main() { for true { println(\"spam\") } }",
         "fn main() { values = Vector.fill(Int.MAX, 1) }",
         "fn main() { text = \"x\".repeat(Int.MAX) }",
         "fn main() { values = Vector.from(Range(0, Int.MAX)) }",
@@ -149,13 +149,13 @@ fn limit_unwinding_runs_bounded_cleanup() {
     let mut options = RunOptions::browser();
     options.limits.as_mut().unwrap().steps = 50;
     let result = run_browser_project(
-        &project("fn main() {\n defer println(\"cleanup\")\n while true {}\n }"),
+        &project("fn main() {\n defer println(\"cleanup\")\n for true {}\n }"),
         None,
         options,
     );
     assert_eq!(result.output, "cleanup\n");
     assert_eq!(result.diagnostics[0].diagnostic.code, "execution_limit");
-    let result = run("fn main() {\n defer { while true {} }\n while true {}\n }");
+    let result = run("fn main() {\n defer { for true {} }\n for true {}\n }");
     assert_eq!(result.diagnostics[0].diagnostic.code, "execution_limit");
 }
 

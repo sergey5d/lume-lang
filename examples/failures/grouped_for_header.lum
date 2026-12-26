@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*for needs one generator, such as 'for item <- items'; nest loops for several sources.*
+# .*for needs a condition or a generator before its body; write 'for true \{ \.\.\. \}' for a loop that stops only at 'break'.*
 
 fn main() {
     values = for { x <- [1, 2] } yield x

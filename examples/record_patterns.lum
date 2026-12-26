@@ -101,7 +101,7 @@ fn main -> Int {
     }
 
     users = [user]
-    for let User { name } <- users {
+    for User { name } <- users {
         println("loop " + name)
     }
 

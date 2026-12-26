@@ -56,7 +56,7 @@ fn main {
 
     # Pair declares `unpack(first, second)` in the stdlib.
     pairs = [Pair(1, "one"), Pair(2, "two")]
-    for let (number, label) <- pairs {
+    for (number, label) <- pairs {
         println(number, label)
     }
     let (left, right) = Pair(3, 4)
@@ -70,6 +70,6 @@ fn main {
     let (lo, hi, length) = Interval(3, 10)
     println(lo, hi, length)
 
-    sums = for let (a, b) <- [Point(1, 2), Point(3, 4)] yield a + b
+    sums = for (a, b) <- [Point(1, 2), Point(3, 4)] yield a + b
     println(sums)
 }

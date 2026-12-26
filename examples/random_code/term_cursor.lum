@@ -52,7 +52,7 @@ class Cursor {
             docId := location.docId
         }
 
-        while docId < this.documents.size && !found {
+        for docId < this.documents.size && !found {
             docTerms [Str] = this.documents[docId].split(" ")
             var pos Int = 0
 
@@ -60,7 +60,7 @@ class Cursor {
                 pos := location.position
             }
 
-            while pos < docTerms.size && !found {
+            for pos < docTerms.size && !found {
                 if docTerms[pos] == this.term {
                     this.current := Location(docId, pos)
                     this.valid := true
@@ -101,7 +101,7 @@ fn toBeOrNotToBe {
     c2 = Cursor("be", documents)
     result [Int] = []
 
-    while c1.isValid() && c2.isValid() {
+    for c1.isValid() && c2.isValid() {
         loc1 = c1.get()
         loc2 = c2.get()
 
@@ -116,7 +116,7 @@ fn toBeOrNotToBe {
             var previousPosition Int = -1
             var valid = true
 
-            while true {
+            for true {
 
                 c1InDocument = c1.isValid() && c1.get().docId == docId
                 c2InDocument = c2.isValid() && c2.get().docId == docId
