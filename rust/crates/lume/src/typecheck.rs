@@ -23515,14 +23515,14 @@ fn run -> Str {
     #[test]
     fn binds_named_arguments_to_local_functions_by_declaration_name() {
         let result = check_program(&parse_inline(
-            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b = \"str\", a = 42)\n    y Str = label(\"pos\", b = 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b = \"n\", a = x)\n    w = [1, 2].map(n => typed(b = y, a = n))\n    z + w.size.toStr()\n}",
+            "fn run -> Str {\n    fn label(a, b) -> _ = a\n    x Int = label(b: \"str\", a: 42)\n    y Str = label(\"pos\", b: 2)\n    fn typed(a Int, b Str) -> Str = b + a.toStr()\n    z = typed(b: \"n\", a: x)\n    w = [1, 2].map(n => typed(b: y, a: n))\n    z + w.size.toStr()\n}",
         ));
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
 
         // An unknown or repeated name is reported once, without a follow-on
         // count error.
         let unknown = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c = 1, a = 2)\n}",
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(c: 1, a: 2)\n}",
         ));
         let codes = unknown
             .diagnostics
@@ -23540,7 +23540,7 @@ fn run -> Str {
             "local function 'label' has no parameter named 'c'"
         );
         let repeated = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a = 1, a = 2, b = 3)\n}",
+            "fn run -> Int {\n    fn label(a, b) -> _ = a\n    label(a: 1, a: 2, b: 3)\n}",
         ));
         let codes = repeated
             .diagnostics
@@ -23552,7 +23552,7 @@ fn run -> Str {
         // Typed local functions bind by name too; a value of function type
         // has no parameter names and binds by position.
         let typed = check_program(&parse_inline(
-            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c = 1, b = \"x\") + g(a = 1, b = \"x\")\n}",
+            "fn run -> Int {\n    fn label(a Int, b Str) -> Int = a\n    g fn(Int, Str) -> Int = label\n    label(c: 1, b: \"x\") + g(a: 1, b: \"x\")\n}",
         ));
         let messages = typed
             .diagnostics

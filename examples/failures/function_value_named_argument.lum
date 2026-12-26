@@ -7,5 +7,5 @@
 fn main {
     fn label(a Int, b Str) -> Int = a
     g fn(Int, Str) -> Int = label
-    println(g(a = 1, b = "x"))
+    println(g(a: 1, b: "x"))
 }
