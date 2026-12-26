@@ -19,7 +19,8 @@ with        yield
 They are not ordinary identifiers. A grammar rule may explicitly reuse a
 keyword spelling in a limited name position; otherwise using one as a name is
 an error. `then` introduces an `if` body; `do` introduces an imperative `for`
-or `while` body.
+body. `while` is reserved and has no construct: every loop is written with
+`for` (see [`for`](#for)).
 
 ## Naming Conventions
 
@@ -1072,7 +1073,7 @@ introducing named declarations. Local functions are allowed only directly in a
 function, method, constructor, getter, or lambda body, and only they may infer
 their return type with `-> _` or omit parameter types (see
 [Functions and Methods](#functions-and-methods)). A `fn` inside an `if`,
-`while`, `for`, `match` arm, or another nested block is invalid; move it to the
+`for`, `match` arm, or another nested block is invalid; move it to the
 direct callable body.
 
 Arbitrary statements such as `if`, `for`, `match`, `defer`, or expression statements are not valid at top level. Put executable code inside a function such as `fn main { ... }`.
@@ -2031,8 +2032,8 @@ let { id, firstName } = user   # by name; needs no unpack
   declares at most one `unpack`. Interfaces, objects, mixins, annotations, and
   declared unions do not declare one.
 - The contract fixes the arity and the element types of every positional
-  pattern over the type, in `let`, grouped `let`, `match`, `for let`,
-  `if let`, and `while let`. A pattern with a different arity is an error.
+  pattern over the type, in `let`, grouped `let`, `match`, `for` generators,
+  and `if let`. A pattern with a different arity is an error.
 - Without `unpack`, a positional pattern over the type is a `missing_unpack`
   error that names the brace pattern to write instead. Anonymous shapes have
   no declared order and never destructure positionally.
@@ -2726,7 +2727,7 @@ if (check { () => true }) {
 }
 ```
 
-The same nesting rule applies to `while` conditions, `for` iterables, and
+The same nesting rule applies to `for` conditions, `for` iterables, and
 `match` scrutinees.
 
 Use an explicit lambda when mapping with a `match`:
@@ -3034,8 +3035,8 @@ pairs, each with an `unpack` contract: iterating a map or reading
 `map.entries()` yields `Entry[K, V]` (`key`, `value`), `items.zip(others)`
 yields `Zipped[T, X]` (`left`, `right`), and `items.zipWithIndex()` yields
 `Indexed[T]` (`item`, `index`). They destructure positionally or by name:
-`for let (key, value) <- map` and
-`for let { item as value, index } <- items.zipWithIndex()`. A map literal entry
+`for (key, value) <- map` and
+`for { item as value, index } <- items.zipWithIndex()`. A map literal entry
 `k: v` and an anonymous `{ key: k, value: v }` shape are both accepted where an
 `Entry` is expected.
 
@@ -3336,7 +3337,6 @@ Main statement forms:
 - `if`
 - `match`
 - `for`
-- `while`
 - `defer`
 - `return`
 - `break`
@@ -3425,8 +3425,8 @@ An unbraced short branch is an ordinary expression and extends as far as it
 can: in `if flag then 1 else 2 + 3` the else branch is `2 + 3`.
 
 `lume fmt` omits `then` before ordinary brace-delimited blocks when this
-preserves both branches. It also omits `do` before braced `while` and
-`for` bodies. Unbraced bodies keep their introducer.
+preserves both branches. It also omits `do` before braced `for` bodies.
+Unbraced bodies keep their introducer.
 
 A body is one complete statement or expression, not an indentation-based
 scope. Multiple statements require braces. Newlines after `then`, `do`, and
@@ -3558,7 +3558,8 @@ result = if value > 0 { 1 } else
     0
 ```
 
-Statement `if`, expression `if`, and `while` use the same condition grammar.
+Statement `if` and expression `if` use the same condition grammar, and a `for`
+condition is a Boolean expression from the same grammar without `let` clauses.
 Boolean expressions keep the ordinary operator precedence in every context,
 so a Boolean-only condition such as `a || b && c` means `a || (b && c)`.
 Extraction clauses may be mixed with Boolean segments in either order by
@@ -3972,7 +3973,7 @@ for request <- requests {
     process(user, request)
 }
 
-while true {
+for true {
     item = queue.next() ?? break
     process(item)
 }
@@ -4062,7 +4063,7 @@ written `maybe! == expected`. The formatter places spaces around binary
 operators.
 
 Conditions have no grouped `let { ... }` form. Several extractions in an
-`if`, `if` expression or `while` condition are chained with `&& let`; the chain
+`if` or `if` expression condition are chained with `&& let`; the chain
 already evaluates left to right, stops at the first failed match, and lets a
 Boolean check sit between extractions. A clause block after `let` in a
 condition is `grouped_condition_clauses`, and the error suggests the chain (or
@@ -4094,7 +4095,8 @@ if let { age: 18 } = user {
     println("eighteen")
 }
 
-while let { status: Active } = user {
+for true {
+    let { status: Active } = user else break
     process(user)
 }
 ```
@@ -4109,7 +4111,49 @@ if let Some { value as left } = maybeLeft && let Ok { value as right } = compute
 
 ## `for`
 
-Simple loop:
+`for` is the only loop. Its head is either a Boolean condition or a generator:
+
+| Form | Repeats |
+| --- | --- |
+| `for condition { ... }` | while `condition` is `true`; checked before every pass |
+| `for pattern <- source { ... }` | once per element of `source`, bound by `pattern` |
+
+A head that is a complete pattern followed by `<-` is a generator; any other
+head is a condition and must be `Bool`. `for true { ... }` runs until `break`,
+`return`, or a thrown error. There is no `while`; a `while` or `while let`
+spelling is an error that points here.
+
+Condition loop:
+
+```txt
+for current < 10 {
+    current += 1
+}
+
+for true {
+    item = queue.next() ?? break
+    process(item)
+}
+```
+
+A condition has no `let` clauses. Repeating an extraction is written in the
+body with `let ... else break`, which keeps every source evaluation visible and
+in order:
+
+```txt
+for true {
+    let candidate <- current.next else break
+    if candidate.value != expected { break }
+    current := candidate
+}
+
+for running {
+    let Some { value as item } = nextItem() else break
+    consume(item)
+}
+```
+
+Simple generator loop:
 
 ```txt
 for item <- [1, 2, 3] {
@@ -4130,8 +4174,8 @@ for i <- Range(0, 10) {
 `Range(10, 0, -1)`. A range whose step points away from its end is empty, and
 the step cannot be zero.
 
-A `for` has exactly one generator. Its head binds one plain identifier, or `_`
-when the item is intentionally ignored:
+A generator `for` has exactly one source. Its pattern is usually one plain
+identifier, or `_` when the item is intentionally ignored:
 
 ```txt
 for row <- rows {
@@ -4143,20 +4187,30 @@ for _ <- events {
 }
 ```
 
-Use `for let` for explicitly marked irrefutable patterns. Positional and
-brace destructuring are the common forms; a positional pattern reads the
-members a shape or class lists in its `unpack(...)` declaration, while brace
-destructuring matches by field name:
+Any other pattern destructures each element in place and must be irrefutable
+for the element type. Positional and brace destructuring are the common forms;
+a positional pattern reads the members a shape or class lists in its
+`unpack(...)` declaration, while brace destructuring matches by field name. An
+alias names the whole element:
 
 ```txt
-for let (x, y, char) <- rows {
+for (x, y, char) <- rows {
     println(char)
 }
 
-for let { location as loc, name } <- users {
+for { location as loc, name } <- users {
     println(name, loc)
 }
+
+for User { name } as user <- users {
+    println(name, user.age)
+}
 ```
+
+An `Option[T]` source supplies zero or one element, so `for value <- maybe`
+visits a present value once. The source expression is evaluated once, before
+the loop; to call a function until it stops producing values, use a condition
+loop with `let ... else break`.
 
 Refutable logic goes in the loop body:
 
@@ -4169,14 +4223,15 @@ for maybeItem <- items {
 }
 ```
 
-These generator heads are invalid:
+These heads are invalid:
 
 ```txt
-for (x, y) <- pairs { ... }                    # write for let (x, y) <- pairs
-for { name, age } <- users { ... }             # write for let { name, age } <- users
 for Some { value as item } <- values { ... }   # refutable; extract in the body
-for item Int <- items { ... }                  # the item type comes from the source
+for let (x, y) <- pairs { ... }                # no 'let' in a loop head
 for { x <- xs, y <- ys } { ... }               # one generator per loop; nest loops
+for { ... }                                    # no head; write for true { ... }
+for 3 { ... }                                  # a condition must be Bool
+while done == false { ... }                    # write for done == false { ... }
 ```
 
 Several sources are nested loops:
@@ -4190,10 +4245,12 @@ for left <- leftValues {
 ```
 
 `do` executes one statement without collecting its result, and a braced body
-is shorthand for `do { ... }`:
+is shorthand for `do { ... }`. Both loop forms accept it:
 
 ```txt
 for item <- items do process(item)
+
+for current < 10 do current += 1
 
 for item <- items do
     if let result <- assess(item) {
@@ -4211,11 +4268,17 @@ A single unbraced statement always requires `do`. An `if`, including its
 ### Loop expressions
 
 A loop whose body yields is an expression. Each `yield value` appends to the
-result, which is a `[T]` of the yielded values, in iteration order:
+result, which is a `[T]` of the yielded values, in iteration order. A condition
+loop yields the same way:
 
 ```txt
 doubled = for item <- items {
     yield item * 2
+}
+
+countdown = for left > 0 {
+    yield left
+    left -= 1
 }
 ```
 
@@ -4268,8 +4331,8 @@ pairs = for x <- xs {
 Rules:
 
 - `yield` is valid only in the body of a loop used as an expression, at that
-  loop's depth: not in a `while` body, not in a loop that is a statement, not
-  through a lambda, and not in a `defer` block.
+  loop's depth: not in a loop that is a statement, not through a lambda, and
+  not in a `defer` block. Both loop forms can yield.
 - A loop expression must yield at least once in its body; a loop whose body
   never yields is a statement.
 - An expected `[T]` or `Iterable[T]` supplies the element type. Otherwise the
@@ -4298,53 +4361,6 @@ fn bump(source Int?) -> [Int] = for value <- source yield value + 1
 bump(Some(2))   # [3]
 bump(None)      # []
 ```
-
-## `while`
-
-Condition-controlled loops use `while`. Use a brace-delimited body or `do`
-followed by one statement or block (see [Short Bodies](#short-bodies)):
-
-```txt
-while current < 10 {
-    current += 1
-}
-
-while current < 10 do current += 1
-```
-
-`while let` repeats while a refutable pattern continues to match. The source is
-evaluated before every iteration, and bindings are visible only in the loop
-body:
-
-```txt
-while let candidate <- current.next {
-    println(candidate.value)
-    current := candidate
-}
-```
-
-Conditions use the same Boolean/`let` clause grammar as `if`:
-
-```txt
-while let candidate <- current.next && candidate.value == expected {
-    current := candidate
-}
-
-while running && let candidate <- current.next && candidate.value == expected {
-    current := candidate
-}
-```
-
-Explicit patterns are also accepted:
-
-```txt
-while let Some { value as item } = nextItem() {
-    consume(item)
-}
-```
-
-An irrefutable `while let` pattern is rejected; use a Boolean `while` condition
-or bind the value inside the body instead.
 
 ## `match`
 
@@ -4526,7 +4542,7 @@ if let User { name } = value {
     println(name)
 }
 
-for let User { name } <- users {
+for User { name } <- users {
     println(name)
 }
 
@@ -4615,9 +4631,8 @@ continues to bind or test its payload.
 At any pattern site, `as` may alias the complete matched value, including
 literals and list patterns. The alias is introduced only when the complete
 inner pattern succeeds. The same alias form, and the same positional and record
-pattern grammar, work in `let`, `if let`, `while let`, `for let`, generator
-clauses, and `match`; the surrounding construct determines whether the pattern
-may fail.
+pattern grammar, work in `let`, `if let`, `for` generators, and `match`; the
+surrounding construct determines whether the pattern may fail.
 
 Use a type pattern when no fields are needed:
 

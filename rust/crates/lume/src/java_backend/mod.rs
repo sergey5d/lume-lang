@@ -2315,6 +2315,11 @@ mod tests {
                 "examples.unpack.UnpackMain",
                 "7 Ada Lovelace\n30\nat 10 20\n1 one\n2 two\n12\nmatched getter\n3 10 7\n[3,7]\n",
             ),
+            (
+                "examples/features/unified_loops.lum",
+                "examples.unified_loops.Unified_loopsMain",
+                "count 1\ncount 2\ncount 3\nitem 10\nitem 20\npair 1 one\npair 2 two\nuser Ada 36\nuser Bob 42\nname Ada\nname Bob\nalias Ada Ada\ntick\ntick\noption 7\noption 7\noption read 1\nloop read 1\nloop read 2\nloop read 3\nloop reads 4\nqueue 1\nqueue 2\nqueue 3\ndoubled [2,4,6]\nevens [2,4]\ncountdown [3,2,1]\nfirst five [1,2,3,4,5]\nshort 3\n",
+            ),
         ] {
             let source = root.join(path);
             let interpreted = run_path(&source, None).expect("run mixins");
@@ -3273,7 +3278,7 @@ fn main() -> Unit {
     user User = User { name: "Ada", age: 3 }
     let User { name as userName, age } as wholeUser = user
     var total Int = age + wholeUser.age
-    for let User { age as nextAge } as nextUser <- [user] {
+    for User { age as nextAge } as nextUser <- [user] {
         total += nextAge + nextUser.age
     }
     unknown Any = user
@@ -3281,7 +3286,8 @@ fn main() -> Unit {
         total += ifAge + ifUser.age
     }
     current User? = Some(user)
-    while let Some { value as nextUser } as some = current {
+    for true {
+        let Some { value as nextUser } as some = current else break
         total += nextUser.age + some.value.age
         break
     }
@@ -3343,7 +3349,7 @@ module demo/zipwithindex
 
 fn main() -> Unit {
     values [Str] = ["first", "second"]
-    for let (value, index) <- values.zipWithIndex() {
+    for (value, index) <- values.zipWithIndex() {
         println(index, value)
     }
 }
@@ -3934,7 +3940,7 @@ fn choose(flag Bool) -> Int = if flag {
 fn sumEven(limit Int) -> Int {
     var total Int = 0
     var index Int = 0
-    while index < limit {
+    for index < limit {
         if index % 2 == 0 {
             total += index
         } else {
@@ -5375,7 +5381,11 @@ fn positive(ready Bool, value Int?) -> Int {
 fn sum(items [Int]) -> Int {
     var index Int = 0
     var total Int = 0
-    while let item <- items.at(index) && item < 4 {
+    for true {
+        let item <- items.at(index) else break
+        if item >= 4 {
+            break
+        }
         total += item
         index += 1
     }
@@ -5394,8 +5404,9 @@ fn main() -> Int = positive(true, Some(2)) + sum([1, 2, 5])
         let module = fs::read_to_string(out.join("demo/let_conditions/Let_conditionsModule.java"))
             .expect("read module Java");
         assert!(module.contains("if (ready && value instanceof"), "{module}");
+        assert!(module.contains("while (true)"), "{module}");
         assert!(
-            module.contains("while (items.at(index) instanceof"),
+            module.contains("instanceof Option.Some<?> __extract"),
             "{module}"
         );
         assert!(!module.contains("__block"), "{module}");
@@ -10330,13 +10341,18 @@ fn main() -> Int {
     println(ranks[0].value, ranks[1].value)
 
     var next Option[Int] = Some(2)
-    while let item <- next && item == 2 {
+    for true {
+        let item <- next else break
+        if item != 2 {
+            break
+        }
         println(item)
         next := None
     }
 
     next := Some(3)
-    while let Some { value as item } = next {
+    for true {
+        let Some { value as item } = next else break
         println(item)
         next := None
     }

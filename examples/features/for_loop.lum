@@ -63,12 +63,12 @@ fn main -> Int {
     println("combo size " + combos.size)
 
     pairs [Pair[Int, Int]] = [Pair(1, 2), Pair(3, 4)]
-    for let (left, right) <- pairs {
+    for (left, right) <- pairs {
         println("pair " + (left + right))
     }
 
     users [User] = [User("Ada", 36), User("Bob", 42)]
-    for let { name, age } <- users {
+    for { name, age } <- users {
         println("user " + name + " " + age)
     }
 
@@ -78,7 +78,7 @@ fn main -> Int {
     }
     println("ignored " + ignored)
 
-    products = for let (left, right) <- pairs yield left * right
+    products = for (left, right) <- pairs yield left * right
 
     for product <- products {
         println("products " + product)

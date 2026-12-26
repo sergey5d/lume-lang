@@ -4,7 +4,7 @@
 fn main {
     var count Int = 0
 
-    while count < 10 {
+    for count < 10 {
         if count == 3 {
             break
         }

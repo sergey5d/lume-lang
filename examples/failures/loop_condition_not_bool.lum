@@ -1,0 +1,8 @@
+# FAIL_REGEX:
+# invalid_condition_type at .*: loop condition must be Bool
+
+fn main {
+    for 3 {
+        break
+    }
+}

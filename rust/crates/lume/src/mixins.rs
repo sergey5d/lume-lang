@@ -728,8 +728,8 @@ fn block(body: &mut Block, subst: &HashMap<String, TypeRef>) {
                 DeferAction::Block(body) => block(body, subst),
             },
             Stmt::If(stmt) => if_statement(stmt, subst),
-            Stmt::While(stmt) => {
-                conditions(&mut stmt.condition_clauses, subst);
+            Stmt::Loop(stmt) => {
+                expression(&mut stmt.condition, subst);
                 block(&mut stmt.body, subst);
             }
             Stmt::For(stmt) => {
@@ -868,11 +868,15 @@ fn expression(expr: &mut Expr, subst: &HashMap<String, TypeRef>) {
         }
         Expr::ForYield {
             bindings,
+            condition,
             yield_body,
             checked_item,
             ..
         } => {
             optional_type(checked_item, subst);
+            if let Some(condition) = condition {
+                expression(condition, subst);
+            }
             for_bindings(bindings, subst);
             block(yield_body, subst);
         }

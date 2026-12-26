@@ -1,8 +1,0 @@
-# FAIL_REGEX:
-# .*while let pattern is irrefutable.*
-
-fn main {
-    while let value = 1 {
-        println(value)
-    }
-}

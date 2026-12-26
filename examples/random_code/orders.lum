@@ -37,7 +37,7 @@ class OrderManager {
     }
 
     fn checkQueuedOrders {
-        while !this.queue.isEmpty {
+        for !this.queue.isEmpty {
             first = this.queue[0]
             if first.status == "NEW" {
                 if first.lastUpdated - this.currentTick > 5 {

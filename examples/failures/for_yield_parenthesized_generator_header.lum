@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*for generator headers cannot be parenthesized; write 'for item <- items yield value' without parentheses.*
+# .*for generator headers cannot be parenthesized; write 'for item <- items \{ \.\.\. \}' without parentheses.*
 
 fn increment(items [Int]) -> [Int] = for (item <- items) yield item + 1
 

@@ -1,7 +1,7 @@
 # EXPECT:
 # let 5
 # if let 5
-# while let 5
+# loop 5
 # for let 6
 # match 5 5
 # nested 7
@@ -19,8 +19,9 @@ fn main {
     }
 
     var current = left
-    while let ^c = current {
-        println("while let", c)
+    for true {
+        let ^c = current else break
+        println("loop", c)
         current := None
     }
 

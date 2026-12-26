@@ -22,18 +22,18 @@ fn next(label Str, value Int) -> Int {
 
 fn main -> Int {
     var count Int = 0
-    while count < 3 {
+    for count < 3 {
         println("block " + count)
         count += 1
     }
 
     var shortCount Int = 0
-    while shortCount < 3 {
+    for shortCount < 3 {
         shortCount := next("short", shortCount)
     }
 
     var loopCount Int = 0
-    while true {
+    for true {
         println("loop " + loopCount)
         loopCount += 1
         if loopCount == 3 {
@@ -41,19 +41,22 @@ fn main -> Int {
         }
     }
 
-    while true {
+    for true {
         break
     }
     println("after loop")
 
     var nextValue Int? = Some(3)
-    while let value <- nextValue && value > 0 {
+    for true {
+        value = nextValue ?? break
+        if value <= 0 { break }
         println("let " + value)
         nextValue := if value > 1 { Some(value - 1) } else { None }
     }
 
     nextValue := Some(4)
-    while let Some { value } = nextValue {
+    for true {
+        let Some { value } = nextValue else break
         println("case " + value)
         nextValue := None
     }

@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# 'while' loops are written with 'for': 'for condition \{ \.\.\. \}'; a 'while let' extraction moves into the body as 'for true \{ let PATTERN <- source else break \.\.\. \}'
+
+fn main {
+    var count = 0
+    while count < 3 {
+        count += 1
+    }
+}

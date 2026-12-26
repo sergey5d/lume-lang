@@ -342,7 +342,7 @@ test('cancellation and timeout discard a session and allow a fresh run', async (
   const result = await page.evaluate(async () => {
     const { LumeClient } = await import('/sdk.js');
     const sdk = new LumeClient({ timeoutMs: 30_000 });
-    const project = { entry: 'main.lum', files: { 'main.lum': 'fn main() { while true {} }' } };
+    const project = { entry: 'main.lum', files: { 'main.lum': 'fn main() { for true {} }' } };
     const controller = new AbortController();
     const cancelled = sdk.run(project, { signal: controller.signal }).catch(error => error.code);
     controller.abort();

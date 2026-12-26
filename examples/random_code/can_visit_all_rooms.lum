@@ -14,7 +14,7 @@ fn canVisitAllRooms(rooms [[Int]]) -> Bool {
         keys.add(key)
     }
 
-    while keys.size != 0 {
+    for keys.size != 0 {
 
         key = keys.removeAt(0) ?? -1
 
