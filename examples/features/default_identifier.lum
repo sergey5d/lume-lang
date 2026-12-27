@@ -24,7 +24,7 @@ fn main {
     }
     choice = Choice()
     assert(choice.default == 3)
-    assert(select(default = 4) == 4)
+    assert(select(default: 4) == 4)
     assert(invokeDefault() == 7)
     println("default identifier ok")
 }

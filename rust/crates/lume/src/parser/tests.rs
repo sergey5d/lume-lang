@@ -3053,6 +3053,33 @@ fn parses_punned_qualified_and_generic_constructors() {
 }
 
 #[test]
+fn named_arguments_use_a_colon() {
+    let Expr::Call { args, .. } = parse_expr_only("format(\"item\", value: 5, type: 7)") else {
+        panic!("expected a call");
+    };
+    let names: Vec<Option<&str>> = args.iter().map(|arg| arg.name.as_deref()).collect();
+    assert_eq!(names, vec![None, Some("value"), Some("type")]);
+
+    // The old `name = value` spelling is reported and still bound by name, so
+    // later checks see the call the author meant.
+    let file = SourceFile::new("test.lum", "format(value = 5)");
+    let lexed = lex(&file);
+    let mut parser = Parser::new(&lexed.tokens);
+    let Some(Expr::Call { args, .. }) = parser.parse_expr() else {
+        panic!("expected a call");
+    };
+    assert_eq!(args[0].name.as_deref(), Some("value"));
+    assert!(
+        parser
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "named_argument_equals"),
+        "{:#?}",
+        parser.diagnostics
+    );
+}
+
+#[test]
 fn rejects_member_expression_punning() {
     for source in ["Rollup { source.total }"] {
         let file = SourceFile::new("test.lum", source);
@@ -7789,7 +7816,7 @@ fn main() -> Unit {
     get = Box()
     value = get.get()
     positional = identity(5)
-    named = identity(get = 6)
+    named = identity(get: 6)
     match Some(value) {
         case Some { value as get } => println(get)
         case None => {}
@@ -8578,6 +8605,83 @@ fn reports_misplaced_and_repeated_unpack() {
             result.diagnostics.iter().any(|diag| diag.code == code),
             "{source}: {:#?}",
             result.diagnostics
+        );
+    }
+}
+
+#[test]
+fn parses_newline_continuation_after_unary_prefixes_in_conditions() {
+    let result = parse(
+        r#"
+fn ready -> Bool? = None
+fn check(value Int) -> Int {
+    if try
+        ready()
+    { return 2 }
+    if !
+        (value > 0)
+    { return 3 }
+    if -
+        value < 0 then return 4
+    for !
+        (value == 0)
+    { value -= 1 }
+    1
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(function) = &program.items[1] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(body) = &function.body else {
+        panic!("expected block body");
+    };
+    assert_eq!(body.statements.len(), 5, "{:#?}", body.statements);
+    assert!(matches!(&body.statements[0], Stmt::If(_)));
+    assert!(matches!(&body.statements[1], Stmt::If(_)));
+    assert!(matches!(&body.statements[2], Stmt::If(_)));
+    assert!(matches!(&body.statements[3], Stmt::Loop(_)));
+}
+
+#[test]
+fn reports_a_malformed_condition_and_drops_its_body() {
+    for source in [
+        "fn main {\n    if true && then println(\"guarded\")\n    println(\"after\")\n}",
+        "fn main {\n    if true &&\n    { println(\"guarded\") } else { println(\"other\") }\n    println(\"after\")\n}",
+        "fn main {\n    for true &&\n    { println(\"guarded\") }\n    println(\"after\")\n}",
+        "fn main {\n    for true && do println(\"guarded\")\n    println(\"after\")\n}",
+    ] {
+        let result = parse(source);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "expected_expression"),
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        let program = result.program.expect("program");
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function");
+        };
+        let CallableBody::Block(body) = &function.body else {
+            panic!("expected block body");
+        };
+        // Only the statement after the broken guard survives; the guarded
+        // body is never left behind as a block that would run on its own.
+        assert_eq!(body.statements.len(), 1, "{source}: {:#?}", body.statements);
+        assert!(
+            matches!(
+                &body.statements[0],
+                Stmt::Expr(ExprStmt {
+                    expr: Expr::Call { .. },
+                    ..
+                })
+            ),
+            "{source}: {:#?}",
+            body.statements
         );
     }
 }

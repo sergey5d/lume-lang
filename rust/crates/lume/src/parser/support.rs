@@ -637,6 +637,11 @@ impl<'a> Parser<'a> {
                 | TokenKind::Percent
                 | TokenKind::QuestionQuestion
                 | TokenKind::Keyword(Keyword::Is)
+                // Unary prefixes continue onto the next line, as in any
+                // expression: `if try` / `ready()` is one condition.
+                | TokenKind::Bang
+                | TokenKind::Caret
+                | TokenKind::Keyword(Keyword::Try)
         ) {
             return true;
         }
@@ -647,6 +652,37 @@ impl<'a> Parser<'a> {
                 .iter()
                 .rfind(|token| token.kind != TokenKind::Newline)
                 .is_some_and(|token| token.kind == TokenKind::Keyword(Keyword::Is))
+    }
+
+    /// After a condition failed to parse, consumes the body written for it,
+    /// with any `else` chain, so the braces are not read as an independent
+    /// block statement that would run unconditionally.
+    pub(super) fn discard_condition_body(&mut self) {
+        loop {
+            self.skip_newlines();
+            if self.at(TokenKind::LBrace) {
+                let _ = self.parse_block();
+            } else if self.at_keyword(Keyword::Then) || self.at_keyword(Keyword::Do) {
+                // Drop the inline body up to the line end; the caller's own
+                // recovery consumes the newline.
+                while !matches!(
+                    self.current_kind(),
+                    TokenKind::Newline | TokenKind::RBrace | TokenKind::Eof
+                ) {
+                    self.advance();
+                }
+                return;
+            } else {
+                return;
+            }
+            if !self.match_else_after_body() {
+                return;
+            }
+            self.skip_newlines();
+            if self.match_keyword(Keyword::If) {
+                self.index = self.scan_if_condition_expr_end(self.index);
+            }
+        }
     }
 
     pub(super) fn scan_match_guard_expr_end(&self, start: usize) -> usize {

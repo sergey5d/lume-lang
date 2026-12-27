@@ -129,7 +129,7 @@ mod tests {
         )
         .with_label("field construction is private")
         .with_note("User declares a private primary constructor")
-        .with_help("use User.create(name = \"Ada\")");
+        .with_help("use User.create(name: \"Ada\")");
 
         let rendered = render_diagnostic(
             "app.lum",
@@ -139,7 +139,7 @@ mod tests {
 
         assert_eq!(
             rendered,
-            "error[E0312]: constructor is not available\n  --> app.lum:1:8\n  |\n1 | user = User { name: \"Ada\" }\n  |        ^^^^^^^^^^^^^^^^^^^^^ field construction is private\n   |\n   = note: User declares a private primary constructor\n   = help: use User.create(name = \"Ada\")"
+            "error[E0312]: constructor is not available\n  --> app.lum:1:8\n  |\n1 | user = User { name: \"Ada\" }\n  |        ^^^^^^^^^^^^^^^^^^^^^ field construction is private\n   |\n   = note: User declares a private primary constructor\n   = help: use User.create(name: \"Ada\")"
         );
     }
 

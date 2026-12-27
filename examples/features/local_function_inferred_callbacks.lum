@@ -1,0 +1,46 @@
+# EXPECT:
+# 1 1 42
+# 11 10
+# pos! 1.5
+# 1
+# 2
+
+module examples/features/local_function_inferred_callbacks
+
+# An argument with no type of its own, a lambda with untyped parameters or
+# another local function with omitted parameter types, takes its type from
+# how the body calls the parameter (issue 73).
+
+fn main {
+    # `apply` calls `g(value)` with `value Int`, so `g` is `fn(Int) -> ...`
+    # and `identity` is specialized for `Int`.
+    fn identity(x) -> _ = x
+    fn apply(g, value Int) -> Int = g(value)
+
+    # `items(0)` gives the lambda parameter type `Int`.
+    fn first(items) -> Int = items(0)
+
+    # Arguments with their own types are bound first, then `g(x)` is known.
+    fn applyBoth(g, x) -> Int = g(x)
+    println(apply(identity, 1), first(index => index + 1), applyBoth(n => n * 2, 21))
+
+    # Deferred arguments may depend on each other: `g(1)` is learned first,
+    # then `f` from `g`'s result. Local bindings inside the body count too.
+    fn pick(f, g) -> Int = f(g(1))
+    fn twice(f, x Int) -> Int {
+        y = f(x)
+        f(y)
+    }
+    println(pick(a => a + 1, b => b * 10), twice(n => n + 5, 0))
+
+    # The lambda's return type is whatever its body produces.
+    fn label(describe, value Int) -> Str = describe(value) + "!"
+    fn viaSibling(h, value Int) -> Str {
+        fn show(x) -> Str = x.toStr()
+        show(h(value))
+    }
+    println(label(n => if n > 0 then "pos" else "neg", 3), viaSibling(n => n + 0.5, 1))
+
+    fn each(items [Int], action) { for item <- items do action(item) }
+    each([1, 2], n => println(n))
+}

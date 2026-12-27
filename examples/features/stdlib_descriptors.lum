@@ -22,8 +22,8 @@ fn copyItems[T](items Iterable[T]) -> [T] =
 fn main {
     effects = Effects()
     filled = Vector.fill(
-        value = effects.mark("value", 7),
-        length = effects.mark("length", 2)
+        value: effects.mark("value", 7),
+        length: effects.mark("length", 2)
     )
     println(effects.order, filled.size, filled[0])
 
@@ -32,6 +32,6 @@ fn main {
     optional!.add(9)
     println(copied.size, optional!.size)
 
-    println("  hi  ".trim().toUpper(), Int.parse(value = "4")!)
+    println("  hi  ".trim().toUpper(), Int.parse(value: "4")!)
     println(2 + 3, 1.25d + 1.25d)
 }

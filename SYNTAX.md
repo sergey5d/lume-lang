@@ -778,7 +778,7 @@ fn assert(condition Bool, message Str = "assert condition was false")
 ```
 
 The message is optional but not variadic. Normal positional and named-argument
-rules apply, so `assert(message = "not ready", condition = ready)` is valid,
+rules apply, so `assert(message: "not ready", condition: ready)` is valid,
 while unknown argument names and multiple message values are rejected.
 
 ## Use
@@ -1698,18 +1698,32 @@ Rules:
   specialized; its declaration is still checked for generic-clause and
   return-type errors.
 - Explicit and omitted parameters mix: in `fn repeat(x, count Int)` only `x`
-  varies. Explicit parameters check their arguments as usual.
+  varies. Explicit parameters check their arguments as usual. Called through
+  its own name, a local function binds arguments by declaration name like a
+  top-level function: `fn label(a, b) -> _ = a` gives `label(b: "str", a: 42)`
+  the value `42`, and `label(c: 1, a: 2)` is `unknown_argument_name`. A
+  value of function type, such as a lambda or a parameter typed
+  `fn(Int, Str) -> Int`, carries no parameter names and binds by position
+  only.
 - Every argument is checked and evaluated exactly once, and the body sees the
   same captured values as any local function.
 - The return rules above apply per specialization: `-> T` checks every
   specialization against `T`, `-> _` infers each one separately
   (`fn identity(x) -> _ = x` gives `identity(1)` type `Int` and
   `identity("hi")` type `Str`), and no arrow means `Unit`.
-- An argument whose type needs context, such as `[]` or a lambda without
-  parameter types, cannot supply a parameter type; the compiler reports
-  `unresolved_argument_type` (or the argument's own error) and asks for an
-  annotation at that call. Other calls never fill the gap, and no union or
-  `Any` is inferred.
+- An argument with no type of its own, a lambda with untyped parameters or
+  another local function with omitted parameter types, takes its type from
+  how the body calls that parameter. Arguments with their own types are
+  bound first; the body is then checked on trial, and a call such as
+  `items(0)` or `g(value)` with `value Int` fixes the parameter as
+  `fn(Int) -> ...`, with the return type coming from the argument itself.
+  Deferred arguments may depend on each other (`f(g(1))` learns `g` first).
+  If the body never calls the parameter with arguments of known types, or
+  calls it with different argument types, or the lambda takes a different
+  number of parameters, the compiler reports `unresolved_argument_type`
+  (or `invalid_argument_type` for the arity) and asks for the type of the
+  parameter or of the argument. An argument such as `[]` reports its own
+  error. Other calls never fill the gap, and no union or `Any` is inferred.
 - Used as a value, the function needs an expected function type that fixes
   every omitted parameter: a typed binding `f fn(Int) -> Int = identity`, a
   typed parameter, a typed collection element or a declared return type all
@@ -1718,10 +1732,11 @@ Rules:
   and must agree with the explicit ones (`local_function_parameter_mismatch`
   otherwise); the body then decides the return type, and `g fn(Int) -> Bool
   = identity` is `local_function_return_mismatch` because `identity` returns
-  `Int` for `Int`. A bare `g = identity`, a use where `Any` is expected such
-  as `println(identity)`, or passing it to another omitted parameter is
-  `unresolved_local_function_type`; an expected function type with a
-  different number of parameters is `local_function_arity_mismatch`.
+  `Int` for `Int`. A bare `g = identity` or a use where `Any` is expected such
+  as `println(identity)` is `unresolved_local_function_type`; an expected
+  function type with a different number of parameters is
+  `local_function_arity_mismatch`. Passed to another omitted parameter, it
+  is inferred from that body's calls as described above.
 - Recursion requires every parameter type. A local function that omits one
   and calls itself, directly or through another local function, is
   `recursive_local_function_parameters` at the recursive call, even when the
@@ -2198,7 +2213,7 @@ Rules:
 - Defaults may appear anywhere in a parameter list.
 - Positional arguments bind a contiguous declaration-order prefix.
 - A positional call may stop only when every remaining parameter has a default.
-- Named calls may omit defaulted parameters anywhere.
+- Named calls may omit defaulted parameters anywhere; a named argument is written `name: value`.
 - A variadic parameter may have a default vector value, written after `vararg`.
 
 The minimum positional arity is the position of the last required parameter.
@@ -2216,8 +2231,8 @@ fn connect(protocol Str = "https", host Str, port Int = 443) -> Connection = ...
 
 connect("https", "example.com")
 connect("https", "example.com", 8443)
-connect(host = "example.com")
-connect(host = "example.com", port = 8443)
+connect(host: "example.com")
+connect(host: "example.com", port: 8443)
 
 # Invalid: the argument initializes protocol, leaving host unset.
 # connect("example.com")
@@ -2243,8 +2258,8 @@ options = { error: 6, amount: 11d }
 report(...{ value: "ready", error: 5, amount: 10d })
 report("ready", ...options)
 report("ready", 5, ...options)          # explicit error wins
-report("ready", error = 5, ...options)  # explicit named error wins
-report("ready", ...options, error = 5)  # same winner, different evaluation order
+report("ready", error: 5, ...options)  # explicit named error wins
+report("ready", ...options, error: 5)  # same winner, different evaluation order
 ```
 
 For calls containing shape spreads:
@@ -2982,15 +2997,19 @@ add(1, 2)
 Named arguments:
 
 ```txt
-format(prefix = "item", value = 5)
+format(prefix: "item", value: 5)
 ```
+
+A named argument is written `name: value`, the same spelling as a construction
+field. `name = value` inside a call is an error (`named_argument_equals`): `=`
+binds a local name and never names an argument.
 
 Explicit argument expressions are evaluated exactly once in written source
 order. Their resulting values are then bound to parameters by position or name.
 For a member call, the receiver is evaluated before any argument expression:
 
 ```txt
-combine(second = mark(2), first = mark(1))
+combine(second: mark(2), first: mark(1))
 # evaluates mark(2), then mark(1), then calls combine(firstValue, secondValue)
 
 makeService().send(makeRequest())
@@ -4873,7 +4892,7 @@ expansion does not terminate. Division and remainder by zero panic.
 Rounded division and rescaling require an explicit scale and rounding mode:
 
 ```txt
-third = 1d.divide(3d, scale = 2, rounding = Rounding.HalfEven)
+third = 1d.divide(3d, scale: 2, rounding: Rounding.HalfEven)
 rounded = 2.345d.round(2, HalfUp)     # 2.35
 ```
 
@@ -5167,6 +5186,11 @@ Newline continuation:
 - Operators that require a right-hand expression may start that expression on
   the same line or the next indented line: `=`, `:=`, `+=`, `-=`, `*=`, `/=`,
   `%=`, and `<-`.
+- `if` conditions, `for` loop conditions, and `let ... else` conditions follow the same rules, so
+  `if try` on one line and `ready()` on the next are one condition, as are
+  `if !` and `ready()`. A condition that does not parse, such as
+  `if true && then ...`, is `expected_expression`; its body is dropped with
+  the statement and never runs on its own.
 - A newline after `then`, `do`, `else`, or `yield` is layout. `yield` takes one expression;
   expression `else` takes one expression, while statement `else` and
   `let ... else` take one statement or their permitted brace body. Multiple
