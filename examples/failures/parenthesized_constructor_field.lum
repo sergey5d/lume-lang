@@ -6,5 +6,5 @@ class User {
 }
 
 fn main {
-    _ User = User(name = "Ada")
+    _ User = User(name: "Ada")
 }

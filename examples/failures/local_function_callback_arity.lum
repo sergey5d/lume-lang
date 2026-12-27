@@ -1,0 +1,11 @@
+# FAIL_REGEX:
+# this lambda takes 2 parameters, but local function 'first' calls 'items' with 1 argument
+
+fn run -> Int {
+    fn first(items) -> Int = items(0)
+    first((a, b) => a + b)
+}
+
+fn main {
+    println(run())
+}

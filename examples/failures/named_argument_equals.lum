@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# a named argument is written 'prefix: value', not 'prefix = value'
+
+# Named arguments use ':' like construction fields; '=' is for bindings.
+fn format(prefix Str, value Int) -> Str = prefix + value.toStr()
+
+fn main {
+    println(format(prefix = "item", value: 5))
+}

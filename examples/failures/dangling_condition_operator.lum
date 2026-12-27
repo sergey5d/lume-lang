@@ -1,0 +1,10 @@
+# FAIL_REGEX:
+# expected expression
+
+# A condition that ends in `&&` has nothing to parse after it. The error is
+# reported, and the body is dropped with the statement instead of running as
+# an independent block.
+fn main {
+    if true && then println("guarded")
+    println("after")
+}

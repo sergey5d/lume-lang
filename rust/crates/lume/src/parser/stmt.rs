@@ -550,7 +550,10 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_if_stmt(&mut self) -> Option<IfStmt> {
         let start = self.consume_keyword(Keyword::If, "expected 'if'")?;
-        let mut parsed_clauses = self.parse_condition_clauses("if")?;
+        let Some(mut parsed_clauses) = self.parse_condition_clauses("if") else {
+            self.discard_condition_body();
+            return None;
+        };
         let (condition, condition_clauses) = if parsed_clauses.len() == 1 {
             match parsed_clauses.pop().expect("one condition clause") {
                 IfConditionClause::Expr(condition) => (Some(condition), Vec::new()),
@@ -689,7 +692,13 @@ impl<'a> Parser<'a> {
             )));
         }
         self.restore(checkpoint);
-        let condition = self.parse_expr_without_trailing_block_call()?;
+        // The condition is read like an `if` condition, so a unary prefix at a
+        // line end continues it and a malformed one drops the body with it.
+        let end = self.scan_if_condition_expr_end(self.index);
+        let Some(condition) = self.parse_condition_expr_until(end) else {
+            self.discard_condition_body();
+            return None;
+        };
         Some(LoopHead::Condition(condition))
     }
 
