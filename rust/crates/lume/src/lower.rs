@@ -1561,7 +1561,7 @@ impl<'a> FunctionLowerer<'a> {
             Stmt::Defer(stmt) => self.lower_defer_stmt(stmt),
             Stmt::LetElse(stmt) => self.lower_let_else_stmt(stmt),
             Stmt::If(stmt) => self.lower_if_stmt(stmt),
-            Stmt::While(stmt) => self.lower_while_stmt(stmt),
+            Stmt::Loop(stmt) => self.lower_loop_stmt(stmt),
             Stmt::For(stmt) => self.lower_for_stmt(stmt),
             Stmt::Return(ret) => {
                 let return_ty = self.function().return_ty.clone();
@@ -2817,7 +2817,7 @@ impl<'a> FunctionLowerer<'a> {
         });
     }
 
-    fn lower_while_stmt(&mut self, stmt: &core::WhileStmt) {
+    fn lower_loop_stmt(&mut self, stmt: &core::LoopStmt) {
         let cond_block = self.add_block();
         let body_block = self.add_block();
         let exit_block = self.add_block();
@@ -2826,7 +2826,11 @@ impl<'a> FunctionLowerer<'a> {
 
         self.push_scope();
         self.current_block = Some(cond_block);
-        self.lower_if_condition_clause_chain(&stmt.condition_clauses, body_block, exit_block);
+        self.lower_if_condition_clause_chain(
+            &[core::IfConditionClause::Expr(stmt.condition.clone())],
+            body_block,
+            exit_block,
+        );
 
         self.loop_exits.push(exit_block);
         self.loop_continues.push(cond_block);
@@ -2869,6 +2873,7 @@ impl<'a> FunctionLowerer<'a> {
     fn lower_for_yield_expr(
         &mut self,
         bindings: &[core::ForBinding],
+        condition: Option<&Expr>,
         yield_body: &Block,
         checked_item: Option<&TypeRef>,
         span: Span,
@@ -2888,11 +2893,18 @@ impl<'a> FunctionLowerer<'a> {
             },
         });
         self.yield_targets.push((result, expected_item));
-        self.lower_for_bindings(
-            bindings,
-            &|this| this.lower_block_statements(yield_body),
-            span,
-        );
+        match condition {
+            Some(condition) => self.lower_loop_stmt(&core::LoopStmt {
+                condition: condition.clone(),
+                body: yield_body.clone(),
+                span,
+            }),
+            None => self.lower_for_bindings(
+                bindings,
+                &|this| this.lower_block_statements(yield_body),
+                span,
+            ),
+        }
         self.yield_targets.pop();
         ir::Operand::Copy(Box::new(ir::Place::Local(result)))
     }
@@ -4562,6 +4574,7 @@ impl<'a> FunctionLowerer<'a> {
             } => self.lower_extract_or_expr(value, fallback, *span, Some(expected)),
             Expr::ForYield {
                 bindings,
+                condition,
                 yield_body,
                 checked_item,
                 span,
@@ -4569,6 +4582,7 @@ impl<'a> FunctionLowerer<'a> {
                 self.retain_source_expr(expr, Some(expected));
                 self.lower_for_yield_expr(
                     bindings,
+                    condition.as_deref(),
                     yield_body,
                     checked_item.as_ref(),
                     *span,
@@ -4741,12 +4755,20 @@ impl<'a> FunctionLowerer<'a> {
             Expr::Match { value, cases, span } => self.lower_match_expr(value, cases, *span),
             Expr::ForYield {
                 bindings,
+                condition,
                 yield_body,
                 checked_item,
                 span,
             } => {
                 self.retain_source_expr(expr, None);
-                self.lower_for_yield_expr(bindings, yield_body, checked_item.as_ref(), *span, None)
+                self.lower_for_yield_expr(
+                    bindings,
+                    condition.as_deref(),
+                    yield_body,
+                    checked_item.as_ref(),
+                    *span,
+                    None,
+                )
             }
             Expr::ListLiteral { items, span } if self.spread_only_literal_is_map(items, None) => {
                 self.lower_spread_map_literal(items, *span, None)
@@ -12324,7 +12346,7 @@ mod tests {
     }
 
     #[test]
-    fn lowers_if_and_while_into_cfg_blocks() {
+    fn lowers_if_and_loops_into_cfg_blocks() {
         let program = parse_inline(
             r#"
             fn main() -> Int {
@@ -12334,7 +12356,7 @@ mod tests {
                 } else {
                     total = 5
                 }
-                while total < 10 {
+                for total < 10 {
                     total += 1
                     break
                 }

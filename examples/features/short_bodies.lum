@@ -34,13 +34,14 @@ fn main {
     bareReturn(false)
 
     var count = 0
-    while count < 3 do count += 1
+    for count < 3 do count += 1
     assert(count == 3)
-    while false do panic("unreachable")
-    while (false) do panic("also unreachable")
+    for false do panic("unreachable")
+    for (false) do panic("also unreachable")
 
     var pending Int? = ^5
-    while let item <- pending {
+    for true {
+        item = pending ?? break
         assert(item == 5)
         pending := None
     }
@@ -52,7 +53,7 @@ fn main {
         else total += value
     assert(total == 3)
 
-    for let (left, right) <- [Pair(1, 2), Pair(3, 4)] do total += left + right
+    for (left, right) <- [Pair(1, 2), Pair(3, 4)] do total += left + right
     assert(total == 13)
 
     for left <- [1, 2] do total += left

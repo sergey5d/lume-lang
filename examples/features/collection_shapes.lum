@@ -16,14 +16,14 @@ module examples/collection_shapes
 # Zipped, Indexed, and Entry. Each declares an unpack contract, so a
 # positional pattern reads them in field order.
 fn main {
-    for let (name, number) <- ["a", "b"].zip([1, 2]) {
+    for (name, number) <- ["a", "b"].zip([1, 2]) {
         println(name, number)
     }
-    for let (item, index) <- ["x", "y"].zipWithIndex() {
+    for (item, index) <- ["x", "y"].zipWithIndex() {
         println(index, item)
     }
     totals = ["k1": 10, "k2": 20]
-    for let (key, value) <- totals {
+    for (key, value) <- totals {
         println(key, value)
     }
 

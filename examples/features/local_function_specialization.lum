@@ -63,7 +63,7 @@ fn mixed(prefix Str) -> Str {
     fn repeat(x, count Int) -> Str {
         var out = ""
         var left = count
-        while left > 0 {
+        for left > 0 {
             out += prefix + x.toStr()
             left -= 1
         }

@@ -26,10 +26,78 @@ fn main {
     for value <- [-1, 0, 1] do println(value, describe(value))
 
     var count = 0
-    while count < 3 do count += 1
+    for count < 3 do count += 1
     println("Count:", count)
 
     if count == 3 then println("Finished")
+}
+`,
+    },
+  },
+  loops: {
+    label: 'For loops & destructuring',
+    entry: 'main.lum',
+    files: {
+      'main.lum': `class Employee {
+    name Str
+    salary Int
+}
+
+fn main {
+    # A condition loop, "for condition { ... }", repeats while the Bool holds.
+    var attempts = 0
+    for attempts < 3 {
+        attempts += 1
+        println("Attempt", attempts)
+    }
+
+    # "for true" repeats until break; "?? break" leaves once the queue is empty.
+    queue = ["first", "second"]
+    var index = 0
+    for true {
+        task = queue.at(index) ?? break
+        index += 1
+        println("Task:", task)
+    }
+
+    # A generator loop, "for pattern <- source { ... }", visits every element.
+    # "continue" skips to the next element and "break" leaves the loop early.
+    for value <- [1, 2, 3, 4, 5] {
+        if value == 2 then continue
+        if value > 4 then break
+        println("Value:", value)
+    }
+
+    # A pair destructures into its two halves.
+    scores = [Pair("Ada", 91), Pair("Bob", 78)]
+    for (name, score) <- scores {
+        println(name, "scored", score)
+    }
+
+    # An anonymous shape destructures by field name.
+    points = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
+    for { x, y } <- points {
+        println("Point:", x, y)
+    }
+
+    # A class destructures with its name and fields; "as" keeps the whole value.
+    staff = [Employee("Cara", 5200), Employee("Dan", 4800)]
+    for Employee { name, salary } <- staff {
+        println(name, "earns", salary)
+    }
+    for Employee { name } as employee <- staff {
+        println(name, "is", employee.salary > 5000)
+    }
+
+    # Either form is an expression when its body yields.
+    doubled = for value <- [1, 2, 3] yield value * 2
+    println("Doubled:", doubled)
+    var left = 3
+    countdown = for left > 0 {
+        yield left
+        left -= 1
+    }
+    println("Countdown:", countdown)
 }
 `,
     },
@@ -88,7 +156,7 @@ public fn discounted(price Decimal) -> Decimal =
     },
   },
   functions: {
-    label: 'Functions and lambdas',
+    label: 'Functions & lambdas',
     entry: 'main.lum',
     files: {
       'main.lum': `# A function has typed parameters and a return arrow.
@@ -100,7 +168,7 @@ fn applyTwice(op fn(Int) -> Int, value Int) -> Int = op(op(value))
 
 fn repeat(times Int, action fn) {
     var left = times
-    while left > 0 {
+    for left > 0 {
         action()
         left -= 1
     }
@@ -169,7 +237,7 @@ fn parseTotal(text Str) -> Result[Int, Str] {
 }
 
 fn increase(value Either[Str, Int]) -> Either[Str, Int] {
-    let number <- value else return value
+    number = value ?? return value
     Right(number + 1)
 }
 
@@ -191,7 +259,7 @@ fn main {
       'main.lum': `fn main {
     defer println("Cleanup still runs on a managed limit error.")
     println("Starting a deliberately infinite loop...")
-    while true {}
+    for true {}
 }
 `,
     },

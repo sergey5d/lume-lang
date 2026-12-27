@@ -19,10 +19,10 @@ fn deleteDuplicates2(head ListNode?) -> ListNode? {
     var current ListNode = try head
     var tail = dummy
 
-    while true {
+    for true {
         groupStart = current
 
-        while true {
+        for true {
             candidate = current.next ?? break
             if candidate.value != groupStart.value {
                 break
@@ -63,7 +63,8 @@ fn render(head ListNode?) -> Str {
     var first = true
     var next = head
 
-    while let node <- next {
+    for true {
+        node = next ?? break
         if !first {
             text += " -> "
         }

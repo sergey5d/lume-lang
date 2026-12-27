@@ -1,0 +1,145 @@
+# EXPECT:
+# count 1
+# count 2
+# count 3
+# item 10
+# item 20
+# pair 1 one
+# pair 2 two
+# user Ada 36
+# user Bob 42
+# name Ada
+# name Bob
+# alias Ada Ada
+# tick
+# tick
+# option 7
+# option 7
+# option read 1
+# loop read 1
+# loop read 2
+# loop read 3
+# loop reads 4
+# queue 1
+# queue 2
+# queue 3
+# doubled [2,4,6]
+# evens [2,4]
+# countdown [3,2,1]
+# first five [1,2,3,4,5]
+# short 3
+
+module examples/unified_loops
+
+class User {
+    name Str
+    age Int
+}
+
+class Reader {
+    var reads Int = 0
+    var position Int = 0
+    values [Int] = [1, 2, 3]
+
+    # Returns the next value, or None once the input is exhausted.
+    fn next -> Int? {
+        reads += 1
+        value = values.at(position)
+        position += 1
+        value
+    }
+}
+
+fn main {
+    # `for condition { ... }` repeats while the condition holds.
+    var count = 0
+    for count < 3 {
+        count += 1
+        println("count ${count}")
+    }
+
+    # `for pattern <- source { ... }` visits every element of the source.
+    for item <- [10, 20] {
+        println("item ${item}")
+    }
+
+    # Any irrefutable pattern destructures each element in place.
+    pairs = [Pair(1, "one"), Pair(2, "two")]
+    for (number, word) <- pairs {
+        println("pair ${number} ${word}")
+    }
+    users = [User("Ada", 36), User("Bob", 42)]
+    for User { name, age } <- users {
+        println("user ${name} ${age}")
+    }
+    for { name } <- users {
+        println("name ${name}")
+    }
+    for User { name } as user <- [users[0]] {
+        println("alias ${name} ${user.name}")
+    }
+    for _ <- [1, 2] {
+        println("tick")
+    }
+
+    # An Option is a source with zero or one element.
+    maybe Int? = Some(7)
+    for value <- maybe {
+        println("option ${value}")
+    }
+    for value <- maybe do println("option ${value}")
+
+    # Iterating a call result evaluates the call once ...
+    once = Reader()
+    for value <- once.next() {
+        println("option read ${value}")
+    }
+
+    # ... while a `for true` loop re-reads until the extraction fails.
+    reader = Reader()
+    for true {
+        value = reader.next() ?? break
+        println("loop read ${value}")
+    }
+    println("loop reads ${reader.reads}")
+
+    # The same shape drains a queue by index.
+    queue = [1, 2, 3]
+    var index = 0
+    for true {
+        item = queue.at(index) ?? break
+        index += 1
+        println("queue ${item}")
+    }
+
+    # Both forms can be used as expressions when the body yields.
+    doubled = for value <- [1, 2, 3] yield value * 2
+    println("doubled ${doubled}")
+    evens = for value <- [1, 2, 3, 4] {
+        if value % 2 == 1 {
+            continue
+        }
+        yield value
+    }
+    println("evens ${evens}")
+    var left = 3
+    countdown = for left > 0 {
+        yield left
+        left -= 1
+    }
+    println("countdown ${countdown}")
+    var next = 0
+    firstFive = for true {
+        next += 1
+        if next > 5 {
+            break
+        }
+        yield next
+    }
+    println("first five ${firstFive}")
+
+    # `do` introduces a one-statement body for either form.
+    var short = 0
+    for short < 3 do short += 1
+    println("short ${short}")
+}

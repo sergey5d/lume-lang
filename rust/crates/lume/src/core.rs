@@ -94,7 +94,7 @@ pub enum Stmt {
     Defer(DeferStmt),
     If(IfStmt),
     Match(MatchStmt),
-    While(WhileStmt),
+    Loop(LoopStmt),
     For(ForStmt),
     LetElse(LetElseStmt),
     Return(ReturnStmt),
@@ -114,7 +114,7 @@ impl Stmt {
             Stmt::Defer(stmt) => stmt.span,
             Stmt::If(stmt) => stmt.span,
             Stmt::Match(stmt) => stmt.span,
-            Stmt::While(stmt) => stmt.span,
+            Stmt::Loop(stmt) => stmt.span,
             Stmt::For(stmt) => stmt.span,
             Stmt::LetElse(stmt) => stmt.span,
             Stmt::Return(stmt) => stmt.span,
@@ -212,8 +212,8 @@ pub enum MatchCaseBody {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct WhileStmt {
-    pub condition_clauses: Vec<IfConditionClause>,
+pub struct LoopStmt {
+    pub condition: Expr,
     pub body: Block,
     pub span: Span,
 }
@@ -415,6 +415,7 @@ pub enum Expr {
     },
     ForYield {
         bindings: Vec<ForBinding>,
+        condition: Option<Box<Expr>>,
         yield_body: Block,
         checked_item: Option<TypeRef>,
         span: Span,

@@ -7,9 +7,9 @@
 # let fallback
 # let err missing
 # let no error
-# while let ok 1
-# while let ok 2
-# while let err done
+# loop ok 1
+# loop ok 2
+# loop err done
 
 fn describeResult(result Result[Int, Str]) -> Str = match result {
     case Ok { value } => "match ok ${value}"
@@ -46,16 +46,18 @@ fn main {
     println(unpackError(success))
 
     var current Result[Int, Str] = Ok(1)
-    while let Ok { value } = current {
-        println("while let ok", value)
+    for true {
+        let Ok { value } = current else break
+        println("loop ok", value)
         if value < 2 {
             current := Ok(value + 1)
         } else {
             current := Err("done")
         }
     }
-    while let Err { error } = current {
-        println("while let err", error)
+    for true {
+        let Err { error } = current else break
+        println("loop err", error)
         current := Ok(0)
     }
 }

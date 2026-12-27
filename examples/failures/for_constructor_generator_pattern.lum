@@ -1,5 +1,5 @@
 # FAIL_REGEX:
-# .*for generator must bind a plain identifier or '_' before '<-'.*
+# .*named-value unpacking uses braces; 'Some\(\.\.\.\)' is not supported.*
 
 fn main() {
     values [Int?] = [Some(1)]

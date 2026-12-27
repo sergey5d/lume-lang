@@ -1,0 +1,13 @@
+# FAIL_REGEX:
+# 'if' conditions have no grouped 'let \{ \.\.\. \}' form; chain the clauses with '&&': 'if let a <- first && let b <- second'
+
+fn main {
+    maybeLeft Int? = Some(1)
+    maybeRight Int? = Some(2)
+    if let {
+        left <- maybeLeft
+        right <- maybeRight
+    } {
+        println(left + right)
+    }
+}

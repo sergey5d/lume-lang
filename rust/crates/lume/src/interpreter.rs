@@ -640,18 +640,8 @@ fn rewrite_stmt_for_runtime(stmt: &mut ast::Stmt, module: &RuntimeModule<'_>, gr
                 rewrite_match_case_for_runtime(case, module, graph);
             }
         }
-        ast::Stmt::While(stmt) => {
-            for condition in &mut stmt.condition_clauses {
-                match condition {
-                    ast::IfConditionClause::Expr(condition) => {
-                        rewrite_expr_for_runtime(condition, module, graph);
-                    }
-                    ast::IfConditionClause::Let(clause) => {
-                        rewrite_pattern_for_runtime(&mut clause.pattern, module);
-                        rewrite_expr_for_runtime(&mut clause.value, module, graph);
-                    }
-                }
-            }
+        ast::Stmt::Loop(stmt) => {
+            rewrite_expr_for_runtime(&mut stmt.condition, module, graph);
             rewrite_block_for_runtime(&mut stmt.body, module, graph);
         }
         ast::Stmt::For(stmt) => {
@@ -960,10 +950,14 @@ fn rewrite_expr_for_runtime(expr: &mut ast::Expr, module: &RuntimeModule<'_>, gr
         }
         ast::Expr::ForYield {
             bindings,
+            condition,
             yield_body,
             checked_item,
             span,
         } => {
+            if let Some(condition) = condition {
+                rewrite_expr_for_runtime(condition, module, graph);
+            }
             if let Some(item) = module
                 .checked_types
                 .and_then(|types| types.types.get(&(span.start, span.end)))
@@ -1875,7 +1869,7 @@ impl<'a> Interpreter<'a> {
                 };
                 primary
                     .notes
-                    .push("error occurred while running deferred cleanup".to_string());
+                    .push("error occurred for running deferred cleanup".to_string());
                 for cleanup_failure in cleanup_failures {
                     Self::attach_cleanup_failure(&mut primary, cleanup_failure);
                 }
@@ -12972,7 +12966,11 @@ fn main() -> Unit {
                 }
 
                 var iterations Int = 0
-                while iterations < 1 && let value <- maybe && value == 4 {
+                for iterations < 1 {
+                    let value <- maybe else break
+                    if value != 4 {
+                        break
+                    }
                     OS.println(value + iterations)
                     iterations += 1
                 }
@@ -13007,7 +13005,7 @@ fn main() -> Unit {
                 OS.println(value)
 
                 var iterations Int = 0
-                while a || b && c {
+                for a || b && c {
                     iterations += 1
                     break
                 }

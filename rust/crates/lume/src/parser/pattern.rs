@@ -128,7 +128,14 @@ impl<'a> Parser<'a> {
                 has_extraction_clause = true;
                 if self.at(TokenKind::LBrace) && !self.is_headless_record_pattern_assignment_start()
                 {
-                    let (grouped, _) = self.parse_refutable_clause_block(let_owner)?;
+                    // Grouped clause blocks are a `let ... else` form only. The block is
+                    // still consumed so the body parses and no follow-on errors appear.
+                    let (grouped, block_span) = self.parse_refutable_clause_block(let_owner)?;
+                    self.diagnostics.push(Diagnostic::error(
+                        "grouped_condition_clauses",
+                        Self::grouped_condition_clauses_message(owner, grouped.len()),
+                        block_span,
+                    ));
                     clauses.extend(grouped.into_iter().map(IfConditionClause::Let));
                 } else {
                     clauses.push(IfConditionClause::Let(
@@ -171,13 +178,25 @@ impl<'a> Parser<'a> {
         Some(clauses)
     }
 
+    fn grouped_condition_clauses_message(owner: &str, clause_count: usize) -> String {
+        if clause_count == 1 {
+            format!(
+                "'{owner}' conditions have no grouped 'let {{ ... }}' form; write the single clause as '{owner} let PATTERN <- value'"
+            )
+        } else {
+            format!(
+                "'{owner}' conditions have no grouped 'let {{ ... }}' form; chain the clauses with '&&': '{owner} let a <- first && let b <- second'"
+            )
+        }
+    }
+
     fn parse_if_condition_let_value(&mut self) -> Option<Expr> {
         self.skip_newlines();
         let end = self.scan_if_condition_let_value_end(self.index);
         self.parse_condition_expr_until(end)
     }
 
-    fn parse_condition_expr_until(&mut self, end: usize) -> Option<Expr> {
+    pub(super) fn parse_condition_expr_until(&mut self, end: usize) -> Option<Expr> {
         if end == self.index {
             self.error_at_current("expected_expression", "expected expression");
             return None;

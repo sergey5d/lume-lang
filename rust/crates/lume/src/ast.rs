@@ -356,7 +356,7 @@ pub enum Stmt {
     Defer(DeferStmt),
     If(IfStmt),
     Match(MatchStmt),
-    While(WhileStmt),
+    Loop(LoopStmt),
     For(ForStmt),
     LetElse(LetElseStmt),
     Return(ReturnStmt),
@@ -376,7 +376,7 @@ impl Stmt {
             Stmt::Defer(stmt) => stmt.span,
             Stmt::If(stmt) => stmt.span,
             Stmt::Match(stmt) => stmt.span,
-            Stmt::While(stmt) => stmt.span,
+            Stmt::Loop(stmt) => stmt.span,
             Stmt::For(stmt) => stmt.span,
             Stmt::LetElse(stmt) => stmt.span,
             Stmt::Return(stmt) => stmt.span,
@@ -517,8 +517,10 @@ pub enum MatchCaseBody {
 
 /// A `while` loop statement.
 #[derive(Debug, Clone, PartialEq)]
-pub struct WhileStmt {
-    pub condition_clauses: Vec<IfConditionClause>,
+/// A condition-controlled loop: `for condition { ... }`. The condition is
+/// evaluated before each iteration; `for true` loops until `break`.
+pub struct LoopStmt {
+    pub condition: Expr,
     pub body: Block,
     pub span: Span,
 }
@@ -873,8 +875,12 @@ pub enum Expr {
         cases: Vec<MatchCase>,
         span: Span,
     },
+    /// A loop used as an expression. Either `bindings` holds the generator of
+    /// `for pattern <- source { ... yield ... }`, or `condition` holds the
+    /// Boolean head of `for condition { ... yield ... }`.
     ForYield {
         bindings: Vec<ForBinding>,
+        condition: Option<Box<Expr>>,
         yield_body: Block,
         // Filled from the checker when preparing a program for lowering.
         checked_item: Option<TypeRef>,

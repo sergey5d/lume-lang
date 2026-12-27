@@ -6,7 +6,7 @@ class Worker {}
 fn main {
     values [Any] = [Worker()]
 
-    for let worker Worker <- values {
+    for worker Worker <- values {
         println(worker)
     }
 }

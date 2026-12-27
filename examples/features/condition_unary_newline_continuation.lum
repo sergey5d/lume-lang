@@ -30,7 +30,7 @@ fn main {
     println(guarded())
     println(check(3))
     var remaining = 1
-    while !
+    for !
     (remaining == 0)
     { remaining -= 1 }
     println("done")

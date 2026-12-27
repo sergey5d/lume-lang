@@ -134,10 +134,9 @@ impl Rewrite {
                     DeferAction::Block(body) => self.block(body, &locals),
                 },
                 Stmt::If(stmt) => self.if_statement(stmt, &locals),
-                Stmt::While(stmt) => {
-                    let mut inner = locals.clone();
-                    self.conditions(&mut stmt.condition_clauses, &mut inner);
-                    self.block(&mut stmt.body, &inner);
+                Stmt::Loop(stmt) => {
+                    self.expression(&mut stmt.condition, &locals);
+                    self.block(&mut stmt.body, &locals);
                 }
                 Stmt::For(stmt) => {
                     let mut inner = locals.clone();
@@ -338,9 +337,13 @@ impl Rewrite {
             }
             Expr::ForYield {
                 bindings,
+                condition,
                 yield_body,
                 ..
             } => {
+                if let Some(condition) = condition {
+                    self.expression(condition, locals);
+                }
                 let mut inner = locals.clone();
                 self.generators(bindings, &mut inner);
                 self.block(yield_body, &inner);
