@@ -46,10 +46,13 @@ export const examples = {
     # Conversions are explicit method calls; parsing returns an Option.
     println("convert:", count.toFloat(), ratio.toInt(), count.toDecimal(), Int.parse("7") ?? 0, Float.parse("x") ?? 0.0)
 
-    # Vectors and maps hold these values.
+    # Vector: [Int] is the short form of Vector[Int].
     numbers [Int] = [1, 2, 3]
+    println("Vector:", numbers, numbers.size)
+
+    # Map: [Str: Int] is the short form of Map[Str, Int].
     ages [Str: Int] = ["Ada": 36]
-    println("collections:", numbers, ages["Ada"] ?? 0)
+    println("Map:", ages, ages["Ada"] ?? 0)
 }
 `,
     },
