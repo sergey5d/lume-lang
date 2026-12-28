@@ -66,7 +66,7 @@ test('clear output removes the printed output and return value without changing 
 
 for (const [example, expected] of [
   ['hello', 'Total: 10'],
-  ['types', 'Int: 50 8 2 1024\nchecked: -1\nFloat: 5.0 2.0 2.5\nDecimal: 59.97 20.00 2\nStr: Hello, Lume 4 chars LUME true\nChar: L LLL\nBool: true false\nconvert: 42.0 2 42 7 0.0\ncollections: [1,2,3] 36'],
+  ['types', 'Int: 50 8 2 1024\nchecked: -1\nFloat: 5.0 2.0 2.5\nDecimal: 59.97 20.00 2\nStr: Hello, Lume 4 chars LUME true\nChar: L LLL\nBool: true false\nconvert: 42.0 2 42 7 0.0\nVector: [1,2,3] 3\nMap: Map(Ada: 36) 36'],
   ['guards', '-1 negative\n0 zero\n1 positive\nCount: 3\nFinished'],
   ['branching', '-5 is negative\n0 is zero\n7 is small\n12 is big even\n13 is big odd\ngot 4\none value is missing\na string of size 4\narea 3.0\narea 6.0\narea 0.0\n0 zero\n1 one or two\n2 one or two\n15 some\n40 large\nempty\nonly 1\nfirst 1 then 2 more\nsome 4'],
   ['loops', 'Attempt 1\nAttempt 2\nAttempt 3\nTask: first\nTask: second\nValue: 1\nValue: 3\nValue: 4\nAda scored 91\nBob scored 78\nPoint: 1 2\nPoint: 3 4\nCara earns 5200\nDan earns 4800\nCara is true\nDan is false\nDoubled: [2,4,6]\nCountdown: [3,2,1]'],
