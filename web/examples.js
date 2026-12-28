@@ -279,38 +279,70 @@ fn main {
 `,
     },
   },
-  records: {
-    label: 'Shapes & collections',
+  shapes: {
+    label: 'Shapes',
     entry: 'main.lum',
     files: {
-      'main.lum': `shape Quote {
-    name Str
-    price Decimal
+      'main.lum': `# A shape is a named record: fields, plus optional getters and methods.
+shape Point {
+    x Int
+    y Int
 
-    # A getter has a return arrow and no parameters; read it like a field.
-    tier -> Str = if this.price > 10d then "premium" else "standard"
+    fn moved(dx Int, dy Int) -> Point = Point { x: this.x + dx, y: this.y + dy }
+}
 
-    fn describe -> Str =
-        this.name + " costs " + this.price.toStr()
+shape Point3D {
+    x Int
+    y Int
+    z Int
+}
+
+# Functions can take and return anonymous shapes; the type is written inline.
+fn midpoint(a { x Int, y Int }, b { x Int, y Int }) -> { x Int, y Int } =
+    { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+
+# Destructure in match; a literal field value is a test, a bare name binds.
+fn describe(point Point) -> Str = match point {
+    case Point { x: 0, y } => "on the y axis at $y"
+    case Point { x, y } => "at $x, $y"
 }
 
 fn main {
-    # Shapes have generated named and positional field constructors.
-    north = Quote { name: "North", price: 12.50d }
-    south = Quote("South", 8.25d)
-    quotes = [north, south]
-    for quote <- quotes {
-        println(quote.describe(), "-", quote.tier)
-    }
+    # Named shapes construct by field name or by position.
+    origin = Point { x: 0, y: 0 }
+    corner = Point(4, 6)
+    println("shape:", origin.x, corner.y, corner.moved(1, 1).x)
 
-    total = quotes.fold(0d, (sum, quote) => sum + quote.price)
-    println("Total:", total)
+    # An anonymous shape is a value with named fields and no declaration.
+    # Its type is inferred, or written inline as { x Int, y Int }.
+    cursor = { x: 2, y: 3 }
+    typed { x Int, y Int } = { x: 5, y: 5 }
+    println("anonymous:", cursor.x, typed.y)
 
-    byName [Str: Quote] = ["North": north]
-    byName["South"] := south
-    selected = byName["South"] ?? Quote("Unknown", 0d)
-    println("Lookup:", selected.describe())
-    println("Entries:", byName.size)
+    # A named shape assigns to an anonymous shape with the same fields.
+    plain { x Int, y Int } = corner
+    println("to anonymous:", plain.x, plain.y)
+
+    # A declared type turns an anonymous literal into that named shape.
+    pinned Point = { x: 7, y: 8 }
+    println("from literal:", pinned.moved(-7, -8).x)
+
+    # Spread copies fields. Name the target to keep a named shape; bare braces
+    # build a new anonymous shape. An explicit field wins over a spread.
+    lifted = Point3D { ...corner, z: 9 }
+    shifted = { ...corner, x: 10 }
+    flattened Point = { ...lifted }
+    println("spread:", lifted.z, shifted.x, shifted.y, flattened.x)
+
+    # Named shapes flow into anonymous parameters; the result is anonymous.
+    middle = midpoint(origin, corner)
+    println("midpoint:", middle.x, middle.y)
+
+    # Destructure by field name in let.
+    let { x, y } = corner
+    println("let:", x, y)
+
+    println("match:", describe(origin), "/", describe(corner))
 }
 `,
     },
