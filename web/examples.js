@@ -234,6 +234,11 @@ fn main {
     println(names, names.size, names.first ?? "?", none.isEmpty)
     println(names.map(n => n.size), names.filter(n => n.size > 3), more)
 
+    # Slices use half-open [start:end] brackets and return a fresh vector.
+    # Either bound may be omitted.
+    numbers [Int] = [10, 20, 30, 40, 50]
+    println(numbers[: 2], numbers[1: 3], numbers[3:], numbers[:])
+
     # Map: short type [K: V], long type Map[K, V]. A literal is [key: value],
     # and [] is an empty map when the type says so.
     ages [Str: Int] = ["Ada": 36, "Grace": 45]
