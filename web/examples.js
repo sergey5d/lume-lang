@@ -68,11 +68,9 @@ fn main {
         println("Value:", value)
     }
 
-    # A pair destructures into its two halves.
+    # A pair destructures into its two halves; "do" takes a one-statement body.
     scores = [Pair("Ada", 91), Pair("Bob", 78)]
-    for (name, score) <- scores {
-        println(name, "scored", score)
-    }
+    for (name, score) <- scores do println(name, "scored", score)
 
     # An anonymous shape destructures by field name.
     points = [{ x: 1, y: 2 }, { x: 3, y: 4 }]
