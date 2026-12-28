@@ -7367,6 +7367,59 @@ ext Outcome {
 }
 
 #[test]
+fn parses_methods_and_getters_on_declared_union_alternatives() {
+    let result = parse(
+        r#"
+type Shape =
+    class Rect {
+        width Int
+        height Int
+
+        area -> Int = this.width * this.height
+    }
+    | shape Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+
+        fn fits(limit Int) -> Bool = this.diameter <= limit
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Type(shape) = &program.items[0] else {
+        panic!("expected declared union type");
+    };
+    let cases = shape
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            TypeMember::Case(case) => Some(case),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(cases.len(), 3);
+    assert_eq!(cases[0].fields.len(), 2);
+    assert_eq!(cases[0].methods.len(), 1);
+    assert!(cases[0].methods[0].getter);
+    assert_eq!(cases[0].methods[0].name, "area");
+    assert_eq!(cases[1].fields.len(), 1);
+    let names = cases[1]
+        .methods
+        .iter()
+        .map(|method| (method.name.as_str(), method.getter))
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec![("radius", true), ("fits", false)]);
+    assert!(cases[2].fields.is_empty());
+    assert_eq!(cases[2].methods.len(), 1);
+    assert!(!cases[2].methods[0].getter);
+}
+
+#[test]
 fn parses_shared_interface_bounds_on_declared_unions() {
     let result = parse(
         r#"
@@ -7406,23 +7459,33 @@ type Outcome =
         object_field.diagnostics
     );
 
-    let method = parse(
+    let constructor = parse(
         r#"
 type Outcome =
     class Success {
         value Str
-        fn text() -> Str = value
+        new(text Str) {
+            this.value = text
+        }
     }
     | object Cancelled {}
 "#,
     );
     assert!(
-        method
+        constructor
             .diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.code == "union_variant_method"),
+            .any(|diagnostic| diagnostic.code == "union_variant_constructor"),
         "{:#?}",
-        method.diagnostics
+        constructor.diagnostics
+    );
+    assert!(
+        !constructor
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "unexpected_top_level_statement"),
+        "{:#?}",
+        constructor.diagnostics
     );
 
     let single = parse("type Outcome = class Success { value Str }");

@@ -418,20 +418,43 @@ impl<'a> Parser<'a> {
             self.consume(TokenKind::LBrace, "expected '{' after union variant name")?;
             self.skip_newlines();
             let mut fields = Vec::new();
+            let mut methods = Vec::new();
             while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
+                let annotations = self.parse_annotations()?;
+                let member_visibility = self.parse_visibility();
+                if self.at(TokenKind::Identifier)
+                    && self.current().lexeme == "new"
+                    && (self.at_next(TokenKind::LParen) || self.at_next(TokenKind::LBrace))
+                {
+                    let constructor =
+                        self.parse_constructor_decl(annotations, member_visibility)?;
+                    self.diagnostics.push(Diagnostic::error(
+                        "union_variant_constructor",
+                        "union variants cannot declare constructors; they construct from their fields",
+                        constructor.span,
+                    ));
+                    self.skip_newlines();
+                    continue;
+                }
                 if self.at_keyword(Keyword::Fn)
                     || self.starts_getter_decl()
                     || self.starts_callable_decl()
                 {
-                    self.error_at_current(
-                        "union_variant_method",
-                        "union variants declare data only; put shared behavior in 'ext UnionName { ... }'",
-                    );
-                    return None;
+                    let method = self.parse_method_decl(annotations, member_visibility, false)?;
+                    if method.name == "new" {
+                        self.diagnostics.push(Diagnostic::error(
+                            "union_variant_constructor",
+                            "union variants cannot declare constructors; they construct from their fields",
+                            method.span,
+                        ));
+                        self.skip_newlines();
+                        continue;
+                    }
+                    methods.push(method);
+                    self.skip_newlines();
+                    continue;
                 }
-                let annotations = self.parse_annotations()?;
-                let field_visibility = self.parse_visibility();
-                fields.push(self.parse_field_decl(annotations, field_visibility)?);
+                fields.push(self.parse_field_decl(annotations, member_visibility)?);
                 self.skip_newlines();
             }
             let end = self.consume(TokenKind::RBrace, "expected '}' after union variant")?;
@@ -452,6 +475,7 @@ impl<'a> Parser<'a> {
                 kind,
                 name: variant_name,
                 fields,
+                methods,
                 span,
             }));
             self.skip_newlines();

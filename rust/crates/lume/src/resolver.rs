@@ -2142,6 +2142,37 @@ impl<'a> Resolver<'a> {
                         }
                         self.pop_scope();
                     }
+                    if !case.methods.is_empty() {
+                        // An alternative's own members resolve like a class body:
+                        // its fields are implicit receivers and its methods and
+                        // getters join the union-wide hints.
+                        self.push_scope();
+                        self.push_field_hints(
+                            case.kind,
+                            case.fields.iter().map(|field| field.name.as_str()),
+                        );
+                        self.push_method_hints(
+                            method_hints
+                                .iter()
+                                .map(String::as_str)
+                                .chain(case.methods.iter().map(|method| method.name.as_str())),
+                        );
+                        self.push_getter_hints(
+                            getter_hints.iter().map(String::as_str).chain(
+                                case.methods
+                                    .iter()
+                                    .filter(|method| method.getter)
+                                    .map(|method| method.name.as_str()),
+                            ),
+                        );
+                        for method in &case.methods {
+                            self.resolve_method(method);
+                        }
+                        self.pop_getter_hints();
+                        self.pop_method_hints();
+                        self.pop_field_hints();
+                        self.pop_scope();
+                    }
                 }
                 TypeMember::Field(_) => {}
             }

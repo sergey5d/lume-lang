@@ -610,6 +610,24 @@ impl<'a> Lowerer<'a> {
                         .collect::<Vec<_>>();
                     self.case_fields
                         .insert(format!("{}.{}", decl.name, case.name), field_names);
+                    // An alternative's own methods take the narrowed alternative
+                    // as `this`; they stay attached to the case, not the union.
+                    let view_name = enum_case_view_name(&decl.name, &case.name);
+                    let mut case_methods = Vec::new();
+                    for method in &case.methods {
+                        let (id, this_local) =
+                            self.declare_method_function(type_id, &view_name, method);
+                        case_methods.push(id);
+                        let method = desugar::desugar_method_decl(method);
+                        if let Some(body) = &method.body {
+                            self.core_bodies.insert(id, body.clone());
+                        }
+                        self.method_work.push(MethodWork {
+                            id,
+                            decl: method,
+                            this_local,
+                        });
+                    }
                     let case_fields = case
                         .fields
                         .iter()
@@ -642,6 +660,7 @@ impl<'a> Lowerer<'a> {
                         kind: case.kind,
                         name: case.name.clone(),
                         fields: case_fields,
+                        methods: case_methods,
                         span: Some(case.span),
                     });
                 }
@@ -6203,7 +6222,9 @@ impl<'a> FunctionLowerer<'a> {
                 if local_info.mutable {
                     return None;
                 }
-                let ty = self.lower_type_ref(target);
+                // A bare alternative name narrows to that alternative, so its
+                // own fields and members resolve statically.
+                let ty = self.lower_type_test_target(target);
                 if matches!(ty, ir::Type::Unknown | ir::Type::TypeParam(_)) {
                     return None;
                 }
@@ -6372,6 +6393,20 @@ impl<'a> FunctionLowerer<'a> {
         else {
             return None;
         };
+        if let Some((owner_name, case_name)) = enum_case_view_parts(&type_name) {
+            // Inside an alternative's own method the implicit receiver is the
+            // alternative, so its fields are reachable by bare name.
+            let owner = self.program.types.iter().find(|ty| ty.name == owner_name)?;
+            let subst = ir_type_subst(owner, &args);
+            return owner
+                .enum_cases
+                .iter()
+                .find(|case| case.name == case_name)?
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .map(|field| substitute_ir_type(&field.ty, &subst));
+        }
         let ty = self.program.types.iter().find(|ty| ty.name == type_name)?;
         let subst = ir_type_subst(ty, &args);
         ty.fields
@@ -6401,7 +6436,17 @@ impl<'a> FunctionLowerer<'a> {
                 name: type_name,
                 args,
             } => {
-                if let Some((owner_name, _)) = enum_case_view_parts(type_name) {
+                if let Some((owner_name, case_name)) = enum_case_view_parts(type_name) {
+                    if let Some(function) =
+                        self.enum_case_method_function(owner_name, case_name, name)
+                    {
+                        let owner = self.program.types.iter().find(|ty| ty.name == owner_name)?;
+                        return self
+                            .program
+                            .function(function)
+                            .is_some_and(|function| function.getter)
+                            .then(|| (function, ir_type_subst(owner, args)));
+                    }
                     return self.getter_function_for_type(
                         &ir::Type::Named {
                             name: owner_name.to_string(),
@@ -6491,6 +6536,22 @@ impl<'a> FunctionLowerer<'a> {
                         .and_then(|case| case.fields.iter().find(|field| field.name == name))
                     {
                         return Some(substitute_ir_type(&field.ty, &subst));
+                    }
+                    if let Some(function) =
+                        self.enum_case_method_function(owner_name, case_name, name)
+                    {
+                        let method_ty = self.function_type_with_subst(function, &subst)?;
+                        if self
+                            .program
+                            .function(function)
+                            .is_some_and(|function| function.getter)
+                        {
+                            let ir::Type::Function { ret, .. } = method_ty else {
+                                return None;
+                            };
+                            return Some(*ret);
+                        }
+                        return Some(method_ty);
                     }
                     return self.infer_member_type(
                         &ir::Type::Named {
@@ -6805,6 +6866,28 @@ impl<'a> FunctionLowerer<'a> {
                     .return_ty,
             );
         }
+        if let ir::Type::Named {
+            name: type_name,
+            args: type_args,
+        } = &receiver_ty
+            && let Some((owner_name, case_name)) = enum_case_view_parts(type_name)
+        {
+            // A narrowed alternative answers with its own method first and
+            // otherwise with whatever the union declares.
+            let owner = self
+                .program
+                .types
+                .iter()
+                .find(|ty| ty.kind == ast::TypeKind::Enum && ty.name == owner_name)?;
+            let subst = ir_type_subst(owner, type_args);
+            if let Some(function) = self.enum_case_method_function(owner_name, case_name, name) {
+                let mut call_subst = subst.clone();
+                self.infer_function_call_subst(function, args, &mut call_subst);
+                let return_ty = self.program.function(function)?.return_ty.clone();
+                return Some(substitute_ir_type(&return_ty, &call_subst));
+            }
+            return self.find_method_call_return_type(owner, name, &subst, args);
+        }
         let ir::Type::Named {
             name: type_name,
             args: type_args,
@@ -6951,6 +7034,29 @@ impl<'a> FunctionLowerer<'a> {
     fn find_method_function(&self, ty: &ir::TypeDef, name: &str) -> Option<ir::FunctionId> {
         let mut seen = Vec::new();
         self.find_method_function_inner(ty, name, &mut seen)
+    }
+
+    /// A method one declared-union alternative declares for itself.
+    fn enum_case_method_function(
+        &self,
+        owner_name: &str,
+        case_name: &str,
+        name: &str,
+    ) -> Option<ir::FunctionId> {
+        let owner = self
+            .program
+            .types
+            .iter()
+            .find(|ty| ty.kind == ast::TypeKind::Enum && ty.name == owner_name)?;
+        let case = owner
+            .enum_cases
+            .iter()
+            .find(|case| case.name == case_name)?;
+        case.methods.iter().copied().find(|method_id| {
+            self.program
+                .function(*method_id)
+                .is_some_and(|function| function.name == name)
+        })
     }
 
     fn find_method_function_inner(
@@ -9086,11 +9192,26 @@ impl<'a> FunctionLowerer<'a> {
             }
         };
         let owner_type = owner_type?;
-        let method_exists = owner_type.methods.iter().any(|method_id| {
-            self.program
-                .function(*method_id)
-                .is_some_and(|method| method.name == name)
-        });
+        let case_method_exists = self
+            .this_local
+            .and_then(|this_local| self.function().locals.get(this_local.0))
+            .and_then(|local| match &local.ty {
+                ir::Type::Named {
+                    name: this_name, ..
+                } => enum_case_view_parts(this_name)
+                    .map(|(owner, case)| (owner.to_string(), case.to_string())),
+                _ => None,
+            })
+            .is_some_and(|(owner, case)| {
+                self.enum_case_method_function(&owner, &case, name)
+                    .is_some()
+            });
+        let method_exists = case_method_exists
+            || owner_type.methods.iter().any(|method_id| {
+                self.program
+                    .function(*method_id)
+                    .is_some_and(|method| method.name == name)
+            });
         if !method_exists {
             return None;
         }
@@ -9682,16 +9803,9 @@ impl<'a> FunctionLowerer<'a> {
         } else {
             self.capture_sources.get("this")?.ty.clone()
         };
-        let ir::Type::Named {
-            name: type_name, ..
-        } = this_ty
-        else {
+        if !matches!(this_ty, ir::Type::Named { .. }) || !self.type_has_data_field(&this_ty, name) {
             return None;
-        };
-        self.program
-            .types
-            .iter()
-            .find(|ty| ty.name == type_name && ty.fields.iter().any(|field| field.name == name))?;
+        }
         let this_local = if let Some(this_local) = self.this_local {
             this_local
         } else {

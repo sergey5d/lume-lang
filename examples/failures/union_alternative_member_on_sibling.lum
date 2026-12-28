@@ -1,0 +1,20 @@
+# FAIL_REGEX:
+# .*type 'Shape.Rect' has no field or method 'radius'.*
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+    }
+
+fn main {
+    figure Shape = Rect(1, 2)
+    if figure is Rect {
+        println(figure.radius)
+    }
+}

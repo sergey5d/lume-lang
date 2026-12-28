@@ -187,6 +187,8 @@ pub struct EnumCase {
     pub kind: TypeKind,
     pub name: String,
     pub fields: Vec<Field>,
+    /// Methods and getters that belong to this alternative alone.
+    pub methods: Vec<FunctionId>,
     pub span: Option<Span>,
 }
 

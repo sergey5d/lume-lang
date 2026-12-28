@@ -1,0 +1,17 @@
+# FAIL_REGEX:
+# .*member 'diameter' on 'Shape.Circle' is declared as both a stored field and a getter.*
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        diameter -> Int = 4
+    }
+
+fn main {
+    println(1)
+}

@@ -1,0 +1,19 @@
+# FAIL_REGEX:
+# .*union variants cannot declare constructors.*
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        new(radius Int) {
+            this.diameter = radius * 2
+        }
+    }
+
+fn main {
+    println(1)
+}

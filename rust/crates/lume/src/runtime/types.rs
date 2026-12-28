@@ -87,6 +87,8 @@ pub struct RuntimeEnumCase {
     pub id: RuntimeEnumCaseId,
     pub name: String,
     pub fields: Vec<RuntimeField>,
+    /// Methods and getters declared by this alternative alone.
+    pub methods: Vec<RuntimeMethod>,
 }
 
 /// Runtime type metadata used by the interpreter hot path.
@@ -261,7 +263,7 @@ impl RuntimeProgram {
             field_init: ir_ty.field_init,
             mixin_init: ir_ty.mixin_init,
             methods: Self::build_methods(program, &ir_ty.methods),
-            enum_cases: Self::build_enum_cases(&ir_ty.enum_cases),
+            enum_cases: Self::build_enum_cases(program, &ir_ty.enum_cases),
             with_bounds: Vec::new(),
         }
     }
@@ -366,7 +368,7 @@ impl RuntimeProgram {
             .collect()
     }
 
-    fn build_enum_cases(cases: &[ir::EnumCase]) -> Vec<RuntimeEnumCase> {
+    fn build_enum_cases(program: &ir::Program, cases: &[ir::EnumCase]) -> Vec<RuntimeEnumCase> {
         cases
             .iter()
             .enumerate()
@@ -374,6 +376,7 @@ impl RuntimeProgram {
                 id: RuntimeEnumCaseId(index),
                 name: case.name.clone(),
                 fields: Self::build_fields(&case.fields),
+                methods: Self::build_methods(program, &case.methods),
             })
             .collect()
     }
@@ -492,6 +495,27 @@ impl RuntimeProgram {
             .enum_cases
             .iter()
             .find(|case| case.name == case_name)
+    }
+
+    /// IR methods that one declared-union alternative declares for itself.
+    pub fn case_methods_named(
+        &self,
+        type_id: RuntimeTypeId,
+        case_name: &str,
+        name: &str,
+    ) -> Vec<ir::FunctionId> {
+        self.enum_case_by_name(type_id, case_name)
+            .map(|case| {
+                case.methods
+                    .iter()
+                    .filter(|method| method.name == name)
+                    .filter_map(|method| match method.target {
+                        RuntimeMethodTarget::Ir(function) => Some(function),
+                        RuntimeMethodTarget::Builtin(_) => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn methods_named(&self, type_id: RuntimeTypeId, name: &str) -> Vec<ir::FunctionId> {

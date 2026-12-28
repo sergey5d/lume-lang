@@ -1,0 +1,21 @@
+# FAIL_REGEX:
+# .*extension method 'label' on 'Shape' collides with method 'label' of alternative 'Circle'.*
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        fn label -> Str = "own circle"
+    }
+
+ext Shape {
+    fn label -> Str = "shared shape"
+}
+
+fn main {
+    println(1)
+}

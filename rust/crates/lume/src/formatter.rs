@@ -515,6 +515,9 @@ fn collect_program_rewrites(
                             for annotation in &case.annotations {
                                 collect_annotation_rewrites(annotation, tokens, rewrites);
                             }
+                            for method in &case.methods {
+                                collect_method_rewrites(method, tokens, rewrites);
+                            }
                             for field in &case.fields {
                                 rewrites.bind_value_name(&field.name);
                                 if let Some(ty) = &field.ty {
