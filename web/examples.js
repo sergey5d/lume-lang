@@ -45,14 +45,6 @@ export const examples = {
 
     # Conversions are explicit method calls; parsing returns an Option.
     println("convert:", count.toFloat(), ratio.toInt(), count.toDecimal(), Int.parse("7") ?? 0, Float.parse("x") ?? 0.0)
-
-    # Vector: [Int] is the short form of Vector[Int].
-    numbers [Int] = [1, 2, 3]
-    println("Vector:", numbers, numbers.size)
-
-    # Map: [Str: Int] is the short form of Map[Str, Int].
-    ages [Str: Int] = ["Ada": 36]
-    println("Map:", ages, ages["Ada"] ?? 0)
 }
 `,
     },
@@ -229,7 +221,7 @@ fn main {
     },
   },
   collections: {
-    label: 'Vectors, maps, pairs & arrays',
+    label: 'Collections & pairs',
     entry: 'main.lum',
     files: {
       'main.lum': `fn main {
@@ -265,6 +257,14 @@ fn main {
     squares Array[Int] = Array.generate(4, i => i * i)
     fixed.setAt(0, 10)
     println(fixed, zeros, squares, squares.at(2) ?? 0)
+
+    # Range: Range(start, end) counts from start up to, but not including, end.
+    # A third argument is the step; count down with a negative one. There is
+    # no range literal.
+    for i <- Range(1, 4) do println("step", i)
+    evens = for i <- Range(0, 10, 2) yield i
+    countdown = for i <- Range(3, 0, -1) yield i
+    println(evens, countdown)
 
     # The shorthands nest.
     matrix [[Int]] = [[1, 2], [3, 4]]

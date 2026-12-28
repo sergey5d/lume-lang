@@ -66,11 +66,11 @@ test('clear output removes the printed output and return value without changing 
 
 for (const [example, expected] of [
   ['hello', 'Total: 10'],
-  ['types', 'Int: 50 8 2 1024\nchecked: -1\nFloat: 5.0 2.0 2.5\nDecimal: 59.97 20.00 2\nStr: Hello, Lume 4 chars LUME true\nChar: L LLL\nBool: true false\nconvert: 42.0 2 42 7 0.0\nVector: [1,2,3] 3\nMap: Map(Ada: 36) 36'],
+  ['types', 'Int: 50 8 2 1024\nchecked: -1\nFloat: 5.0 2.0 2.5\nDecimal: 59.97 20.00 2\nStr: Hello, Lume 4 chars LUME true\nChar: L LLL\nBool: true false\nconvert: 42.0 2 42 7 0.0'],
   ['guards', '-1 negative\n0 zero\n1 positive\nCount: 3\nFinished'],
   ['branching', '-5 is negative\n0 is zero\n7 is small\n12 is big even\n13 is big odd\ngot 4\none value is missing\na string of size 4\narea 3.0\narea 6.0\narea 0.0\n0 zero\n1 one or two\n2 one or two\n15 some\n40 large\nempty\nonly 1\nfirst 1 then 2 more\nsome 4'],
   ['loops', 'Attempt 1\nAttempt 2\nAttempt 3\nTask: first\nTask: second\nValue: 1\nValue: 3\nValue: 4\nAda scored 91\nBob scored 78\nPoint: 1 2\nPoint: 3 4\nCara earns 5200\nDan earns 4800\nCara is true\nDan is false\nDoubled: [2,4,6]\nCountdown: [3,2,1]'],
-  ['collections', '[Ada,Grace,Linus] 3 Ada true\n[3,5,5] [Grace,Linus] [Linus]\n36 false 3 Map(one: 1) true\nAda 36\nGrace 45\nLinus 55\n[Ada,Grace,Linus] [36,45,55]\nanswer 42 answer 42\n[10,2,3] [0,0,0] [0,1,4,9] 4\n3 [2,4]'],
+  ['collections', '[Ada,Grace,Linus] 3 Ada true\n[3,5,5] [Grace,Linus] [Linus]\n36 false 3 Map(one: 1) true\nAda 36\nGrace 45\nLinus 55\n[Ada,Grace,Linus] [36,45,55]\nanswer 42 answer 42\n[10,2,3] [0,0,0] [0,1,4,9] 4\nstep 1\nstep 2\nstep 3\n[0,2,4,6,8] [3,2,1]\n3 [2,4]'],
   ['records', 'North costs 12.50 - premium\nSouth costs 8.25 - standard\nTotal: 20.75\nLookup: South costs 8.25\nEntries: 2'],
   ['modules', 'Price: 20.000'],
   ['functions', 'Twice: 7\nNamed: 81\nDoubled: [2,4,6]\nTick\nTick\nLabels: [small,big]\n<7> <seven> <true>\n<1.5>'],
