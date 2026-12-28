@@ -13,6 +13,47 @@ export const examples = {
 `,
     },
   },
+  types: {
+    label: 'Base types',
+    entry: 'main.lum',
+    files: {
+      'main.lum': `fn main {
+    # Int is a 64-bit integer. Overflow panics; checked methods return an Option.
+    count Int = 42
+    println("Int:", count + 8, count / 5, count % 5, 2.pow(10))
+    println("checked:", count.checkedMul(1000000000000000000) ?? -1)
+
+    # Float is a 64-bit IEEE-754 number; its literals carry a decimal point.
+    ratio Float = 2.5
+    println("Float:", ratio * 2.0, ratio.floor(), 10.0 / 4.0)
+
+    # Decimal is exact; its literals end in d.
+    price Decimal = 19.99d
+    println("Decimal:", price * 3d, price + 0.01d, price.scale)
+
+    # Str supports interpolation with $name and \${expression}.
+    name Str = "Lume"
+    println("Str:", "Hello, $name", "\${name.size} chars", name.toUpper(), name.contains("um"))
+
+    # Char is one Unicode scalar value, taken from a string.
+    initial Char = name.charAt(0)!
+    println("Char:", initial, initial.repeat(3))
+
+    # Bool
+    ready Bool = count > 40 && !name.isEmpty
+    println("Bool:", ready, !ready)
+
+    # Conversions are explicit method calls; parsing returns an Option.
+    println("convert:", count.toFloat(), ratio.toInt(), count.toDecimal(), Int.parse("7") ?? 0, Float.parse("x") ?? 0.0)
+
+    # Vectors and maps hold these values.
+    numbers [Int] = [1, 2, 3]
+    ages [Str: Int] = ["Ada": 36]
+    println("collections:", numbers, ages["Ada"] ?? 0)
+}
+`,
+    },
+  },
   guards: {
     label: 'Short guards & loops',
     entry: 'main.lum',
@@ -30,6 +71,90 @@ fn main {
     println("Count:", count)
 
     if count == 3 then println("Finished")
+}
+`,
+    },
+  },
+  branching: {
+    label: 'If & match',
+    entry: 'main.lum',
+    files: {
+      'main.lum': `type Shape =
+    class Circle { radius Float }
+    | class Rect {
+        width Float
+        height Float
+    }
+    | object Empty {}
+
+# match is an expression here; every alternative of the union is covered.
+fn area(figure Shape) -> Float =
+    match figure {
+        case Circle { radius } => 3.0 * radius * radius
+        case Rect { width, height } => width * height
+        case Shape.Empty => 0.0
+    }
+
+fn describe(value Int) -> Str {
+    # A braced if is a statement.
+    if value < 0 {
+        return "negative"
+    }
+    # "then" introduces a one-statement branch; "else if" chains further tests.
+    if value == 0 then return "zero"
+    else if value < 10 then return "small"
+    # An if used as a value needs an else.
+    if value % 2 == 0 then "big even" else "big odd"
+}
+
+fn main {
+    for value <- [-5, 0, 7, 12, 13] do println(value, "is", describe(value))
+
+    # "if let" runs the branch when the pattern matches.
+    maybe Int? = Some(4)
+    missing Int? = None
+    if let n <- maybe then println("got", n)
+
+    # "&& let" chains extractions and Boolean checks left to right.
+    if let n <- maybe && let m <- missing {
+        println(n + m)
+    } else {
+        println("one value is missing")
+    }
+
+    # A runtime type test narrows the value inside the branch.
+    anything Any = "text"
+    if anything is Str then println("a string of size", anything.size)
+
+    shapes [Shape] = [Circle(1.0), Rect(2.0, 3.0), Shape.Empty]
+    for figure <- shapes do println("area", area(figure))
+
+    # Literal patterns, alternatives with |, guards with if, and a wildcard.
+    for n <- [0, 1, 2, 15, 40] {
+        label = match n {
+            case 0 => "zero"
+            case 1 | 2 => "one or two"
+            case _ if n > 20 => "large"
+            case _ => "some"
+        }
+        println(n, label)
+    }
+
+    # Sequence patterns take a vector apart.
+    lists [[Int]] = [[], [1], [1, 2, 3]]
+    for list <- lists {
+        println(match list {
+            case [] => "empty"
+            case [only] => "only \${only}"
+            case [first, ...rest] => "first \${first} then \${rest.size} more"
+        })
+    }
+
+    # ^value matches Some; None matches the absent case.
+    println(match maybe {
+        case ^v => "some \${v}"
+        case None => "none"
+    })
 }
 `,
     },
@@ -96,6 +221,52 @@ fn main {
         left -= 1
     }
     println("Countdown:", countdown)
+}
+`,
+    },
+  },
+  collections: {
+    label: 'Vectors, maps, pairs & arrays',
+    entry: 'main.lum',
+    files: {
+      'main.lum': `fn main {
+    # Vector: short type [T], long type Vector[T]. A literal lists its items,
+    # and [] is an empty vector when the type says so.
+    names [Str] = ["Ada", "Grace"]
+    more Vector[Str] = Vector("Linus")
+    none [Str] = []
+    names.add("Linus")
+    println(names, names.size, names.first ?? "?", none.isEmpty)
+    println(names.map(n => n.size), names.filter(n => n.size > 3), more)
+
+    # Map: short type [K: V], long type Map[K, V]. A literal is [key: value],
+    # and [] is an empty map when the type says so.
+    ages [Str: Int] = ["Ada": 36, "Grace": 45]
+    lookup Map[Str, Int] = Map()
+    noAges [Str: Int] = []
+    ages["Linus"] := 55
+    lookup["one"] := 1
+    println(ages["Ada"] ?? 0, ages.contains("Bob"), ages.size, lookup, noAges.isEmpty)
+    for (name, age) <- ages do println(name, age)
+    println(ages.keys(), ages.values())
+
+    # Pair: type Pair[A, B], built by name. There is no tuple literal.
+    pair Pair[Str, Int] = Pair("answer", 42)
+    let (label, number) = pair
+    println(pair.first, pair.second, label, number)
+
+    # Array: fixed size, type Array[T] only. Build it with Array(...),
+    # Array.fill or Array.generate.
+    fixed Array[Int] = Array(1, 2, 3)
+    zeros Array[Int] = Array.fill(3, 0)
+    squares Array[Int] = Array.generate(4, i => i * i)
+    fixed.setAt(0, 10)
+    println(fixed, zeros, squares, squares.at(2) ?? 0)
+
+    # The shorthands nest.
+    matrix [[Int]] = [[1, 2], [3, 4]]
+    groups [Str: [Int]] = ["odd": [1, 3], "even": [2, 4]]
+    println(matrix[1][0], groups["even"] ?? [])
 }
 `,
     },
