@@ -1,0 +1,22 @@
+# FAIL_REGEX:
+# .*type 'Shape.Circle' has no field or method 'half'.*
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        private fn half -> Int = this.diameter / 2
+
+        radius -> Int = this.half()
+    }
+
+fn main {
+    figure Shape = Circle(10)
+    if figure is Circle {
+        println(figure.half())
+    }
+}

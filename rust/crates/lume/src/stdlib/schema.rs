@@ -195,6 +195,7 @@ pub(crate) fn variant(name: &str, fields: Vec<FieldDecl>) -> TypeMember {
         },
         name: name.into(),
         fields,
+        methods: Vec::new(),
         span: span(),
     })
 }

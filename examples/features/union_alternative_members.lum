@@ -1,0 +1,73 @@
+# EXPECT:
+# circle r=5 fits10=true circle
+# rect 2 area=6
+# nothing
+# 12 6 true circle
+# 7
+# 3
+
+# Each alternative of a declared union may declare its own methods and
+# getters. They are reachable only through a receiver narrowed to that
+# alternative; shared behavior still lives in `ext Shape`.
+type Shape =
+    class Rect {
+        width Int
+        height Int
+
+        area -> Int = this.width * this.height
+    }
+    | shape Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+
+        fn fits(limit Int) -> Bool = diameter <= limit
+
+        fn describe -> Str = "circle r=" + radius.toStr() + " fits10=" + this.fits(10).toStr()
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+
+# The union's type parameters are in scope inside every alternative.
+type Boxed[T] =
+    class Box {
+        value T
+
+        fn unwrapOr(fallback T) -> T = this.value
+    }
+    | object Missing {
+        fn unwrapOr(fallback T) -> T = fallback
+    }
+
+ext Shape {
+    fn kind -> Str = match this {
+        case Rect { width: _, height: _ } => "rect"
+        case Circle { diameter: _ } => "circle"
+        case Empty => "empty"
+    }
+}
+
+# A pattern binding narrows to the alternative, so its members resolve.
+fn describe(value Shape) -> Str = match value {
+    case Circle { diameter: _ } as c => c.describe() + " " + c.kind()
+    case Rect { width } as r => "rect " + width.toStr() + " area=" + r.area.toStr()
+    case Empty as e => e.label()
+}
+
+fn main {
+    figures [Shape] = [Circle(10), Rect(2, 3), Empty]
+    for figure <- figures do println(describe(figure))
+
+    # `is` narrows a stable binding the same way.
+    first Shape = Circle(12)
+    if first is Circle {
+        println(first.diameter, first.radius, first.fits(12), first.kind())
+    }
+    if first is Rect then println(first.area)
+
+    boxed Boxed[Int] = Box(7)
+    if boxed is Box then println(boxed.unwrapOr(0))
+    missing Boxed[Int] = Missing
+    if missing is Missing then println(missing.unwrapOr(3))
+}

@@ -7855,6 +7855,18 @@ impl<'a> Interpreter<'a> {
                     .unwrap_or_else(|| "<unknown>".to_string()),
             )
         };
+        // An alternative's own member wins over union-wide behavior of the
+        // same name; the typecheck only admits it on a narrowed receiver.
+        let own_method = self
+            .lookup_type_by_kind(&type_name, crate::ast::TypeKind::Enum)
+            .map(|ty| ty.id)
+            .and_then(|type_id| {
+                let candidates = self.runtime.case_methods_named(type_id, &case_name, method);
+                self.choose_function_overload(&candidates, &args)
+            });
+        if let Some(function) = own_method {
+            return self.call_function(function, Some(receiver), None, args, span);
+        }
         if let Some(function) = self.find_method_overload_for_kind(
             &type_name,
             crate::ast::TypeKind::Enum,

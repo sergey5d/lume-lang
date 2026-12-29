@@ -7,10 +7,11 @@ use crate::{
     Diagnostic,
     ast::{
         AssignOp, AssignmentStmt, BinaryOp, BindingStmt, Block, CallableBody, DestructureKind,
-        ElseBranch, ElseExprBranch, Expr, ExtensionBlock, FieldDecl, ForBinding, FunctionDecl,
-        GenericCondition, IfConditionClause, IfStmt, Item, LambdaBody, MatchCase, MatchCaseBody,
-        MatchStmt, MethodDecl, MixinUse, Param, Pattern, PatternBindingStmt, Program, Stmt,
-        TypeAliasDecl, TypeDecl, TypeKind, TypeMember, TypeParam, TypeRef, UnpackDecl, Visibility,
+        ElseBranch, ElseExprBranch, EnumCaseDecl, Expr, ExtensionBlock, FieldDecl, ForBinding,
+        FunctionDecl, GenericCondition, IfConditionClause, IfStmt, Item, LambdaBody, MatchCase,
+        MatchCaseBody, MatchStmt, MethodDecl, MixinUse, Param, Pattern, PatternBindingStmt,
+        Program, Stmt, TypeAliasDecl, TypeDecl, TypeKind, TypeMember, TypeParam, TypeRef,
+        UnpackDecl, Visibility,
     },
     decimal::Decimal,
     numeric::{parse_float_literal, parse_integer_literal},
@@ -628,6 +629,9 @@ struct EnumCaseSig {
     params: Vec<FieldSig>,
     field_count: usize,
     result: Ty,
+    /// Methods and getters this alternative declares for itself; they are
+    /// visible only through a receiver narrowed to the alternative.
+    methods: HashMap<String, Vec<FunctionSig>>,
 }
 
 #[derive(Debug, Clone)]
@@ -707,6 +711,11 @@ fn expand_aliases_in_type_sig(sig: &mut TypeSig, aliases: &HashMap<String, TypeA
             param.ty = expand_aliases_in_ty(&param.ty, aliases, &mut HashSet::new());
         }
         case.result = expand_aliases_in_ty(&case.result, aliases, &mut HashSet::new());
+        for overloads in case.methods.values_mut() {
+            for method in overloads {
+                expand_aliases_in_function_sig(method, aliases);
+            }
+        }
     }
 }
 
@@ -755,6 +764,26 @@ fn canonicalize_nested_type_sig(sig: &mut TypeSig, names: &HashSet<String>) {
             canonicalize_nested_ty(&mut param.ty, &owner, names);
         }
         canonicalize_nested_ty(&mut case.result, &owner, names);
+        for overloads in case.methods.values_mut() {
+            for method in overloads {
+                for condition in &mut method.generic_conditions {
+                    match condition {
+                        GenericConditionSig::Bound { subject, bound } => {
+                            canonicalize_nested_ty(subject, &owner, names);
+                            canonicalize_nested_ty(bound, &owner, names);
+                        }
+                        GenericConditionSig::Equal { left, right } => {
+                            canonicalize_nested_ty(left, &owner, names);
+                            canonicalize_nested_ty(right, &owner, names);
+                        }
+                    }
+                }
+                for param in &mut method.params {
+                    canonicalize_nested_ty(&mut param.ty, &owner, names);
+                }
+                canonicalize_nested_ty(&mut method.ret, &owner, names);
+            }
+        }
     }
 }
 
@@ -899,6 +928,11 @@ fn canonicalize_qualified_type_sig(
             canonicalize_qualified_ty(&mut param.ty, owner, modules);
         }
         canonicalize_qualified_ty(&mut case.result, owner, modules);
+        for overloads in case.methods.values_mut() {
+            for method in overloads {
+                canonicalize_qualified_function_sig(method, owner, modules);
+            }
+        }
     }
 }
 
@@ -2041,6 +2075,23 @@ impl<'a> Checker<'a> {
                             );
                         }
                     }
+                    for method in &case.methods {
+                        let exposure = restricted_visibility(owner_exposure, method.visibility);
+                        let label = if method.getter {
+                            format!("getter '{}.{}.{}'", decl.name, case.name, method.name)
+                        } else {
+                            format!("method '{}.{}.{}'", decl.name, case.name, method.name)
+                        };
+                        self.check_callable_api_type_visibility(
+                            exposure,
+                            &label,
+                            &method.type_params,
+                            &method.type_conditions,
+                            &method.params,
+                            method.return_type.as_ref(),
+                            Some((&owner_type_params, decl.name.as_str())),
+                        );
+                    }
                 }
             }
         }
@@ -2653,6 +2704,23 @@ impl<'a> Checker<'a> {
                             );
                         }
                     }
+                    if case.methods.is_empty() {
+                        continue;
+                    }
+                    self.check_enum_case_member_name_collisions(&decl.name, case);
+                    let Some(case_sig) = self.enum_case_owner_sig(&type_sig, case) else {
+                        continue;
+                    };
+                    for method in &case.methods {
+                        if method.name == "referenceId" {
+                            self.add_error(
+                                "reserved_synthetic_member",
+                                "'referenceId' is synthetic instance metadata and cannot be declared as a method or getter",
+                                method.span,
+                            );
+                        }
+                        self.check_method(method, &case_sig);
+                    }
                 }
             }
         }
@@ -2703,6 +2771,37 @@ impl<'a> Checker<'a> {
                 } else {
                     members.insert(name.clone(), (kind, span));
                 }
+            }
+        }
+    }
+
+    /// An alternative's own fields, getters and methods share one namespace,
+    /// exactly like the members of a class body.
+    fn check_enum_case_member_name_collisions(&mut self, union_name: &str, case: &EnumCaseDecl) {
+        let owner = format!("{union_name}.{}", case.name);
+        let mut members = HashMap::<String, (MemberNamespaceKind, crate::source::Span)>::new();
+        let entries = case
+            .fields
+            .iter()
+            .map(|field| (&field.name, MemberNamespaceKind::Field, field.span))
+            .chain(case.methods.iter().map(|method| {
+                (
+                    &method.name,
+                    if method.getter {
+                        MemberNamespaceKind::Getter
+                    } else {
+                        MemberNamespaceKind::Method
+                    },
+                    method.span,
+                )
+            }));
+        for (name, kind, span) in entries {
+            if let Some((previous_kind, _)) = members.get(name.as_str()).copied() {
+                if previous_kind.conflicts_with(kind) {
+                    self.report_member_name_collision(&owner, name, previous_kind, kind, span);
+                }
+            } else {
+                members.insert(name.to_string(), (kind, span));
             }
         }
     }
@@ -3419,6 +3518,50 @@ impl<'a> Checker<'a> {
                     method.span,
                 );
                 continue;
+            }
+            // A union extension and the methods and getters alternatives
+            // declare share one name space: a shared method must not be
+            // shadowed by one alternative, so calls mean the same thing before
+            // and after narrowing. Alternative fields are exempt: an extension
+            // getter named like a field is the usual shared accessor.
+            if type_sig.kind == TypeKind::Enum {
+                let mut case_names = type_sig.enum_cases.keys().collect::<Vec<_>>();
+                case_names.sort();
+                let mut collided = false;
+                for case_name in case_names {
+                    let case = &type_sig.enum_cases[case_name];
+                    let colliding = case
+                        .methods
+                        .get(&method.name)
+                        .and_then(|overloads| overloads.first())
+                        .map(|overload| {
+                            if overload.getter {
+                                MemberNamespaceKind::Getter
+                            } else {
+                                MemberNamespaceKind::Method
+                            }
+                        });
+                    let Some(colliding) = colliding else {
+                        continue;
+                    };
+                    collided = true;
+                    self.add_error(
+                        "extension_shadows_alternative_member",
+                        format!(
+                            "extension {} '{}' on '{}' collides with {} '{}' of alternative '{}'; union extensions and alternative members share one name space",
+                            current_kind.label(),
+                            method.name,
+                            target_name,
+                            colliding.label(),
+                            method.name,
+                            case_name
+                        ),
+                        method.span,
+                    );
+                }
+                if collided {
+                    continue;
+                }
             }
 
             let declared = type_sig.methods.get(&method.name).into_iter().flatten();
@@ -10978,7 +11121,17 @@ impl<'a> Checker<'a> {
                 if !value.stable || runtime_type_ref_has_arguments(target) {
                     return Vec::new();
                 }
-                let ty = self.ty_from_type_ref(target);
+                // `value is Alternative` narrows to that alternative of the
+                // union, so its own fields and members become reachable.
+                let alternative = match target {
+                    TypeRef::Named { name, args, .. } if args.is_empty() => {
+                        self.world.lookup_enum_case(self.module, name).map(|case| {
+                            self.enum_case_view_type(std::slice::from_ref(name), &case, &value.ty)
+                        })
+                    }
+                    _ => None,
+                };
+                let ty = alternative.unwrap_or_else(|| self.ty_from_type_ref(target));
                 if matches!(ty, Ty::TypeParam(_) | Ty::Wildcard) {
                     return Vec::new();
                 }
@@ -12503,6 +12656,23 @@ impl<'a> Checker<'a> {
                     {
                         return Some(substitute_type(&field.ty, &subst));
                     }
+                    if let Some(first) = self
+                        .enum_case_method_sigs(&owner, case_name, name)
+                        .and_then(|methods| methods.into_iter().next())
+                    {
+                        return Some(if first.getter {
+                            substitute_type(&first.ret, &subst)
+                        } else {
+                            Ty::Function(
+                                first
+                                    .params
+                                    .iter()
+                                    .map(|param| substitute_type(&param.ty, &subst))
+                                    .collect(),
+                                Box::new(substitute_type(&first.ret, &subst)),
+                            )
+                        });
+                    }
                     return self
                         .member_type(&Ty::Named(owner_name.to_string(), args.clone()), name);
                 }
@@ -12606,6 +12776,32 @@ impl<'a> Checker<'a> {
         }
         match receiver {
             Ty::Named(type_name, args) => {
+                if let Some((owner_name, case_name)) = enum_case_view_parts(type_name) {
+                    // A narrowed alternative sees its own methods first, then
+                    // everything the union offers.
+                    if let Some(owner) = self.lookup_any_type(owner_name)
+                        && let Some(methods) = self.enum_case_method_sigs(&owner, case_name, name)
+                    {
+                        let subst = owner
+                            .type_params
+                            .iter()
+                            .cloned()
+                            .zip(args.iter().cloned())
+                            .collect::<HashMap<_, _>>();
+                        let methods = methods
+                            .into_iter()
+                            .filter(|method| !method.getter)
+                            .map(|method| instantiate_function_sig(method, &subst))
+                            .collect::<Vec<_>>();
+                        if !methods.is_empty() {
+                            return Some(methods);
+                        }
+                    }
+                    return self.member_method_sigs(
+                        &Ty::Named(owner_name.to_string(), args.clone()),
+                        name,
+                    );
+                }
                 let Some(sig) = self.lookup_any_type(type_name) else {
                     let extension_methods =
                         self.extension_method_sigs_for_named_type(type_name, args, name);
@@ -12698,7 +12894,28 @@ impl<'a> Checker<'a> {
     fn member_getter_sig(&self, receiver: &Ty, name: &str) -> Option<FunctionSig> {
         match receiver {
             Ty::Named(type_name, args) => {
-                if let Some((owner_name, _)) = enum_case_view_parts(type_name) {
+                if let Some((owner_name, case_name)) = enum_case_view_parts(type_name) {
+                    if let Some(owner) = self.lookup_any_type(owner_name) {
+                        let case_has_field = owner
+                            .enum_cases
+                            .get(case_name)
+                            .is_some_and(|case| case.params.iter().any(|field| field.name == name));
+                        if case_has_field {
+                            return None;
+                        }
+                        if let Some(getter) = self
+                            .enum_case_method_sigs(&owner, case_name, name)
+                            .and_then(|methods| methods.into_iter().find(|method| method.getter))
+                        {
+                            let subst = owner
+                                .type_params
+                                .iter()
+                                .cloned()
+                                .zip(args.iter().cloned())
+                                .collect::<HashMap<_, _>>();
+                            return Some(instantiate_function_sig(getter, &subst));
+                        }
+                    }
                     return self
                         .member_getter_sig(&Ty::Named(owner_name.to_string(), args.clone()), name);
                 }
@@ -12808,6 +13025,50 @@ impl<'a> Checker<'a> {
     fn method_sigs_for_type(&self, sig: &TypeSig, name: &str) -> Option<Vec<FunctionSig>> {
         let mut seen = HashSet::new();
         self.method_sigs_for_type_inner(sig, name, &mut seen)
+    }
+
+    /// Methods and getters one declared-union alternative declares for itself,
+    /// filtered by what the current scope may see.
+    fn enum_case_method_sigs(
+        &self,
+        owner: &TypeSig,
+        case_name: &str,
+        name: &str,
+    ) -> Option<Vec<FunctionSig>> {
+        let methods = owner.enum_cases.get(case_name)?.methods.get(name)?;
+        let view_name = enum_case_view_name(&owner.name, case_name);
+        Some(
+            methods
+                .iter()
+                .filter(|method| {
+                    self.can_access_member_visibility(
+                        &view_name,
+                        &owner.module_id,
+                        method.visibility,
+                    )
+                })
+                .cloned()
+                .collect(),
+        )
+    }
+
+    /// The signature an alternative's own methods are checked against: `this`
+    /// is the narrowed alternative, its fields are the alternative's fields,
+    /// and the union's type parameters stay in scope.
+    fn enum_case_owner_sig(&self, owner: &TypeSig, case: &EnumCaseDecl) -> Option<TypeSig> {
+        let case_sig = owner.enum_cases.get(&case.name)?;
+        Some(TypeSig {
+            kind: case.kind,
+            name: enum_case_view_name(&owner.name, &case.name),
+            module_id: owner.module_id.clone(),
+            type_params: owner.type_params.clone(),
+            generic_conditions: owner.generic_conditions.clone(),
+            with_bounds: Vec::new(),
+            fields: case_sig.params.clone(),
+            methods: case_sig.methods.clone(),
+            enum_cases: HashMap::new(),
+            unpack: None,
+        })
     }
 
     fn method_sigs_for_type_inner(
@@ -16126,6 +16387,18 @@ fn type_sig_from_decl(decl: &TypeDecl) -> TypeSig {
                         variadic: false,
                     })
                     .collect::<Vec<_>>();
+                let owner_param_names = decl
+                    .type_params
+                    .iter()
+                    .map(|param| param.name.clone())
+                    .collect::<Vec<_>>();
+                let mut case_methods: HashMap<String, Vec<FunctionSig>> = HashMap::new();
+                for method in &case.methods {
+                    case_methods
+                        .entry(method.name.clone())
+                        .or_default()
+                        .push(function_sig_from_method(method, &owner_param_names));
+                }
                 enum_cases.insert(
                     case.name.clone(),
                     EnumCaseSig {
@@ -16138,6 +16411,7 @@ fn type_sig_from_decl(decl: &TypeDecl) -> TypeSig {
                                 .map(|param| Ty::TypeParam(param.name.clone()))
                                 .collect(),
                         ),
+                        methods: case_methods,
                     },
                 );
             }
@@ -24002,6 +24276,193 @@ fn main() -> Unit {
         );
         let result = check_program(&program);
         assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn checks_members_declared_by_union_alternatives() {
+        let program = parse_inline(
+            r#"
+type Shape =
+    class Rect {
+        width Int
+        height Int
+
+        area -> Int = this.width * this.height
+    }
+    | shape Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+
+        fn fits(limit Int) -> Bool = diameter <= limit
+
+        private fn half -> Int = this.diameter / 2
+
+        fn describe -> Str = "r=" + radius.toStr() + " half=" + half().toStr()
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+
+type Boxed[T] =
+    class Box {
+        value T
+
+        fn unwrapOr(fallback T) -> T = this.value
+    }
+    | object Missing {
+        fn unwrapOr(fallback T) -> T = fallback
+    }
+
+ext Shape {
+    fn kind -> Str = match this {
+        case Rect { width: _, height: _ } => "rect"
+        case Circle { diameter: _ } => "circle"
+        case Empty => "empty"
+    }
+}
+
+fn describe(value Shape) -> Str = match value {
+    case Circle { diameter: _ } as c => c.describe() + c.kind() + c.radius.toStr() + c.fits(3).toStr()
+    case Rect { width } as r => width.toStr() + r.area.toStr()
+    case Empty as e => e.label()
+}
+
+fn main() -> Unit {
+    first Shape = Circle(12)
+    if first is Circle {
+        println(first.diameter, first.radius, first.fits(12), first.kind())
+    }
+    if first is Rect then println(first.area)
+    boxed Boxed[Int] = Box(7)
+    if boxed is Box then println(boxed.unwrapOr(0))
+    missing Boxed[Int] = Missing
+    if missing is Missing then println(missing.unwrapOr(3))
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn rejects_alternative_members_outside_their_alternative() {
+        let program = parse_inline(
+            r#"
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+
+        fn fits(limit Int) -> Bool = this.diameter <= limit
+
+        private fn half -> Int = this.diameter / 2
+    }
+
+fn main() -> Unit {
+    figure Shape = Circle(10)
+    println(figure.radius)
+    println(figure.fits(3))
+    if figure is Rect {
+        println(figure.radius)
+    }
+    if figure is Circle {
+        println(figure.half())
+    }
+}
+"#,
+        );
+        let result = check_program(&program);
+        let messages = result
+            .diagnostics
+            .iter()
+            .filter(|diag| diag.code == "unknown_member")
+            .map(|diag| diag.message.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            vec![
+                "type 'Shape' has no field or method 'radius'",
+                "type 'Shape' has no field or method 'fits'",
+                "type 'Shape.Rect' has no field or method 'radius'",
+                "type 'Shape.Circle' has no field or method 'half'",
+            ],
+            "{:#?}",
+            result.diagnostics
+        );
+    }
+
+    #[test]
+    fn rejects_alternative_member_collisions_and_shadowing_extensions() {
+        let program = parse_inline(
+            r#"
+type Shape =
+    class Rect {
+        width Int
+        height Int
+
+        fn label -> Str = "rect"
+    }
+    | class Circle {
+        diameter Int
+
+        diameter -> Int = 4
+    }
+
+ext Shape {
+    fn label -> Str = "shape"
+    fn diameter -> Int = 0
+    fn width -> Int = 0
+}
+
+fn main() -> Unit {}
+"#,
+        );
+        let result = check_program(&program);
+        let codes = result
+            .diagnostics
+            .iter()
+            .map(|diag| (&*diag.code, diag.message.as_str()))
+            .collect::<Vec<_>>();
+        assert!(
+            codes.contains(&(
+                "member_name_collision",
+                "member 'diameter' on 'Shape.Circle' is declared as both a stored field and a getter; stored fields, getters, and methods must use distinct names"
+            )),
+            "{:#?}",
+            result.diagnostics
+        );
+        assert!(
+            codes.contains(&(
+                "extension_shadows_alternative_member",
+                "extension method 'label' on 'Shape' collides with method 'label' of alternative 'Rect'; union extensions and alternative members share one name space"
+            )),
+            "{:#?}",
+            result.diagnostics
+        );
+        assert!(
+            codes.contains(&(
+                "extension_shadows_alternative_member",
+                "extension method 'diameter' on 'Shape' collides with getter 'diameter' of alternative 'Circle'; union extensions and alternative members share one name space"
+            )),
+            "{:#?}",
+            result.diagnostics
+        );
+        // Extension members named like alternative fields are the usual shared
+        // accessors, so `width` never collides.
+        assert!(
+            !codes.iter().any(
+                |(code, message)| *code == "extension_shadows_alternative_member"
+                    && message.contains("'width'")
+            ),
+            "{:#?}",
+            result.diagnostics
+        );
     }
 
     #[test]

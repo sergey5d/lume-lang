@@ -661,6 +661,7 @@ fn render_enum(
         out.push('\n');
         push_union_variant(
             &mut out,
+            bundle,
             case,
             &enum_name,
             &type_params,
@@ -676,6 +677,7 @@ fn render_enum(
 
 fn push_union_variant(
     out: &mut String,
+    bundle: &BackendBundle,
     case: &ir::EnumCase,
     union_name: &str,
     type_params: &str,
@@ -712,6 +714,7 @@ fn push_union_variant(
             out.push_str(&format!(
                 "        @Override public String toString() {{ return \"{case_name}\"; }}\n"
             ));
+            push_case_methods(out, bundle, case, names);
             out.push_str("    }\n");
         }
         TypeKind::Class => {
@@ -755,6 +758,7 @@ fn push_union_variant(
                 ));
             }
             push_union_class_value_methods(out, case, &case_name, type_param_names);
+            push_case_methods(out, bundle, case, names);
             out.push_str("    }\n");
         }
         TypeKind::Record | TypeKind::Enum => {
@@ -779,9 +783,58 @@ fn push_union_variant(
             out.push_str(") implements ");
             out.push_str(union_name);
             out.push_str(type_args);
-            out.push_str(" {}\n");
+            if case.methods.is_empty() {
+                out.push_str(" {}\n");
+            } else {
+                out.push_str(" {\n");
+                push_case_methods(out, bundle, case, names);
+                out.push_str("    }\n");
+            }
         }
         _ => unreachable!("unsupported declared union variant kind"),
+    }
+}
+
+/// Methods and getters one declared-union alternative declares for itself,
+/// nested inside the variant's Java class or record.
+fn push_case_methods(
+    out: &mut String,
+    bundle: &BackendBundle,
+    case: &ir::EnumCase,
+    names: &JavaNames,
+) {
+    for method_id in &case.methods {
+        let Some(function) = bundle.ir.function(*method_id) else {
+            continue;
+        };
+        out.push('\n');
+        out.push_str("        ");
+        out.push_str(java_member_visibility(function.visibility));
+        push_function_signature(out, function, names);
+        push_function_body(out, bundle, function, names);
+        let prefix = match function.visibility {
+            Visibility::Default => "        public ",
+            Visibility::Internal => "        ",
+            Visibility::Private => "        private ",
+        };
+        let has_fixed_overload = variadic_fixed_arity(function).is_some_and(|arity| {
+            case.methods
+                .iter()
+                .filter_map(|id| bundle.ir.function(*id))
+                .any(|other| {
+                    other.id != function.id
+                        && other.name == function.name
+                        && other.params.len() == arity
+                })
+        });
+        push_variadic_bridge_method(
+            out,
+            function,
+            names,
+            prefix,
+            &function.name,
+            has_fixed_overload,
+        );
     }
 }
 
@@ -5784,13 +5837,28 @@ impl<'a> SourceBodyEmitter<'a> {
         let core::Expr::Identifier { name, .. } = left.as_ref() else {
             return Some(());
         };
-        let target_ty = type_ref_to_ir(target);
+        let mut target_ty = type_ref_to_ir(target);
         if matches!(target_ty, ir::Type::Unknown | ir::Type::Never)
             || is_named_builtin(&target_ty, "Any")
         {
             return Some(());
         }
         let source_ty = self.expr_type_with_binding_types(left, bindings, binding_types)?;
+        // `value is Alternative` narrows to that alternative of the union.
+        if let ir::Type::Named { name, args } = &target_ty
+            && args.is_empty()
+            && let Some((owner, enum_case)) =
+                self.declared_enum_case_for_pattern(std::slice::from_ref(name), &source_ty)
+        {
+            let args = match &source_ty {
+                ir::Type::Named { name, args } if *name == owner.name => args.clone(),
+                _ => vec![ir::Type::Unknown; owner.type_params.len()],
+            };
+            target_ty = ir::Type::Named {
+                name: format!("{}::{}", owner.name, enum_case.name),
+                args,
+            };
+        }
         let source = self.emit_expr(left, bindings)?;
         let tested = self.pattern_test_value(&source, &source_ty, &target_ty);
         bindings.insert(
@@ -7766,8 +7834,16 @@ impl<'a> SourceBodyEmitter<'a> {
             }
             core::Expr::Member { receiver, name, .. } if matches!(receiver.as_ref(), core::Expr::Identifier { name, .. } if name == "this") =>
             {
+                let receiver_expr = receiver;
                 let receiver = self.emit_expr(receiver, bindings)?;
                 let member = java_member_name(name);
+                // Variant fields and getters are both accessor methods in Java.
+                if let Some(ir::Type::Named { name: this_name, .. }) =
+                    self.expr_type(receiver_expr, bindings)
+                    && enum_case_view_parts(&this_name).is_some()
+                {
+                    return Some(format!("{receiver}.{member}()"));
+                }
                 if self.owner.is_some_and(|owner| {
                     (is_anonymous_object_type(owner)
                         && owner.fields.iter().any(|field| field.name == *name))
@@ -8431,6 +8507,17 @@ impl<'a> SourceBodyEmitter<'a> {
 
     fn implicit_field_reference(&self, name: &str) -> Option<String> {
         let owner = self.owner?;
+        // Inside an alternative's own method the implicit receiver is the
+        // alternative; its fields are accessor methods in Java.
+        if let Some((_, case_name)) = self.this_alternative_view()
+            && owner
+                .enum_cases
+                .iter()
+                .find(|case| case.name == case_name)
+                .is_some_and(|case| case.fields.iter().any(|field| field.name == name))
+        {
+            return Some(format!("this.{}()", java_member_name(name)));
+        }
         owner.fields.iter().find(|field| field.name == name)?;
         let member = java_member_name(name);
         Some(
@@ -8446,9 +8533,36 @@ impl<'a> SourceBodyEmitter<'a> {
 
     fn implicit_getter_reference(&self, name: &str) -> Option<String> {
         let owner = self.owner?;
-        JavaIrSupport::new(self.bundle, self.function, self.names)
+        let support = JavaIrSupport::new(self.bundle, self.function, self.names);
+        if let Some((_, case_name)) = self.this_alternative_view()
+            && owner
+                .enum_cases
+                .iter()
+                .find(|case| case.name == case_name)
+                .is_some_and(|case| support.case_functions_named(case, name).any(|f| f.getter))
+        {
+            return Some(format!("this.{}()", java_member_name(name)));
+        }
+        support
             .type_has_getter(owner, name)
             .then(|| format!("this.{}()", java_member_name(name)))
+    }
+
+    /// The `(owner, alternative)` pair when this function is a method declared
+    /// by one declared-union alternative.
+    fn this_alternative_view(&self) -> Option<(String, String)> {
+        self.function
+            .locals
+            .iter()
+            .find(|local| {
+                matches!(local.kind, ir::LocalKind::Capture | ir::LocalKind::Param)
+                    && local.name == "this"
+            })
+            .and_then(|local| match &local.ty {
+                ir::Type::Named { name, .. } => enum_case_view_parts(name)
+                    .map(|(owner, case)| (owner.to_string(), case.to_string())),
+                _ => None,
+            })
     }
 
     fn emit_equality(
@@ -11564,6 +11678,15 @@ impl<'a> SourceBodyEmitter<'a> {
             return Some(ty);
         }
         if matches!(expr, core::Expr::Identifier { name, .. } if name == "this") {
+            // Inside an alternative's own method `this` is the narrowed
+            // alternative, not the whole union.
+            if let Some(local) = self.function.locals.iter().find(|local| {
+                matches!(local.kind, ir::LocalKind::Capture | ir::LocalKind::Param)
+                    && local.name == "this"
+            }) && matches!(&local.ty, ir::Type::Named { name, .. } if enum_case_view_parts(name).is_some())
+            {
+                return Some(local.ty.clone());
+            }
             return self.owner.map(|owner| ir::Type::Named {
                 name: owner.name.clone(),
                 args: owner
@@ -12966,9 +13089,51 @@ impl<'a> JavaIrSupport<'a> {
         method: &str,
         arg_len: usize,
     ) -> Option<ir::Type> {
+        if let Some((owner, case_name)) = enum_case_view_parts(type_name) {
+            // A narrowed alternative answers with its own method first, then
+            // with the union's shared methods.
+            if let Some(function) = self
+                .enum_case(owner, case_name)
+                .and_then(|case| self.case_function_named_for_arg_len(case, method, arg_len))
+            {
+                return Some(function.return_ty.clone());
+            }
+            return self.type_method_return_type(owner, method, arg_len);
+        }
         let ty = self.type_def(type_name)?;
         self.function_named_for_arg_len(ty, method, arg_len)
             .map(|function| function.return_ty.clone())
+    }
+
+    fn case_functions_named<'b>(
+        &'b self,
+        case: &'b ir::EnumCase,
+        name: &'b str,
+    ) -> impl Iterator<Item = &'b ir::Function> + 'b {
+        case.methods.iter().filter_map(move |id| {
+            let function = self.bundle.ir.function(*id)?;
+            (function.name == name).then_some(function)
+        })
+    }
+
+    fn case_function_named_for_arg_len<'b>(
+        &'b self,
+        case: &'b ir::EnumCase,
+        name: &'b str,
+        arg_len: usize,
+    ) -> Option<&'b ir::Function> {
+        let mut variadic_candidate = None;
+        for function in self.case_functions_named(case, name) {
+            if function.params.len() == arg_len
+                && !function.param_variadic.iter().any(|variadic| *variadic)
+            {
+                return Some(function);
+            }
+            if function_accepts_arg_len(function, arg_len) && variadic_candidate.is_none() {
+                variadic_candidate = Some(function);
+            }
+        }
+        variadic_candidate
     }
 
     fn named_runtime_call_return_type(&self, path: &[String], arg_len: usize) -> Option<ir::Type> {
@@ -13051,7 +13216,9 @@ impl<'a> JavaIrSupport<'a> {
         args: &[ir::Type],
         ty: &ir::Type,
     ) -> ir::Type {
-        let Some(type_def) = self.type_def(type_name) else {
+        let Some(type_def) = self.type_def(type_name).or_else(|| {
+            enum_case_view_parts(type_name).and_then(|(owner, _)| self.type_def(owner))
+        }) else {
             return ty.clone();
         };
         if args.is_empty() {
@@ -13089,6 +13256,14 @@ impl<'a> JavaIrSupport<'a> {
         else {
             return false;
         };
+        if let Some((owner, case_name)) = enum_case_view_parts(type_name) {
+            return self
+                .enum_case(owner, case_name)
+                .is_some_and(|case| self.case_functions_named(case, name).any(|f| f.getter))
+                || self
+                    .type_def(owner)
+                    .is_some_and(|ty| self.type_has_getter(ty, name));
+        }
         self.type_def(type_name)
             .is_some_and(|ty| self.type_has_getter(ty, name))
     }
@@ -13147,6 +13322,21 @@ impl<'a> JavaIrSupport<'a> {
         else {
             return None;
         };
+        if let Some((owner, case_name)) = enum_case_view_parts(type_name) {
+            if let Some(function) = self
+                .enum_case(owner, case_name)
+                .and_then(|case| self.case_functions_named(case, name).find(|f| f.getter))
+            {
+                return Some(self.substitute_receiver_type_args(owner, args, &function.return_ty));
+            }
+            return self.getter_return_type_for_receiver(
+                &ir::Type::Named {
+                    name: owner.to_string(),
+                    args: args.clone(),
+                },
+                name,
+            );
+        }
         let ty = self.type_def(type_name)?;
         if ty.fields.iter().any(|field| field.name == name) {
             return None;

@@ -282,7 +282,11 @@ Inline union rules:
 - a class alternative has nominal class semantics
 - a shape alternative must declare at least one field and has structural shape semantics with read-only field bindings
 - an object alternative is fieldless and denotes one singleton value
-- alternatives declare data only; shared behavior belongs in `ext UnionName`
+- an alternative may declare its own methods and getters next to its fields;
+  shared behavior belongs in `ext UnionName` (see
+  [Alternative members](#alternative-members))
+- alternatives cannot declare constructors (`union_variant_constructor`); they
+  construct from their fields
 - a declared union may list shared interfaces after its type parameters; the
   union's same-module extension methods may implement those contracts:
 
@@ -295,6 +299,69 @@ Inline union rules:
 - generic parameters belong to the union and are available to every alternative
 - payload alternatives use their normal construction syntax, while object
   alternatives are referenced by name
+
+### Alternative members
+
+An alternative may declare methods and getters of its own. They belong to that
+alternative alone:
+
+```txt
+type Shape =
+    class Rect {
+        width Int
+        height Int
+
+        area -> Int = this.width * this.height
+    }
+    | shape Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+
+        fn fits(limit Int) -> Bool = diameter <= limit
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+
+ext Shape {
+    fn kind -> Str = match this {
+        case Rect { width: _, height: _ } => "rect"
+        case Circle { diameter: _ } => "circle"
+        case Empty => "empty"
+    }
+}
+
+fn describe(value Shape) -> Str = match value {
+    case Circle { diameter: _ } as c => c.kind() + " r=" + c.radius.toStr()
+    case Rect { width: _, height: _ } as r => r.kind() + " " + r.area.toStr()
+    case Empty as e => e.label()
+}
+
+figure Shape = Circle(10)
+if figure is Circle then println(figure.fits(12))
+println(figure.radius)                 # error: unknown_member
+```
+
+Alternative member rules:
+
+- an alternative's members are reachable only through a receiver typed as that
+  alternative: a `match` arm binding (`case Circle { ... } as c`) or a stable
+  binding narrowed by `is`; reading them on the union itself or on a sibling
+  alternative is an `unknown_member` error
+- the union's extension methods stay available on a narrowed receiver
+- inside a member body `this` is the concrete alternative, so its fields and
+  members resolve by bare name or through `this`; the union's type parameters
+  are in scope
+- fields, getters, and methods of one alternative share one name space
+  (`member_name_collision`); different alternatives may reuse a name
+- a union extension cannot reuse the name of a method or getter declared by
+  an alternative (`extension_shadows_alternative_member`), so a call means the
+  same thing before and after narrowing; an extension getter named like an
+  alternative field is allowed and is the usual shared accessor
+- `private` members are visible only inside the declaring type, as for classes
+- alternatives cannot declare constructors, and `ext` cannot target an
+  individual alternative
 
 ### Union alternative names
 
@@ -2355,6 +2422,7 @@ Extension rules:
 
 - extension targets may be classes, shapes, declared unions, interfaces, or built-in primitive types such as `Int`, `Float`, `Bool`, `Str`, and `Char`
 - extension targets cannot be named objects, annotations, or individual union alternatives
+- an extension on a declared union cannot reuse the name of a method or getter declared by one of its alternatives (`extension_shadows_alternative_member`); field names stay available for shared accessors
 - extension blocks cannot declare constructors
 - a module may declare multiple `ext` blocks for the same target type
 - extension methods can access only the visible members available from the extension module

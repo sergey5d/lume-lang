@@ -118,6 +118,7 @@ fn materialize(declaration: &ast::TypeDecl) -> RuntimeType {
                 id: RuntimeEnumCaseId(index),
                 name: case.name.clone(),
                 fields: fields(declaration, case.fields.iter().cloned()),
+                methods: Vec::new(),
             })
             .collect(),
         with_bounds: Vec::new(),

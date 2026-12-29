@@ -171,6 +171,8 @@ pub struct EnumCaseDecl {
     pub kind: TypeKind,
     pub name: String,
     pub fields: Vec<FieldDecl>,
+    /// Methods and getters declared by this alternative alone.
+    pub methods: Vec<MethodDecl>,
     pub span: Span,
 }
 
