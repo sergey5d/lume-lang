@@ -6142,7 +6142,7 @@ impl<'a> FunctionLowerer<'a> {
                     .collect(),
             });
         }
-        self.lookup_enum_case_type_by_path(&path)
+        self.infer_enum_case_constructor_type(&path, &explicit_type_args, args, overrides)
     }
 
     fn lookup_override_type(
@@ -6370,12 +6370,66 @@ impl<'a> FunctionLowerer<'a> {
             })
             .collect::<Vec<_>>();
         let ty = (matches.len() == 1).then(|| matches[0])?;
+        let case_name = path.last()?;
         Some(ir::Type::Named {
-            name: ty.name.clone(),
+            name: enum_case_constructed_name(&ty.name, case_name),
             args: ty
                 .type_params
                 .iter()
                 .map(|param| ir::Type::TypeParam(param.clone()))
+                .collect(),
+        })
+    }
+
+    /// Infers the union's type arguments for a constructed alternative from
+    /// the constructor arguments, so `Box(7)` reads as `Boxed.Box[Int]`.
+    fn infer_enum_case_constructor_type(
+        &self,
+        path: &[String],
+        explicit_type_args: &[ir::Type],
+        args: &[core::CallArg],
+        overrides: &[(String, ir::Type)],
+    ) -> Option<ir::Type> {
+        let ir::Type::Named { name, args: params } = self.lookup_enum_case_type_by_path(path)?
+        else {
+            return None;
+        };
+        let Some((owner_name, case_name)) = enum_case_view_parts(&name) else {
+            // Lifted unions keep their union type and their parameter
+            // placeholders, as before.
+            return Some(ir::Type::Named { name, args: params });
+        };
+        let owner = self.program.types.iter().find(|ty| ty.name == owner_name)?;
+        let case = owner
+            .enum_cases
+            .iter()
+            .find(|case| case.name == case_name)?;
+        let mut subst = owner
+            .type_params
+            .iter()
+            .cloned()
+            .zip(explicit_type_args.iter().cloned())
+            .collect::<HashMap<_, _>>();
+        if subst.is_empty() {
+            let mut positional = case.fields.iter();
+            for arg in args {
+                let field = match &arg.name {
+                    Some(arg_name) => case.fields.iter().find(|field| field.name == *arg_name),
+                    None => positional.next(),
+                };
+                let Some(field) = field else {
+                    continue;
+                };
+                let actual = self.infer_expr_type_with_overrides(&arg.value, overrides);
+                infer_ir_type_subst(&field.ty, &actual, &mut subst, self.program);
+            }
+        }
+        Some(ir::Type::Named {
+            name,
+            args: owner
+                .type_params
+                .iter()
+                .map(|param| subst.get(param).cloned().unwrap_or(ir::Type::Unknown))
                 .collect(),
         })
     }
@@ -10562,6 +10616,29 @@ fn join_ir_types(left: ir::Type, right: ir::Type) -> ir::Type {
         (ir::Type::Unknown, _) => right,
         (_, ir::Type::Unknown) => left,
         _ if left == right => left,
+        // Alternatives of one union meet at the union.
+        (
+            ir::Type::Named {
+                name: left_name,
+                args: left_args,
+            },
+            ir::Type::Named {
+                name: right_name,
+                args: right_args,
+            },
+        ) if left_args.len() == right_args.len()
+            && enum_case_owner_name(left_name) == enum_case_owner_name(right_name) =>
+        {
+            ir::Type::Named {
+                name: enum_case_owner_name(left_name).to_string(),
+                args: left_args
+                    .iter()
+                    .cloned()
+                    .zip(right_args.iter().cloned())
+                    .map(|(left, right)| join_ir_types(left, right))
+                    .collect(),
+            }
+        }
         _ => {
             // Declared primitives lower as named types while literals and
             // natives use the primitive variants; compare them canonically.
@@ -11962,6 +12039,21 @@ fn enum_case_pattern_fields(
         (1, [field]) => Some(vec![field.name.clone()]),
         _ => None,
     }
+}
+
+/// The type a constructed alternative carries: the alternative view for
+/// declared unions, the union itself for the lifted core unions whose
+/// constructors act as literals of `T?`, `Result` and `Either`.
+fn enum_case_constructed_name(owner: &str, case_name: &str) -> String {
+    if matches!(owner, "Option" | "Result" | "Either") {
+        owner.to_string()
+    } else {
+        enum_case_view_name(owner, case_name)
+    }
+}
+
+fn enum_case_owner_name(name: &str) -> &str {
+    enum_case_view_parts(name).map_or(name, |(owner, _)| owner)
 }
 
 fn enum_case_view_name(owner: &str, case_name: &str) -> String {

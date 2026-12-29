@@ -8019,6 +8019,116 @@ fn main() -> Unit {
     }
 
     #[test]
+    fn generated_java_keeps_constructed_union_alternative_types() {
+        if !command_available("javac") || !command_available("java") {
+            eprintln!(
+                "skipping Java alternative constructor test because javac/java is not available"
+            );
+            return;
+        }
+
+        let temp = temp_path("lume-java-union-alternative-constructors");
+        let source = temp.join("alternative_constructors.lum");
+        let out = temp.join("out");
+        let classes = temp.join("classes");
+        fs::create_dir_all(&temp).expect("create temp dir");
+        fs::write(
+            &source,
+            r#"
+module demo/alternative_constructors
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+
+type Boxed[T] =
+    class Box {
+        value T
+    }
+    | object Missing {}
+
+ext Shape {
+    fn kind -> Str = match this {
+        case Rect { width: _, height: _ } => "rect"
+        case Circle { diameter: _ } => "circle"
+        case Empty => "empty"
+    }
+}
+
+fn describe(value Shape) -> Str = value.kind()
+
+fn pick(flag Bool) -> Shape = if flag then Circle(1) else Rect(1, 2)
+
+fn main {
+    circle = Circle(10)
+    println(circle.diameter, circle.radius, describe(circle))
+    println(Shape.Circle(12).diameter)
+    widened Shape = Circle(3)
+    println(widened.kind())
+    boxed = Box(7)
+    println(boxed.value)
+    empty = Empty
+    println(empty.label())
+    figures = [Circle(1), Rect(1, 2)]
+    either = if figures.size == 2 then Circle(1) else Rect(1, 2)
+    println(figures.size, either.kind(), pick(false).kind())
+}
+"#,
+        )
+        .expect("write source");
+
+        let generated =
+            generate_java_path(&source, JavaBackendOptions::new(&out)).expect("generate java");
+        assert!(
+            generated.diagnostics.is_empty(),
+            "{:#?}",
+            generated.diagnostics
+        );
+
+        let module = fs::read_to_string(
+            out.join("demo/alternative_constructors/Alternative_constructorsModule.java"),
+        )
+        .expect("read generated module");
+        assert!(module.contains("Shape.Circle circle = new Shape.Circle(10L);"));
+        assert!(module.contains("Shape widened = new Shape.Circle(3L);"));
+        assert!(module.contains("Boxed.Box<Long> boxed = new Boxed.Box<>(7L);"));
+        assert!(module.contains("LumeVector<Shape> figures"));
+        assert!(module.contains("Shape either ="));
+
+        let mut sources = core_runtime_sources();
+        collect_java_sources(&out, &mut sources).expect("collect generated java");
+        fs::create_dir_all(&classes).expect("create classes dir");
+        run_checked(
+            Command::new("javac").arg("-d").arg(&classes).args(&sources),
+            "javac",
+        );
+
+        let output = run_checked(
+            Command::new("java")
+                .arg("-cp")
+                .arg(&classes)
+                .arg("demo.alternative_constructors.Alternative_constructorsMain"),
+            "java",
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).expect("java stdout utf8"),
+            "10 5 circle\n12\ncircle\n7\nnothing\n2 circle rect\n"
+        );
+
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    #[test]
     fn generated_java_runs_union_alternative_members() {
         if !command_available("javac") || !command_available("java") {
             eprintln!("skipping Java alternative members test because javac/java is not available");

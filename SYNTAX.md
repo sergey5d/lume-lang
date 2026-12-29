@@ -363,6 +363,40 @@ Alternative member rules:
 - alternatives cannot declare constructors, and `ext` cannot target an
   individual alternative
 
+### Constructed alternative types
+
+Constructing an alternative yields the alternative itself, not the union, so
+its fields and members are reachable right away:
+
+```txt
+circle = Circle(10)                 # Shape.Circle
+println(circle.diameter, circle.radius)
+println(Shape.Circle(12).diameter)
+boxed = Box(7)                      # Boxed.Box[Int]
+```
+
+Constructed alternative rules:
+
+- bare and qualified constructors, brace construction, and singleton
+  alternatives all produce the alternative type `Union.Alternative`
+- the union's type arguments infer from the constructor arguments
+- an alternative widens to its union wherever the union is expected: an
+  annotated binding, a parameter, a return type, or a union-typed field; the
+  widened value must be narrowed again before reading alternative members
+- branches or collection literals that produce different alternatives of one
+  union infer the union: `if flag then Circle(1) else Rect(1, 2)` is a `Shape`
+  and `[Circle(1), Rect(1, 2)]` is a `[Shape]`
+- union extension methods stay available on the alternative type
+- alternatives of one union share the union's equality domain, so
+  `figure == Empty` compares a `Shape` with a `Shape.Empty`
+- a `match` on a value typed as one alternative is exhaustive with that
+  alternative's arm alone
+- a `var` inferred from one alternative keeps that alternative type; declare
+  it with the union type when it is later reassigned to a sibling
+- `Some`, `None`, `Ok`, `Err`, `Left`, and `Right` keep the lifted type (`T?`,
+  `Result[T, E]`, `Either[L, R]`): the lifting operators consume those unions
+  as a whole
+
 ### Union alternative names
 
 Every declared-union alternative has a qualified name, `Union.Alternative`.

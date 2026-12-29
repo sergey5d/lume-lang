@@ -1,0 +1,16 @@
+# FAIL_REGEX:
+# .*type 'Shape' has no field or method 'diameter'.*
+
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+    }
+
+fn main {
+    figure Shape = Circle(10)
+    println(figure.diameter)
+}

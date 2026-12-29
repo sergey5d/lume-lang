@@ -13495,6 +13495,58 @@ fn main() -> Unit {
     }
 
     #[test]
+    fn runs_constructed_union_alternatives_with_their_concrete_type() {
+        let program = lower_inline(
+            r#"
+            type Shape =
+                class Rect {
+                    width Int
+                    height Int
+                }
+                | class Circle {
+                    diameter Int
+
+                    radius -> Int = this.diameter / 2
+                }
+                | object Empty {
+                    fn label -> Str = "nothing"
+                }
+
+            type Boxed[T] =
+                class Box {
+                    value T
+                }
+                | object Missing {}
+
+            ext Shape {
+                fn kind -> Str = match this {
+                    case Rect { width: _, height: _ } => "rect"
+                    case Circle { diameter: _ } => "circle"
+                    case Empty => "empty"
+                }
+            }
+
+            fn pick(flag Bool) -> Shape = if flag then Circle(1) else Rect(1, 2)
+
+            fn main() -> Unit {
+                circle = Circle(10)
+                OS.println(circle.diameter, circle.radius, circle.kind())
+                OS.println(Shape.Circle(12).diameter)
+                boxed = Box(7)
+                OS.println(boxed.value)
+                OS.println(Empty.label())
+                figures = [Circle(1), Rect(1, 2)]
+                OS.println(figures.size, pick(true).kind(), pick(false).kind())
+            }
+            "#,
+        );
+
+        let run = run_program(&program);
+        assert!(run.diagnostics.is_empty(), "{:#?}", run.diagnostics);
+        assert_eq!(run.output, "10 5 circle\n12\n7\nnothing\n2 circle rect\n");
+    }
+
+    #[test]
     fn runs_defer_at_callable_exit_not_block_exit() {
         let program = lower_inline(
             r#"
