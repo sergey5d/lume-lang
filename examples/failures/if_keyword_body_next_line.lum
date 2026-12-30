@@ -1,0 +1,9 @@
+# FAIL_REGEX:
+# expected 'then' or '\{' after if condition
+
+fn main {
+    flag = true
+    if flag
+        return
+    println("after")
+}

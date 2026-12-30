@@ -578,6 +578,141 @@ fn parses_then_and_do_short_bodies() {
 }
 
 #[test]
+fn parses_control_keyword_if_bodies_without_then() {
+    let result = parse(
+        r#"
+fn run(flag Bool, value Int?, values [Int]) -> Int {
+    if flag return
+    if flag return 1
+    if let item <- value return item
+    if flag && value.isSome return 2 else println(0)
+    if value.isNone return 3
+    else if flag return 4
+    else if !flag then return 5
+    else return 6
+    total = for item <- values {
+        if item < 0 continue
+        if item > 100 break
+        if (value ?? continue) > item yield item
+    }
+    total.size
+}
+"#,
+    );
+    assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    let program = result.program.expect("program");
+    let Item::Function(function) = &program.items[0] else {
+        panic!("expected function");
+    };
+    let CallableBody::Block(body) = &function.body else {
+        panic!("expected block body");
+    };
+    assert_eq!(body.statements.len(), 7, "{:#?}", body.statements);
+    let branch = |index: usize| {
+        let Stmt::If(stmt) = &body.statements[index] else {
+            panic!("expected if at {index}");
+        };
+        stmt
+    };
+    let returns = |block: &Block, value: bool| matches!(block.statements.as_slice(), [Stmt::Return(stmt)] if stmt.value.is_some() == value);
+    assert!(returns(&branch(0).then_block, false));
+    assert!(branch(0).else_branch.is_none());
+    assert!(returns(&branch(1).then_block, true));
+    assert!(
+        branch(2)
+            .condition_clauses
+            .iter()
+            .any(|clause| matches!(clause, IfConditionClause::Let(_)))
+    );
+    assert!(returns(&branch(2).then_block, true));
+    assert!(branch(3).condition.is_some());
+    assert!(
+        matches!(&branch(3).else_branch, Some(ElseBranch::Block(block)) if matches!(block.statements.as_slice(), [Stmt::Expr(_)]))
+    );
+    let chained = branch(4);
+    let Some(ElseBranch::If(second)) = &chained.else_branch else {
+        panic!("expected else if");
+    };
+    assert!(returns(&second.then_block, true));
+    let Some(ElseBranch::If(third)) = &second.else_branch else {
+        panic!("expected second else if");
+    };
+    assert!(returns(&third.then_block, true));
+    assert!(matches!(&third.else_branch, Some(ElseBranch::Block(block)) if returns(block, true)));
+    let Stmt::Binding(binding) = &body.statements[5] else {
+        panic!("expected binding");
+    };
+    let [
+        Expr::ForYield {
+            yield_body: loop_body,
+            ..
+        },
+    ] = binding.values.as_slice()
+    else {
+        panic!("expected loop expression: {:#?}", binding.values);
+    };
+    assert_eq!(loop_body.statements.len(), 3);
+    assert!(
+        matches!(&loop_body.statements[0], Stmt::If(stmt) if matches!(stmt.then_block.statements.as_slice(), [Stmt::Continue(_)]))
+    );
+    assert!(
+        matches!(&loop_body.statements[1], Stmt::If(stmt) if matches!(stmt.then_block.statements.as_slice(), [Stmt::Break(_)]))
+    );
+    let Stmt::If(guarded) = &loop_body.statements[2] else {
+        panic!("expected if");
+    };
+    assert!(matches!(
+        guarded.then_block.statements.as_slice(),
+        [Stmt::Yield(_)]
+    ));
+    // The fallback `continue` belongs to the condition, not the body.
+    assert!(format!("{:?}", guarded.condition).contains("Continue"));
+}
+
+#[test]
+fn rejects_control_keyword_if_bodies_on_the_next_line() {
+    for (source, line) in [
+        (
+            "fn main {\n    if flag\n        return\n    println(\"after\")\n}",
+            3,
+        ),
+        (
+            "fn main {\n    if flag then return\n    else if !flag\n        break\n    println(\"after\")\n}",
+            4,
+        ),
+        (
+            "fn main {\n    if let item <- value\n        return item\n    println(\"after\")\n}",
+            3,
+        ),
+    ] {
+        let result = parse(source);
+        assert!(
+            result.diagnostics.iter().any(|diagnostic| {
+                diagnostic.message == "expected 'then' or '{' after if condition"
+                    && diagnostic.span.start_pos.line == line
+            }),
+            "{source}: {:#?}",
+            result.diagnostics
+        );
+        let program = result.program.expect("program");
+        let Item::Function(function) = &program.items[0] else {
+            panic!("expected function");
+        };
+        let CallableBody::Block(body) = &function.body else {
+            panic!("expected block body");
+        };
+        // The intended body never becomes a statement of its own.
+        assert!(
+            body.statements
+                .iter()
+                .all(|stmt| !matches!(stmt, Stmt::Return(_) | Stmt::Break(_))),
+            "{source}: {:#?}",
+            body.statements
+        );
+    }
+}
+
+#[test]
 fn short_if_branches_keep_construction_in_block_bodies() {
     let result = parse(
         "fn choose(flag Bool) -> { x Int } { if flag then { x: 1 } else { x: 2 } }\nfn answer(flag Bool) -> Int { if flag then { 40 } else { 0 } }\n",
@@ -798,6 +933,11 @@ fn rejects_wrong_or_missing_short_body_markers() {
         "fn run() { if true then }",
         "fn run() { for true do }",
         "fn run() -> Int = if true then 1",
+        "fn run(flag Bool) -> Int = if flag return 1 else 2",
+        "fn run(flag Bool) { value = if flag return else 1 }",
+        "fn run(flag Bool) { if flag println(1) }",
+        "fn run(flag Bool) { if flag\n return }",
+        "fn run(flag Bool) { if flag then return else if !flag\n break }",
     ] {
         let result = parse(source);
         assert!(

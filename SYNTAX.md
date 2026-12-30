@@ -3520,6 +3520,33 @@ else println("positive")
 if let item <- maybeValue then println(item)
 ```
 
+`then` may be omitted when `return`, `break`, `continue`, or `yield` directly
+follows the condition on the same line; the keyword already marks the start of
+the body. The rule covers `else if` and `if let` as well:
+
+```txt
+if invalid return
+if empty return None
+if let cached <- lookup(id) return cached
+
+prices = for quote <- quotes {
+    if quote.timestamp >= cutoff break
+    if quote.cancelled continue
+    if quote.price > 0 yield quote.price
+}
+```
+
+The shorthand is recognized only after the whole condition has parsed, so a
+control-flow keyword inside the condition stays part of it. In
+`if (maybeReady ?? continue) yield item`, `continue` handles the absent value
+and only `yield` begins the body; a present `false` value proceeds to the next
+statement. The keyword keeps its usual target and restrictions: `yield` still
+needs a collecting loop. Ordinary calls, assignments, and value branches still
+use `then`, and `if invalid then return` remains valid. A keyword on the next
+line does not start a body: `if flag` followed by `return` on its own line is
+reported as an unfinished `if`, and the `return` is not run as a separate
+statement.
+
 An expression `if` requires an `else` and produces a value:
 
 ```txt
@@ -3546,8 +3573,10 @@ An unbraced short branch is an ordinary expression and extends as far as it
 can: in `if flag then 1 else 2 + 3` the else branch is `2 + 3`.
 
 `lume fmt` omits `then` before ordinary brace-delimited blocks when this
-preserves both branches. It also omits `do` before braced `for` bodies.
-Unbraced bodies keep their introducer.
+preserves both branches. It also omits `do` before braced `for` bodies, and
+`then` before `return`, `break`, `continue`, or `yield` when the condition,
+`then`, and the keyword share a line. Other unbraced bodies keep their
+introducer.
 
 A body is one complete statement or expression, not an indentation-based
 scope. Multiple statements require braces. Newlines after `then`, `do`, and

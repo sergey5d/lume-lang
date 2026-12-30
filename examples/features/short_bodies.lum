@@ -9,17 +9,17 @@ fn classify(value Int) -> Str =
     else "positive"
 
 fn firstPositive(values [Int]) -> Int {
-    for value <- values do if value > 0 then return value
+    for value <- values do if value > 0 return value
     -1
 }
 
 fn unwrap(value Int?) -> Int {
-    if let item <- value then return item
+    if let item <- value return item
     0
 }
 
 fn bareReturn(done Bool) {
-    if done then return else assert(!done)
+    if done return else assert(!done)
 }
 
 fn main {
@@ -48,8 +48,8 @@ fn main {
 
     var total = 0
     for value <- [0, 1, 2, 3] do
-        if value == 0 then continue
-        else if value == 3 then break
+        if value == 0 continue
+        else if value == 3 break
         else total += value
     assert(total == 3)
 

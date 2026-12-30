@@ -22,7 +22,7 @@ fn check(value Int) -> Str {
     (value > 0)
     { return "non-positive" }
     if -
-        value < 0 then return "positive"
+        value < 0 return "positive"
     "zero"
 }
 
