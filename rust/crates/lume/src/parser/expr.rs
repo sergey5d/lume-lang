@@ -739,6 +739,18 @@ impl<'a> Parser<'a> {
         self.parse_block_or_inline_stmt_body("let else")
     }
 
+    /// A statement `if` may omit `then` when `return`, `break`, `continue`,
+    /// or `yield` directly follows the condition on the same line; the
+    /// keyword itself starts the body. Expression branches still use `then`.
+    pub(super) fn at_control_keyword_body(&self) -> bool {
+        matches!(
+            self.current_kind(),
+            TokenKind::Keyword(
+                Keyword::Return | Keyword::Break | Keyword::Continue | Keyword::Yield
+            )
+        )
+    }
+
     pub(super) fn parse_if_body_block(&mut self, expression_body: bool) -> Option<Block> {
         self.skip_newlines();
         if self.match_keyword(Keyword::Then) {

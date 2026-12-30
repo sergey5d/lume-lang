@@ -1,0 +1,67 @@
+# EXPECT:
+# guard passed
+# 3 -1
+# 20 -1
+# zero small big
+# [3,7]
+# [1,4]
+# 3
+
+module examples/if_keyword_bodies
+
+fn lookup(id Int) -> Int? = if id > 0 then Some(id * 10) else None
+
+fn guard(invalid Bool) {
+    if invalid return
+    println("guard passed")
+}
+
+fn first(values [Int]) -> Int? {
+    for value <- values {
+        if value > 0 return Some(value)
+    }
+    None
+}
+
+fn cached(id Int) -> Int {
+    if let hit <- lookup(id) return hit
+    -1
+}
+
+fn classify(value Int) -> Str {
+    if value == 0 return "zero"
+    else if value < 10 return "small"
+    else return "big"
+}
+
+fn main {
+    guard(true)
+    guard(false)
+    println(first([-1, 3, 5]) ?? -1, first([]) ?? -1)
+    println(cached(2), cached(0))
+    println(classify(0), classify(5), classify(50))
+
+    prices = for quote <- [3, 0, 7, 100, 9] {
+        if quote >= 100 break
+        if quote == 0 continue
+        if quote > 0 yield quote
+    }
+    println(prices)
+
+    # The fallback `continue` belongs to the condition; `yield` starts the body.
+    maybes [Int?] = [Some(1), None, Some(0), Some(4)]
+    picked = for maybe <- maybes {
+        if (maybe ?? continue) > 0 yield maybe ?? 0
+    }
+    println(picked)
+
+    var total = 0
+    for value <- [0, 1, 2, 3] do
+        if value == 0 continue
+        else if value == 3 break
+        else total += value
+    println(total)
+
+    if total == 3 return
+    println("unreachable")
+}

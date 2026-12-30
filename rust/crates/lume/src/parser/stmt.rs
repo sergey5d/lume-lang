@@ -562,9 +562,17 @@ impl<'a> Parser<'a> {
         } else {
             (None, parsed_clauses)
         };
+        // `return`, `break`, `continue`, or `yield` on the condition's line
+        // already marks the body; it is read before any newline so a body on
+        // the next line still needs `then` or braces.
+        let keyword_body = self.at_control_keyword_body();
         self.skip_newlines();
-        let short_body = self.at_keyword(Keyword::Then);
-        let then_block = self.parse_if_body_block(false)?;
+        let short_body = keyword_body || self.at_keyword(Keyword::Then);
+        let then_block = if keyword_body {
+            self.parse_block_or_inline_stmt_body("if condition")?
+        } else {
+            self.parse_if_body_block(false)?
+        };
         let else_branch = if self.match_else_after_body() {
             self.skip_newlines();
             if self.at_keyword(Keyword::If) {

@@ -95,9 +95,10 @@ fn describe(value Int) -> Str {
     if value < 0 {
         return "negative"
     }
-    # "then" introduces a one-statement branch; "else if" chains further tests.
-    if value == 0 then return "zero"
-    else if value < 10 then return "small"
+    # "then" introduces a one-statement branch and may be omitted before
+    # return, break, continue or yield; "else if" chains further tests.
+    if value == 0 return "zero"
+    else if value < 10 return "small"
     # An if used as a value needs an else.
     if value % 2 == 0 then "big even" else "big odd"
 }
@@ -183,8 +184,8 @@ fn main {
     # A generator loop, "for pattern <- source { ... }", visits every element.
     # "continue" skips to the next element and "break" leaves the loop early.
     for value <- [1, 2, 3, 4, 5] {
-        if value == 2 then continue
-        if value > 4 then break
+        if value == 2 continue
+        if value > 4 break
         println("Value:", value)
     }
 

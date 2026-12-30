@@ -895,6 +895,43 @@ fn collect_redundant_then(
     collect_redundant_body_marker(then_block, Keyword::Then, tokens, rewrites);
 }
 
+/// `if c then return` reads as `if c return`: a control-flow keyword on the
+/// condition's line already marks a statement body. The marker is dropped only
+/// when the condition, `then`, and the keyword share a line, since the parser
+/// accepts the shorthand only there.
+fn collect_redundant_then_before_control_keyword(
+    then_block: &Block,
+    tokens: &[Token],
+    rewrites: &mut SourceRewrites<'_>,
+) -> bool {
+    if !matches!(
+        then_block.statements.as_slice(),
+        [Stmt::Return(_) | Stmt::Break(_) | Stmt::Continue(_) | Stmt::Yield(_)]
+    ) || starts_with_brace(then_block, tokens)
+    {
+        return false;
+    }
+    let Some(marker) = token_immediately_before(tokens, then_block.span.start)
+        .filter(|token| token.kind == TokenKind::Keyword(Keyword::Then))
+    else {
+        return false;
+    };
+    let Some(header_end) = token_immediately_before(tokens, marker.span.start) else {
+        return false;
+    };
+    let same_line = header_end.span.end_pos.line == marker.span.start_pos.line
+        && marker.span.end_pos.line == then_block.span.start_pos.line;
+    let only_spaces = |range: &str| range.chars().all(|ch| matches!(ch, ' ' | '\t'));
+    if !same_line
+        || !only_spaces(&rewrites.source[header_end.span.end..marker.span.start])
+        || !only_spaces(&rewrites.source[marker.span.end..then_block.span.start])
+    {
+        return false;
+    }
+    rewrites.replace(header_end.span.end, then_block.span.start, " ");
+    true
+}
+
 fn has_grouped_for_header(span: Span, tokens: &[Token]) -> bool {
     let after_for = tokens.partition_point(|token| token.span.start <= span.start);
     tokens[after_for..]
@@ -1115,7 +1152,9 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
                 Some(ElseBranch::Block(block)) => Some(block),
                 _ => None,
             };
-            collect_redundant_then(&stmt.then_block, else_block, tokens, rewrites);
+            if !collect_redundant_then_before_control_keyword(&stmt.then_block, tokens, rewrites) {
+                collect_redundant_then(&stmt.then_block, else_block, tokens, rewrites);
+            }
             rewrites
                 .body_layout
                 .body(tokens, stmt.span, stmt.then_block.span);
@@ -2549,11 +2588,25 @@ fn main {
     fn formats_then_and_do_bodies_without_changing_scope() {
         assert_formatted(
             "fn run(flag Bool) -> Unit {\nif flag then println( 1 ) else if !flag then println(2) else println(3)\nfor flag do\nif flag then break\nprintln(4)\nif flag then\nprintln(5)\nelse println(6)\nprintln(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
-            "fn run(flag Bool) {\n    if flag then println(1) else if !flag then println(2) else println(3)\n    for flag do\n        if flag then break\n    println(4)\n    if flag then\n        println(5)\n    else println(6)\n    println(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
+            "fn run(flag Bool) {\n    if flag then println(1) else if !flag then println(2) else println(3)\n    for flag do\n        if flag break\n    println(4)\n    if flag then\n        println(5)\n    else println(6)\n    println(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
         );
         assert_formatted(
             "fn nested(a Bool, b Bool) {\nif a then if b then println(1) else println(2)\nprintln(3)\n}\n",
             "fn nested(a Bool, b Bool) {\n    if a then if b then println(1) else println(2)\n    println(3)\n}\n",
+        );
+    }
+
+    #[test]
+    fn drops_then_before_control_keyword_bodies_on_one_line() {
+        assert_formatted(
+            "fn run(flag Bool, value Int?, values [Int]) -> Int {\nif flag then return 1\nif flag then return else println(2)\nif let item <- value then return item\nif value.isNone then return 3\nelse if flag then return 4\nelse return 5\npicked = for item <- values {\nif item < 0 then continue\nif item > 9 then break\nif item > 0 then yield item\n}\nif flag then\nreturn 6\nif flag then { return 7 }\nchosen = if flag then 1 else 2\nchosen + picked.size\n}\n",
+            "fn run(flag Bool, value Int?, values [Int]) -> Int {\n    if flag return 1\n    if flag return else println(2)\n    if let item <- value return item\n    if value.isNone return 3\n    else if flag return 4\n    else return 5\n    picked = for item <- values {\n        if item < 0 continue\n        if item > 9 break\n        if item > 0 yield item\n    }\n    if flag then\n        return 6\n    if flag { return 7 }\n    chosen = if flag then 1 else 2\n    chosen + picked.size\n}\n",
+        );
+        // Already-short spellings are stable, and `then` stays before a
+        // non-keyword body.
+        assert_formatted(
+            "fn run(flag Bool) {\n    if flag return\n    if flag then println(1)\n    for flag do if flag break\n}\n",
+            "fn run(flag Bool) {\n    if flag return\n    if flag then println(1)\n    for flag do if flag break\n}\n",
         );
     }
 

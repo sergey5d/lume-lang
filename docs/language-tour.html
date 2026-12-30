@@ -102,8 +102,8 @@ object Defaults {
 }</code></pre>
 
         <h2 id="short-bodies">Short guards and loops</h2>
-        <p>Use <code>then</code> for a single-statement conditional body and <code>do</code> for a single-statement loop body. Braced bodies remain valid. Newlines are layout, not indentation-based scope; multiple statements require a block.</p>
-        <pre><code>if invalid then return
+        <p>Use <code>then</code> for a single-statement conditional body and <code>do</code> for a single-statement loop body. When <code>return</code>, <code>break</code>, <code>continue</code>, or <code>yield</code> follows the condition on the same line, <code>then</code> may be omitted. Braced bodies remain valid. Newlines are layout, not indentation-based scope; multiple statements require a block.</p>
+        <pre><code>if invalid return
 if count == 0 then println("empty")
 else if count == 1 then println("one")
 else println("many")

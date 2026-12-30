@@ -13547,6 +13547,72 @@ fn main() -> Unit {
     }
 
     #[test]
+    fn runs_control_keyword_if_bodies_without_then() {
+        let program = lower_inline(
+            r#"
+            fn lookup(id Int) -> Int? = if id > 0 then Some(id * 10) else None
+
+            fn guard(invalid Bool) -> Unit {
+                if invalid return
+                OS.println("guard passed")
+            }
+
+            fn first(values [Int]) -> Int? {
+                for value <- values {
+                    if value > 0 return Some(value)
+                }
+                None
+            }
+
+            fn cached(id Int) -> Int {
+                if let hit <- lookup(id) return hit
+                -1
+            }
+
+            fn classify(value Int) -> Str {
+                if value == 0 return "zero"
+                else if value < 10 return "small"
+                else return "big"
+            }
+
+            fn main() -> Unit {
+                guard(true)
+                guard(false)
+                OS.println(first([-1, 3, 5]) ?? -1, first([]) ?? -1)
+                OS.println(cached(2), cached(0))
+                OS.println(classify(0), classify(5), classify(50))
+                prices = for quote <- [3, 0, 7, 100, 9] {
+                    if quote >= 100 break
+                    if quote == 0 continue
+                    if quote > 0 yield quote
+                }
+                OS.println(prices)
+                maybes [Int?] = [Some(1), None, Some(0), Some(4)]
+                picked = for maybe <- maybes {
+                    if (maybe ?? continue) > 0 yield maybe ?? 0
+                }
+                OS.println(picked)
+                var total = 0
+                for value <- [0, 1, 2, 3] do
+                    if value == 0 continue
+                    else if value == 3 break
+                    else total += value
+                OS.println(total)
+                if total == 3 return
+                OS.println("unreachable")
+            }
+            "#,
+        );
+
+        let run = run_program(&program);
+        assert!(run.diagnostics.is_empty(), "{:#?}", run.diagnostics);
+        assert_eq!(
+            run.output,
+            "guard passed\n3 -1\n20 -1\nzero small big\n[3,7]\n[1,4]\n3\n"
+        );
+    }
+
+    #[test]
     fn runs_defer_at_callable_exit_not_block_exit() {
         let program = lower_inline(
             r#"
