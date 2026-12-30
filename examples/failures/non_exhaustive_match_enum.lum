@@ -5,7 +5,9 @@ type MaybeInt =
     object NoneX {}
     | class SomeX { value Int }
 
-fn main -> Int =
-    match MaybeInt.SomeX(5) {
+fn main -> Int {
+    value MaybeInt = MaybeInt.SomeX(5)
+    match value {
         case SomeX { value as x } => x
     }
+}

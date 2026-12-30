@@ -8892,7 +8892,19 @@ impl<'a> Checker<'a> {
     ) -> Option<Ty> {
         match actual {
             Ty::Named(actual_name, _) if actual_name == name => Some(actual.clone()),
+            Ty::Named(actual_name, args)
+                if enum_case_view_parts(actual_name).is_some_and(|(owner, _)| owner == name) =>
+            {
+                Some(Ty::Named(name.to_string(), args.clone()))
+            }
             Ty::Named(actual_name, args) => {
+                if let Some((owner, _)) = enum_case_view_parts(actual_name) {
+                    return self.type_as_supertype_inner(
+                        &Ty::Named(owner.to_string(), args.clone()),
+                        name,
+                        seen,
+                    );
+                }
                 if !seen.insert(actual_name.clone()) {
                     return None;
                 }
@@ -10091,7 +10103,8 @@ impl<'a> Checker<'a> {
             return ret;
         }
         self.reject_parenthesized_constructor_fields(args, uses_brace_syntax, span);
-        self.check_constructor_signature(&params, &ret, args, span)
+        let constructed = self.check_constructor_signature(&params, &ret, args, span);
+        enum_case_constructed_type(case_name, constructed)
     }
 
     fn materialized_enum_case_signature_against(
@@ -10696,7 +10709,10 @@ impl<'a> Checker<'a> {
         let sig = self.lookup_any_non_object_type(type_name)?;
         if let Some(case) = sig.enum_cases.get(name) {
             if case.params.is_empty() {
-                return Some(self.materialize_enum_case_result_against(&case.result, expected));
+                return Some(enum_case_constructed_type(
+                    name,
+                    self.materialize_enum_case_result_against(&case.result, expected),
+                ));
             }
         }
         None
@@ -10927,7 +10943,8 @@ impl<'a> Checker<'a> {
             return;
         }
 
-        let same_domain = left == right
+        // Alternatives compare within their union's equality domain.
+        let same_domain = enum_case_owner_type(left) == enum_case_owner_type(right)
             || matches!((left, right), (Ty::TypeParam(a), Ty::TypeParam(b)) if self.type_params_are_equal(a, b));
         if !same_domain {
             self.add_error(
@@ -11553,7 +11570,12 @@ impl<'a> Checker<'a> {
         let Ty::Named(name, _) = value_ty else {
             return;
         };
-        let Some(sig) = self.lookup_any_type(name) else {
+        // A scrutinee already narrowed to one alternative only needs that arm.
+        let (name, only_case) = match enum_case_view_parts(name) {
+            Some((owner, case_name)) => (owner.to_string(), Some(case_name.to_string())),
+            None => (name.clone(), None),
+        };
+        let Some(sig) = self.lookup_any_type(&name) else {
             return;
         };
         if sig.kind != TypeKind::Enum || sig.enum_cases.is_empty() {
@@ -11595,6 +11617,7 @@ impl<'a> Checker<'a> {
             .enum_cases
             .keys()
             .filter(|case_name| !covered.contains(case_name.as_str()))
+            .filter(|case_name| only_case.as_ref().is_none_or(|only| only == *case_name))
             .cloned()
             .collect::<Vec<_>>();
         if missing.is_empty() {
@@ -12698,7 +12721,10 @@ impl<'a> Checker<'a> {
                     .zip(args.iter().cloned())
                     .collect::<HashMap<_, _>>();
                 if let Some(case) = sig.enum_cases.get(name) {
-                    return Some(substitute_type(&case.result, &subst));
+                    return Some(enum_case_constructed_type(
+                        name,
+                        substitute_type(&case.result, &subst),
+                    ));
                 }
                 if let Some(field) = sig.fields.iter().find(|field| field.name == name) {
                     return Some(substitute_type(&field.ty, &subst));
@@ -14296,7 +14322,12 @@ impl<'a> Checker<'a> {
         case.params
             .iter()
             .all(|param| param.has_initializer)
-            .then(|| self.materialize_enum_case_result_against(&case.result, expected))
+            .then(|| {
+                enum_case_constructed_type(
+                    name,
+                    self.materialize_enum_case_result_against(&case.result, expected),
+                )
+            })
     }
 
     fn report_ambiguous_union_alternative(
@@ -15765,6 +15796,14 @@ impl<'a> Checker<'a> {
             return false;
         }
 
+        // An alternative satisfies whatever its union satisfies.
+        if let Some((owner, _)) = enum_case_view_parts(actual_name) {
+            return self.is_assignable_inner(
+                &Ty::Named(owner.to_string(), actual_args.clone()),
+                expected,
+                seen,
+            );
+        }
         let Some(sig) = self.lookup_any_type(actual_name) else {
             return false;
         };
@@ -17211,6 +17250,36 @@ fn is_assignable(actual: &Ty, expected: &Ty) -> bool {
     }
 }
 
+/// The static type of a freshly constructed alternative: the alternative
+/// itself, so its fields and members are reachable without narrowing. The
+/// lifted core unions keep their union type, because `Some`, `Ok`, `Left` and
+/// their siblings are the literals of `T?`, `Result` and `Either`, which the
+/// lifting operators consume as a whole.
+fn enum_case_constructed_type(case_name: &str, result: Ty) -> Ty {
+    match result {
+        Ty::Named(owner, args) if !is_lifted_union_name(&owner) => {
+            let case_name = case_name.rsplit('.').next().unwrap_or(case_name);
+            Ty::Named(enum_case_view_name(&owner, case_name), args)
+        }
+        other => other,
+    }
+}
+
+fn is_lifted_union_name(name: &str) -> bool {
+    matches!(name, "Option" | "Result" | "Either")
+}
+
+/// The union an alternative view belongs to; other types are returned as is.
+fn enum_case_owner_type(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Named(name, args) => match enum_case_view_parts(name) {
+            Some((owner, _)) => Ty::Named(owner.to_string(), args.clone()),
+            None => ty.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
 fn enum_case_view_name(owner: &str, case_name: &str) -> String {
     format!("{owner}::{case_name}")
 }
@@ -17326,6 +17395,22 @@ fn join_types(left: &Ty, right: &Ty) -> Ty {
     }
     if is_assignable(right, left) {
         return left.clone();
+    }
+    // Two alternatives of one union meet at the union itself.
+    if let (Ty::Named(left_name, left_args), Ty::Named(right_name, right_args)) = (left, right)
+        && let Some((left_owner, _)) = enum_case_view_parts(left_name)
+        && let Some((right_owner, _)) = enum_case_view_parts(right_name)
+        && left_owner == right_owner
+        && left_args.len() == right_args.len()
+    {
+        return Ty::Named(
+            left_owner.to_string(),
+            left_args
+                .iter()
+                .zip(right_args.iter())
+                .map(|(left, right)| join_types(left, right))
+                .collect(),
+        );
     }
     Ty::union([left.clone(), right.clone()])
 }
@@ -24271,6 +24356,143 @@ fn main() -> Unit {
     explicit Outcome = Outcome.Left("bad", "custom")
     namedOmitted Outcome = Outcome.Left { value: "named" }
     namedExplicit Outcome = Outcome.Left { value: "named", tag: "custom" }
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn constructed_union_alternatives_keep_their_concrete_type() {
+        let program = parse_inline(
+            r#"
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+
+type Boxed[T] =
+    class Box {
+        value T
+    }
+    | object Missing {}
+
+ext Shape {
+    fn kind -> Str = match this {
+        case Rect { width: _, height: _ } => "rect"
+        case Circle { diameter: _ } => "circle"
+        case Empty => "empty"
+    }
+}
+
+fn describe(value Shape) -> Str = value.kind()
+
+fn pick(flag Bool) -> Shape = if flag then Circle(1) else Rect(1, 2)
+
+fn identity[T](value T) -> T = value
+
+fn main() -> Unit {
+    circle = Circle(10)
+    println(circle.diameter, circle.radius, circle.kind(), describe(circle))
+    println(Shape.Circle(12).diameter)
+    println(Circle { diameter: 4 }.diameter)
+    widened Shape = Circle(3)
+    println(widened.kind())
+    boxed = Box(7)
+    println(boxed.value + 1)
+    generic Boxed[Int] = Box(7)
+    println(identity(Circle(4)).diameter)
+    println(Empty.label(), Shape.Empty.label())
+    figures = [Circle(1), Rect(1, 2)]
+    println(figures.size)
+    either = if true then Circle(1) else Rect(1, 2)
+    println(either.kind())
+    println(Circle(1) == Circle(1), widened == Empty)
+    match Circle(7) {
+        case Circle { diameter } => println(diameter)
+    }
+    var current = Circle(1)
+    current := Circle(2)
+}
+"#,
+        );
+        let result = check_program(&program);
+        assert!(result.diagnostics.is_empty(), "{:#?}", result.diagnostics);
+    }
+
+    #[test]
+    fn widened_union_alternatives_need_narrowing_again() {
+        let program = parse_inline(
+            r#"
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+    }
+
+fn main() -> Unit {
+    figure Shape = Circle(10)
+    println(figure.diameter)
+    var current = Circle(1)
+    current := Rect(1, 2)
+    figures = [Circle(1), Rect(1, 2)]
+    println(figures[0].diameter)
+}
+"#,
+        );
+        let result = check_program(&program);
+        let messages = result
+            .diagnostics
+            .iter()
+            .map(|diag| (&*diag.code, diag.message.clone()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            vec![
+                (
+                    "unknown_member",
+                    "type 'Shape' has no field or method 'diameter'".to_string()
+                ),
+                (
+                    "invalid_assignment_type",
+                    "cannot assign value of type 'Shape.Rect' to target of type 'Shape.Circle'"
+                        .to_string()
+                ),
+                (
+                    "unknown_member",
+                    "type 'Shape' has no field or method 'diameter'".to_string()
+                ),
+            ],
+            "{:#?}",
+            result.diagnostics
+        );
+    }
+
+    #[test]
+    fn lifted_core_constructors_keep_their_union_type() {
+        let program = parse_inline(
+            r#"
+fn main() -> Unit {
+    some = Some(5)
+    println(some ?? 0)
+    none Int? = None
+    println(none ?? 1)
+    ok = Ok(5)
+    println(ok.toOption() ?? 0)
+    println(Some(5) == some)
 }
 "#,
         );

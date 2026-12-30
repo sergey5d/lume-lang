@@ -1,0 +1,68 @@
+# EXPECT:
+# 10
+# 12
+# 5 circle
+# circle
+# 7
+# nothing
+# 2 shapes
+# circle rect
+
+# Constructing an alternative keeps its concrete type, so its own fields
+# and members are reachable without narrowing. An annotation, parameter
+# or return type widens the value to the union.
+type Shape =
+    class Rect {
+        width Int
+        height Int
+    }
+    | class Circle {
+        diameter Int
+
+        radius -> Int = this.diameter / 2
+    }
+    | object Empty {
+        fn label -> Str = "nothing"
+    }
+
+type Boxed[T] =
+    class Box {
+        value T
+    }
+    | object Missing {}
+
+ext Shape {
+    fn kind -> Str = match this {
+        case Rect { width: _, height: _ } => "rect"
+        case Circle { diameter: _ } => "circle"
+        case Empty => "empty"
+    }
+}
+
+# A parameter typed as the union still needs narrowing before `diameter`.
+fn describe(value Shape) -> Str = value.kind()
+
+# Branches that produce different alternatives meet at the union.
+fn pick(flag Bool) -> Shape = if flag then Circle(1) else Rect(1, 2)
+
+fn main {
+    circle = Circle(10)
+    println(circle.diameter)
+    println(Shape.Circle(12).diameter)
+    # Union-wide behavior stays available on the concrete alternative.
+    println(circle.radius, describe(circle))
+
+    widened Shape = Circle(3)
+    println(widened.kind())
+
+    # Generic arguments infer from the constructor arguments.
+    boxed = Box(7)
+    println(boxed.value)
+
+    empty = Empty
+    println(empty.label())
+
+    figures = [Circle(1), Rect(1, 2)]
+    println(figures.size, "shapes")
+    println(pick(true).kind(), pick(false).kind())
+}
