@@ -13,15 +13,15 @@ fn shapeBlock(flag Bool) -> { x Int } {
 # A brace closes the branch: an operation on the result binds the if first
 # (or parenthesizes it; see examples/features/if_expression_grouping.lum).
 fn arithmeticExpression(flag Bool) -> Int =
-    if flag { 40 + 2 } else { 2 }
+    if flag then 40 + 2 else 2
 
 fn arithmeticBlock(flag Bool) -> Int {
-    base = if flag { 40 } else { 0 }
+    base = if flag then 40 else 0
     base + 2
 }
 
 fn elseContinuation(flag Bool) -> Int {
-    if flag { 1 } else { 40 + 2 }
+    if flag then 1 else 40 + 2
 }
 
 fn memberContinuation(flag Bool) -> Int {

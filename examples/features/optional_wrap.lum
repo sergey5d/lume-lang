@@ -13,7 +13,7 @@ fn resultValue -> Result[Str, Str] = Ok("ready")
 
 fn eitherValue -> Either[Str, Int] = Right(9)
 
-fn choose(flag Bool) -> Int? = if flag { ^12 } else { ^0 }
+fn choose(flag Bool) -> Int? = if flag then ^12 else ^0
 
 fn consume(value Int?) -> Int = value ?? 0
 

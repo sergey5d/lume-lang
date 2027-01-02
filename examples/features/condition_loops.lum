@@ -49,9 +49,9 @@ fn main -> Int {
     var nextValue Int? = Some(3)
     for true {
         value = nextValue ?? break
-        if value <= 0 { break }
+        if value <= 0 break
         println("let " + value)
-        nextValue := if value > 1 { Some(value - 1) } else { None }
+        nextValue := if value > 1 then Some(value - 1) else None
     }
 
     nextValue := Some(4)

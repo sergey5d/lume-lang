@@ -9,7 +9,7 @@
 # 0
 
 fn pickMultiline(flag Bool) -> Int =
-    if flag { 5 } else { 6 }
+    if flag then 5 else 6
 
 fn main -> Int {
     if true {
@@ -25,7 +25,7 @@ fn main -> Int {
         println("also nope")
     }
 
-    picked = if false { 1 } else { 5 }
+    picked = if false then 1 else 5
     println("picked " + picked)
     picked2 = if true {
         7

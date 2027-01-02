@@ -11,7 +11,7 @@ class TreeNode {
 }
 
 fn chooseNode(left TreeNode?, right TreeNode?) -> TreeNode? =
-    if !left.isEmpty { left } else { right }
+    if !left.isEmpty then left else right
 
 fn find(
     node TreeNode?,

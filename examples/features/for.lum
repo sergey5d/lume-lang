@@ -13,7 +13,7 @@ fn main {
         assert(value > 0)
 
     selected = for value <- [1, 2, 3] yield
-        if value == 1 { 5 } else { 7 }
+        if value == 1 then 5 else 7
 
     println("for", total)
     println("yield", selected.makeStr(","))
