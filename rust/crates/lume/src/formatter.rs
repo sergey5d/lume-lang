@@ -4,7 +4,7 @@ use crate::{
     Diagnostic, Keyword, SourceFile, Token, TokenKind,
     ast::{
         Annotation, Block, CallableBody, DeferAction, ElseBranch, ElseExprBranch, Expr, ForBinding,
-        FunctionDecl, GenericCondition, IfConditionClause, Item, LambdaBody, MatchCase,
+        FunctionDecl, GenericCondition, IfConditionClause, IfStmt, Item, LambdaBody, MatchCase,
         MatchCaseBody, MethodDecl, Pattern, Program, Stmt, TypeMember, TypeParam, TypeRef,
     },
     lex, parse_program,
@@ -103,7 +103,7 @@ pub fn format_source(file: &SourceFile) -> FormatResult {
 struct SourceEdit {
     start: usize,
     end: usize,
-    replacement: &'static str,
+    replacement: String,
     speculative_type_argument: bool,
 }
 
@@ -113,6 +113,9 @@ struct SourceRewrites<'a> {
     speculative_type_argument: bool,
     option_value_declared: bool,
     body_layout: BodyLayout,
+    /// Closing braces to insert, by offset. Nested chains can close at the
+    /// same offset, so they are counted rather than stored as separate edits.
+    brace_closers: BTreeMap<usize, usize>,
 }
 
 impl<'a> SourceRewrites<'a> {
@@ -123,6 +126,7 @@ impl<'a> SourceRewrites<'a> {
             speculative_type_argument: false,
             option_value_declared: false,
             body_layout: BodyLayout::default(),
+            brace_closers: BTreeMap::new(),
         }
     }
 
@@ -134,11 +138,15 @@ impl<'a> SourceRewrites<'a> {
         self.replace(span.start, span.end, "");
     }
 
-    fn replace(&mut self, start: usize, end: usize, replacement: &'static str) {
+    fn close_brace_at(&mut self, offset: usize) {
+        *self.brace_closers.entry(offset).or_default() += 1;
+    }
+
+    fn replace(&mut self, start: usize, end: usize, replacement: impl Into<String>) {
         self.edits.push(SourceEdit {
             start,
             end,
-            replacement,
+            replacement: replacement.into(),
             speculative_type_argument: self.speculative_type_argument,
         });
     }
@@ -154,12 +162,20 @@ fn canonicalize_syntax(source: &str, tokens: &[Token], program: &Program) -> (St
             .edits
             .retain(|edit| !edit.speculative_type_argument);
     }
+    for (offset, count) in std::mem::take(&mut rewrites.brace_closers) {
+        rewrites.edits.push(SourceEdit {
+            start: offset,
+            end: offset,
+            replacement: "\n}".repeat(count),
+            speculative_type_argument: false,
+        });
+    }
     rewrites.edits.sort_by_key(|edit| (edit.start, edit.end));
     rewrites.edits.dedup_by_key(|edit| (edit.start, edit.end));
 
     let mut result = source.to_string();
     for edit in rewrites.edits.into_iter().rev() {
-        result.replace_range(edit.start..edit.end, edit.replacement);
+        result.replace_range(edit.start..edit.end, &edit.replacement);
     }
     (result, rewrites.body_layout)
 }
@@ -932,6 +948,213 @@ fn collect_redundant_then_before_control_keyword(
     true
 }
 
+/// `chain` is `None` for the first `if` of a chain and carries the chain's
+/// bracing decision into each `else if`.
+fn collect_if_stmt_rewrites(
+    stmt: &IfStmt,
+    tokens: &[Token],
+    rewrites: &mut SourceRewrites<'_>,
+    chain: Option<bool>,
+) {
+    let braced_chain = chain.unwrap_or_else(|| collect_if_chain_braces(stmt, tokens, rewrites));
+    let else_block = match &stmt.else_branch {
+        Some(ElseBranch::Block(block)) => Some(block),
+        _ => None,
+    };
+    // A chain that gained braces has no short bodies left to shorten; the
+    // `then` of a body that already had braces is still redundant.
+    if !braced_chain || starts_with_brace(&stmt.then_block, tokens) {
+        if !collect_redundant_then_before_control_keyword(&stmt.then_block, tokens, rewrites) {
+            collect_redundant_then(&stmt.then_block, else_block, tokens, rewrites);
+        }
+    }
+    rewrites
+        .body_layout
+        .body(tokens, stmt.span, stmt.then_block.span);
+    if let Some(branch) = &stmt.else_branch {
+        match branch {
+            ElseBranch::If(next) => rewrites
+                .body_layout
+                .else_branch(tokens, stmt.span, next.span, true),
+            ElseBranch::Block(block) => rewrites
+                .body_layout
+                .else_branch(tokens, stmt.span, block.span, false),
+        }
+    }
+    if let Some(pattern) = &stmt.pattern {
+        collect_pattern_rewrites(pattern, tokens, rewrites);
+    }
+    for binding in &stmt.bindings {
+        rewrites.bind_value_name(&binding.name);
+        if let Some(ty) = &binding.ty {
+            collect_type_rewrites(ty, tokens, rewrites);
+        }
+    }
+    if let Some(condition) = &stmt.condition {
+        collect_expr_rewrites(condition, tokens, rewrites);
+    }
+    for clause in &stmt.condition_clauses {
+        collect_condition_clause_rewrites(clause, tokens, rewrites);
+    }
+    if let Some(value) = &stmt.pattern_value {
+        collect_expr_rewrites(value, tokens, rewrites);
+    }
+    for clause in &stmt.pattern_clauses {
+        collect_clause_rewrites(clause, tokens, rewrites);
+    }
+    if let Some(value) = &stmt.binding_value {
+        collect_expr_rewrites(value, tokens, rewrites);
+    }
+    collect_block_rewrites(&stmt.then_block, tokens, rewrites);
+    if let Some(branch) = &stmt.else_branch {
+        match branch {
+            ElseBranch::If(next) => {
+                collect_if_stmt_rewrites(next, tokens, rewrites, Some(braced_chain))
+            }
+            ElseBranch::Block(block) => collect_block_rewrites(block, tokens, rewrites),
+        }
+    }
+}
+
+/// Braces every branch of a statement `if` chain when any body is multiline:
+/// a body that spans lines, or one that starts on the line after its `then`
+/// or `else`. Bodies that already start with a brace are left as they are.
+/// Returns whether the chain was braced.
+fn collect_if_chain_braces(
+    head: &IfStmt,
+    tokens: &[Token],
+    rewrites: &mut SourceRewrites<'_>,
+) -> bool {
+    let mut bodies = Vec::new();
+    let mut current = head;
+    loop {
+        bodies.push((&current.then_block, current.else_branch.is_some()));
+        match &current.else_branch {
+            Some(ElseBranch::If(next)) => current = next,
+            Some(ElseBranch::Block(block)) => {
+                bodies.push((block, false));
+                break;
+            }
+            None => break,
+        }
+    }
+    if !bodies
+        .iter()
+        .any(|(block, _)| body_is_multiline(block, tokens))
+    {
+        return false;
+    }
+    // The whole chain is planned first so that a body that cannot be wrapped
+    // cleanly leaves every branch in its current form.
+    let mut plan = Vec::new();
+    for (block, followed_by_else) in bodies {
+        if starts_with_brace(block, tokens) {
+            continue;
+        }
+        if !plan_brace_wrap(block, followed_by_else, tokens, rewrites.source, &mut plan) {
+            return false;
+        }
+    }
+    for edit in plan {
+        match edit {
+            BraceEdit::Replace(start, end, text) => rewrites.replace(start, end, text),
+            BraceEdit::Close(offset) => rewrites.close_brace_at(offset),
+        }
+    }
+    true
+}
+
+enum BraceEdit {
+    Replace(usize, usize, &'static str),
+    Close(usize),
+}
+
+fn body_is_multiline(block: &Block, tokens: &[Token]) -> bool {
+    let span = block.span;
+    span.start_pos.line != span.end_pos.line
+        || token_immediately_before(tokens, span.start)
+            .is_some_and(|marker| marker.span.end_pos.line < span.start_pos.line)
+}
+
+/// Plans `{` after the branch header and `}` after the body. Comments between
+/// the marker and a body on a later line stay inside the new block; the
+/// closing brace goes after a trailing comment on the body's last line.
+fn plan_brace_wrap(
+    block: &Block,
+    followed_by_else: bool,
+    tokens: &[Token],
+    source: &str,
+    plan: &mut Vec<BraceEdit>,
+) -> bool {
+    let Some(marker) = token_immediately_before(tokens, block.span.start) else {
+        return false;
+    };
+    let is_whitespace =
+        |start: usize, end: usize| source[start..end].chars().all(char::is_whitespace);
+    let same_line = marker.span.end_pos.line == block.span.start_pos.line;
+    if marker.kind == TokenKind::Keyword(Keyword::Then) {
+        let Some(header_end) = token_immediately_before(tokens, marker.span.start) else {
+            return false;
+        };
+        if !is_whitespace(header_end.span.end, marker.span.start) {
+            return false;
+        }
+        if same_line {
+            plan.push(BraceEdit::Replace(
+                header_end.span.end,
+                block.span.start,
+                " {\n",
+            ));
+        } else {
+            plan.push(BraceEdit::Replace(
+                header_end.span.end,
+                marker.span.end,
+                " {",
+            ));
+        }
+    } else if same_line {
+        plan.push(BraceEdit::Replace(
+            marker.span.end,
+            block.span.start,
+            " {\n",
+        ));
+    } else {
+        plan.push(BraceEdit::Replace(marker.span.end, marker.span.end, " {"));
+    }
+
+    let next = tokens
+        .iter()
+        .find(|token| token.span.start >= block.span.end && token.kind != TokenKind::Newline);
+    if followed_by_else
+        && let Some(next) = next
+        && next.kind == TokenKind::Keyword(Keyword::Else)
+        && is_whitespace(block.span.end, next.span.start)
+    {
+        plan.push(BraceEdit::Replace(block.span.end, next.span.start, "\n} "));
+    } else {
+        let line_end = line_end_offset(source, block.span.end);
+        let rest = source[block.span.end..line_end].trim();
+        let offset = if rest.is_empty() || rest.starts_with('#') {
+            line_end
+        } else {
+            block.span.end
+        };
+        plan.push(BraceEdit::Close(offset));
+    }
+    true
+}
+
+fn line_end_offset(source: &str, from: usize) -> usize {
+    let end = source[from..]
+        .find('\n')
+        .map_or(source.len(), |index| from + index);
+    if end > from && source.as_bytes()[end - 1] == b'\r' {
+        end - 1
+    } else {
+        end
+    }
+}
+
 fn has_grouped_for_header(span: Span, tokens: &[Token]) -> bool {
     let after_for = tokens.partition_point(|token| token.span.start <= span.start);
     tokens[after_for..]
@@ -1147,61 +1370,7 @@ fn collect_stmt_rewrites(stmt: &Stmt, tokens: &[Token], rewrites: &mut SourceRew
             DeferAction::Call(expr) => collect_expr_rewrites(expr, tokens, rewrites),
             DeferAction::Block(block) => collect_block_rewrites(block, tokens, rewrites),
         },
-        Stmt::If(stmt) => {
-            let else_block = match &stmt.else_branch {
-                Some(ElseBranch::Block(block)) => Some(block),
-                _ => None,
-            };
-            if !collect_redundant_then_before_control_keyword(&stmt.then_block, tokens, rewrites) {
-                collect_redundant_then(&stmt.then_block, else_block, tokens, rewrites);
-            }
-            rewrites
-                .body_layout
-                .body(tokens, stmt.span, stmt.then_block.span);
-            if let Some(branch) = &stmt.else_branch {
-                match branch {
-                    ElseBranch::If(next) => rewrites
-                        .body_layout
-                        .else_branch(tokens, stmt.span, next.span, true),
-                    ElseBranch::Block(block) => rewrites
-                        .body_layout
-                        .else_branch(tokens, stmt.span, block.span, false),
-                }
-            }
-            if let Some(pattern) = &stmt.pattern {
-                collect_pattern_rewrites(pattern, tokens, rewrites);
-            }
-            for binding in &stmt.bindings {
-                rewrites.bind_value_name(&binding.name);
-                if let Some(ty) = &binding.ty {
-                    collect_type_rewrites(ty, tokens, rewrites);
-                }
-            }
-            if let Some(condition) = &stmt.condition {
-                collect_expr_rewrites(condition, tokens, rewrites);
-            }
-            for clause in &stmt.condition_clauses {
-                collect_condition_clause_rewrites(clause, tokens, rewrites);
-            }
-            if let Some(value) = &stmt.pattern_value {
-                collect_expr_rewrites(value, tokens, rewrites);
-            }
-            for clause in &stmt.pattern_clauses {
-                collect_clause_rewrites(clause, tokens, rewrites);
-            }
-            if let Some(value) = &stmt.binding_value {
-                collect_expr_rewrites(value, tokens, rewrites);
-            }
-            collect_block_rewrites(&stmt.then_block, tokens, rewrites);
-            if let Some(branch) = &stmt.else_branch {
-                match branch {
-                    ElseBranch::If(stmt) => {
-                        collect_stmt_rewrites(&Stmt::If((**stmt).clone()), tokens, rewrites)
-                    }
-                    ElseBranch::Block(block) => collect_block_rewrites(block, tokens, rewrites),
-                }
-            }
-        }
+        Stmt::If(stmt) => collect_if_stmt_rewrites(stmt, tokens, rewrites, None),
         Stmt::Match(stmt) => {
             collect_expr_rewrites(&stmt.value, tokens, rewrites);
             for case in &stmt.cases {
@@ -2588,7 +2757,7 @@ fn main {
     fn formats_then_and_do_bodies_without_changing_scope() {
         assert_formatted(
             "fn run(flag Bool) -> Unit {\nif flag then println( 1 ) else if !flag then println(2) else println(3)\nfor flag do\nif flag then break\nprintln(4)\nif flag then\nprintln(5)\nelse println(6)\nprintln(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
-            "fn run(flag Bool) {\n    if flag then println(1) else if !flag then println(2) else println(3)\n    for flag do\n        if flag break\n    println(4)\n    if flag then\n        println(5)\n    else println(6)\n    println(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
+            "fn run(flag Bool) {\n    if flag then println(1) else if !flag then println(2) else println(3)\n    for flag do\n        if flag break\n    println(4)\n    if flag {\n        println(5)\n    } else {\n        println(6)\n    }\n    println(7)\n}\nfn choose(flag Bool) -> Int = if flag then 1 else 2\n",
         );
         assert_formatted(
             "fn nested(a Bool, b Bool) {\nif a then if b then println(1) else println(2)\nprintln(3)\n}\n",
@@ -2600,7 +2769,7 @@ fn main {
     fn drops_then_before_control_keyword_bodies_on_one_line() {
         assert_formatted(
             "fn run(flag Bool, value Int?, values [Int]) -> Int {\nif flag then return 1\nif flag then return else println(2)\nif let item <- value then return item\nif value.isNone then return 3\nelse if flag then return 4\nelse return 5\npicked = for item <- values {\nif item < 0 then continue\nif item > 9 then break\nif item > 0 then yield item\n}\nif flag then\nreturn 6\nif flag then { return 7 }\nchosen = if flag then 1 else 2\nchosen + picked.size\n}\n",
-            "fn run(flag Bool, value Int?, values [Int]) -> Int {\n    if flag return 1\n    if flag return else println(2)\n    if let item <- value return item\n    if value.isNone return 3\n    else if flag return 4\n    else return 5\n    picked = for item <- values {\n        if item < 0 continue\n        if item > 9 break\n        if item > 0 yield item\n    }\n    if flag then\n        return 6\n    if flag { return 7 }\n    chosen = if flag then 1 else 2\n    chosen + picked.size\n}\n",
+            "fn run(flag Bool, value Int?, values [Int]) -> Int {\n    if flag return 1\n    if flag return else println(2)\n    if let item <- value return item\n    if value.isNone return 3\n    else if flag return 4\n    else return 5\n    picked = for item <- values {\n        if item < 0 continue\n        if item > 9 break\n        if item > 0 yield item\n    }\n    if flag {\n        return 6\n    }\n    if flag { return 7 }\n    chosen = if flag then 1 else 2\n    chosen + picked.size\n}\n",
         );
         // Already-short spellings are stable, and `then` stays before a
         // non-keyword body.
@@ -2608,6 +2777,54 @@ fn main {
             "fn run(flag Bool) {\n    if flag return\n    if flag then println(1)\n    for flag do if flag break\n}\n",
             "fn run(flag Bool) {\n    if flag return\n    if flag then println(1)\n    for flag do if flag break\n}\n",
         );
+    }
+
+    #[test]
+    fn braces_every_branch_when_any_body_is_multiline() {
+        // A multiline middle branch braces the inline first and last branches.
+        assert_formatted(
+            "fn run(cached Bool, online Bool) {\nif cached then useCache()\nelse if online {\nrefreshCache()\nuseCache()\n} else useDefault()\n}\n",
+            "fn run(cached Bool, online Bool) {\n    if cached {\n        useCache()\n    } else if online {\n        refreshCache()\n        useCache()\n    } else {\n        useDefault()\n    }\n}\n",
+        );
+        // A multiline final else braces the first branch of a plain pair.
+        assert_formatted(
+            "fn run(ready Bool) {\nif ready then start() else {\nlogDelay()\nretry()\n}\n}\n",
+            "fn run(ready Bool) {\n    if ready {\n        start()\n    } else {\n        logDelay()\n        retry()\n    }\n}\n",
+        );
+        // A multiline first body, a chain without a final else, and a body on
+        // the line after its marker all trigger the rule; a control keyword
+        // body is braced like any other.
+        assert_formatted(
+            "fn run(a Bool, b Bool) {\nif a {\nx()\ny()\n} else z()\nif a then x()\nelse if b {\ny()\nz()\n}\nif a then\nx()\nif a return else {\ny()\nz()\n}\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a {\n        x()\n        y()\n    } else {\n        z()\n    }\n    if a {\n        x()\n    } else if b {\n        y()\n        z()\n    }\n    if a {\n        x()\n    }\n    if a {\n        return\n    } else {\n        y()\n        z()\n    }\n}\n",
+        );
+    }
+
+    #[test]
+    fn keeps_short_forms_when_every_body_is_inline() {
+        // An all-inline chain and a wrapped condition keep the short forms;
+        // a nested inline chain inside a braced chain is judged on its own.
+        assert_formatted(
+            "fn run(a Bool, b Bool) {\nif a then x() else if b then y() else z()\nif a &&\nb then x()\nif (a ||\nb) then x() else y()\nif a {\nif b then x() else y()\n} else z()\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a then x() else if b then y() else z()\n    if a &&\n        b then x()\n    if (a ||\n        b) then x() else y()\n    if a {\n        if b then x() else y()\n    } else {\n        z()\n    }\n}\n",
+        );
+    }
+
+    #[test]
+    fn braced_chains_keep_comments_and_behavior() {
+        // A trailing comment stays on its statement; the closing brace follows
+        // it and the else keeps its own line.
+        assert_formatted(
+            "fn run(a Bool, b Bool) {\nif a then start() # note\nelse if b then\n# why\nretry()\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a {\n        start() # note\n    }\n    else if b {\n        # why\n        retry()\n    }\n}\n",
+        );
+        let source = "fn main {\nfor cached <- [true, false] do\nfor online <- [true, false] do\nif cached then println(\"cache\")\nelse if online {\nprintln(\"refresh\")\nprintln(\"cache\")\n} else println(\"default\")\n}\n";
+        assert_formatted(
+            source,
+            "fn main {\n    for cached <- [true, false] do\n        for online <- [true, false] do\n            if cached {\n                println(\"cache\")\n            } else if online {\n                println(\"refresh\")\n                println(\"cache\")\n            } else {\n                println(\"default\")\n            }\n}\n",
+        );
+        assert_eq!(run(source), "cache\ncache\nrefresh\ncache\ndefault\n");
+        assert_eq!(run(&format(source).text), run(source));
     }
 
     #[test]
@@ -2638,7 +2855,7 @@ fn main {
     fn indents_nested_short_if_bodies_and_their_owning_else() {
         assert_formatted(
             "fn main {\nif true then\nif false then\nprintln(\"inner true\")\nelse\nprintln(\"inner else\")\nprintln(\"after\")\n}\n",
-            "fn main {\n    if true then\n        if false then\n            println(\"inner true\")\n        else\n            println(\"inner else\")\n    println(\"after\")\n}\n",
+            "fn main {\n    if true {\n        if false {\n            println(\"inner true\")\n        } else {\n            println(\"inner else\")\n        }\n    }\n    println(\"after\")\n}\n",
         );
     }
 
@@ -2659,11 +2876,11 @@ fn main {
     fn aligns_nested_else_if_chains_with_their_owning_if() {
         assert_formatted(
             "fn run(a Bool, b Bool, c Bool) {\nif a then\nif b then\nprintln(1)\nelse if c then\nprintln(2)\nelse\nprintln(3)\nprintln(4)\n}\n",
-            "fn run(a Bool, b Bool, c Bool) {\n    if a then\n        if b then\n            println(1)\n        else if c then\n            println(2)\n        else\n            println(3)\n    println(4)\n}\n",
+            "fn run(a Bool, b Bool, c Bool) {\n    if a {\n        if b {\n            println(1)\n        } else if c {\n            println(2)\n        } else {\n            println(3)\n        }\n    }\n    println(4)\n}\n",
         );
         assert_formatted(
             "fn run(a Bool, b Bool) {\nif a then if b then\nprintln(1)\nelse\nprintln(2)\nprintln(3)\n}\n",
-            "fn run(a Bool, b Bool) {\n    if a then if b then\n            println(1)\n        else\n            println(2)\n    println(3)\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a {\n        if b {\n            println(1)\n        } else {\n            println(2)\n        }\n    }\n    println(3)\n}\n",
         );
     }
 
@@ -2671,7 +2888,7 @@ fn main {
     fn indents_nested_short_loop_bodies_without_extending_their_scope() {
         assert_formatted(
             "fn run(values [Int]) {\nfor true do\nfor value <- values do\nif value == 0 then\ncontinue\nelse\nbreak\nprintln(\"after\")\nfor value <- values do\nif value > 0 then\nprintln(value)\nelse\nprintln(0)\nprintln(\"done\")\n}\n",
-            "fn run(values [Int]) {\n    for true do\n        for value <- values do\n            if value == 0 then\n                continue\n            else\n                break\n    println(\"after\")\n    for value <- values do\n        if value > 0 then\n            println(value)\n        else\n            println(0)\n    println(\"done\")\n}\n",
+            "fn run(values [Int]) {\n    for true do\n        for value <- values do\n            if value == 0 {\n                continue\n            } else {\n                break\n            }\n    println(\"after\")\n    for value <- values do\n        if value > 0 {\n            println(value)\n        } else {\n            println(0)\n        }\n    println(\"done\")\n}\n",
         );
     }
 
@@ -2687,7 +2904,7 @@ fn main {
     fn keeps_comments_and_call_continuations_inside_short_bodies() {
         assert_formatted(
             "fn run(a Bool, b Bool) {\nif a then\n# belongs to the outer body\nif b then\nprintln(\n\"yes\"\n)\nelse\nprintln(\n\"no\"\n)\nprintln(\"done\")\n}\n",
-            "fn run(a Bool, b Bool) {\n    if a then\n        # belongs to the outer body\n        if b then\n            println(\n                \"yes\"\n            )\n        else\n            println(\n                \"no\"\n            )\n    println(\"done\")\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a {\n        # belongs to the outer body\n        if b {\n            println(\n                \"yes\"\n            )\n        } else {\n            println(\n                \"no\"\n            )\n        }\n    }\n    println(\"done\")\n}\n",
         );
     }
 
@@ -2695,7 +2912,7 @@ fn main {
     fn joins_braced_bodies_to_their_control_headers() {
         assert_formatted(
             "fn run(a Bool, b Bool) {\nif a then\n{\nif b then\nprintln(1)\nelse\nprintln(2)\n}\nprintln(3)\n}\n",
-            "fn run(a Bool, b Bool) {\n    if a {\n        if b then\n            println(1)\n        else\n            println(2)\n    }\n    println(3)\n}\n",
+            "fn run(a Bool, b Bool) {\n    if a {\n        if b {\n            println(1)\n        } else {\n            println(2)\n        }\n    }\n    println(3)\n}\n",
         );
     }
 

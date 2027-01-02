@@ -3578,6 +3578,36 @@ preserves both branches. It also omits `do` before braced `for` bodies, and
 `then`, and the keyword share a line. Other unbraced bodies keep their
 introducer.
 
+When any body in a statement `if` / `else if` / `else` chain is multiline,
+`lume fmt` braces every branch of that chain. A body is multiline when it
+spans several lines or starts on the line after its `then` or `else`, even
+with a single statement; a wrapped condition alone does not count. The chain
+is judged as a whole before any branch is shortened, nested conditionals are
+judged on their own, and comments stay inside their branch:
+
+```txt
+if cached then useCache()
+else if online {
+    refreshCache()
+    useCache()
+} else useDefault()
+```
+
+becomes
+
+```txt
+if cached {
+    useCache()
+} else if online {
+    refreshCache()
+    useCache()
+} else {
+    useDefault()
+}
+```
+
+A chain whose bodies are all inline keeps the short forms above.
+
 A body is one complete statement or expression, not an indentation-based
 scope. Multiple statements require braces. Newlines after `then`, `do`, and
 `else` are layout; a newline before `else` is also allowed. An `else` belongs

@@ -59,8 +59,9 @@ fn main {
     for left <- [1, 2] do total += left
     assert(total == 16)
 
-    if true then
+    if true {
         assert(total == 16)
+    }
     total += 1
     assert(total == 17)
 
@@ -68,7 +69,9 @@ fn main {
     assert(total == 18)
     if false {
         if true then total += 100
-    } else total += 2
+    } else {
+        total += 2
+    }
     assert(total == 20)
 
     picked Int = if true then 40 + 2 else 0
