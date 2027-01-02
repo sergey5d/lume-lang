@@ -73,7 +73,7 @@ fn render(head ListNode?) -> Str {
         next := node.next
     }
 
-    if text == "" { "empty" } else { text }
+    if text == "" then "empty" else text
 }
 
 fn main {

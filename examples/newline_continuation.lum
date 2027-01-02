@@ -63,7 +63,7 @@ fn main {
             0
     }
 
-    fromIf Int = if true { 11 } else { 0 }
+    fromIf Int = if true then 11 else 0
 
     collected = for item <- [2, 3] yield item
 

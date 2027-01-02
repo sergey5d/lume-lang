@@ -19,7 +19,7 @@ fn check(ready Bool) {
 
     saver.save(if ready {
         { name: "Ada" }
-        } else {
+    } else {
         { name: "Lin" }
     })
 

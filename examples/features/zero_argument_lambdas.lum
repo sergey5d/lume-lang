@@ -92,7 +92,7 @@ fn main {
     bareReturn fn = { => return }
     bareReturn()
     conditional fn = { =>
-        if true { effects.tick() }
+        if true then effects.tick()
     }
     conditional()
     looping fn = { =>

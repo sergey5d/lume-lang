@@ -5,9 +5,9 @@
 
 # A brace closes an if branch, so an operation on the whole if is written
 # with parentheses, or moved into the branches.
-fn total(flag Bool) -> Int = (if flag { 40 } else { 0 }) + 2
+fn total(flag Bool) -> Int = (if flag then 40 else 0) + 2
 
-fn label(flag Bool) -> Str = (if flag { "yes" } else { "no" }).toUpper()
+fn label(flag Bool) -> Str = (if flag then "yes" else "no").toUpper()
 
 fn main {
     println(total(true), total(false))

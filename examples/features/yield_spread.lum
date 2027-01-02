@@ -40,7 +40,7 @@ fn main {
     # yield ... of a filtered loop expression
     evens = for value <- [[1, 2], [3, 4], [5, 6]] {
         yield ...for item <- value {
-            if item % 2 != 0 { continue }
+            if item % 2 != 0 continue
             yield item
         }
     }

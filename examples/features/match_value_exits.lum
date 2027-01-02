@@ -28,7 +28,7 @@ fn show(result Result[Int, Str]) -> Str = match result {
     case Err { error } => "Err $error"
 }
 
-fn fetch(ok Bool) -> Result[Int, Str] = if ok { Ok(5) } else { Err("boom") }
+fn fetch(ok Bool) -> Result[Int, Str] = if ok then Ok(5) else Err("boom")
 
 # A block arm runs statements before leaving the function.
 fn incremented(ok Bool) -> Result[Int, Str] {

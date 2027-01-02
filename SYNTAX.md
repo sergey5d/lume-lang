@@ -3578,8 +3578,9 @@ preserves both branches. It also omits `do` before braced `for` bodies, and
 `then`, and the keyword share a line. Other unbraced bodies keep their
 introducer.
 
-When any body in a statement `if` / `else if` / `else` chain is multiline,
-`lume fmt` braces every branch of that chain. A body is multiline when it
+When any body in an `if` / `else if` / `else` chain is multiline, whether the
+`if` is a statement or an expression, `lume fmt` braces every branch of that
+chain. A body is multiline when it
 spans several lines or starts on the line after its `then` or `else`, even
 with a single statement; a wrapped condition alone does not count. The chain
 is judged as a whole before any branch is shortened, nested conditionals are
@@ -3606,7 +3607,13 @@ if cached {
 }
 ```
 
-A chain whose bodies are all inline keeps the short forms above.
+In the other direction, when every body of a chain is inline, a one-line
+braced body holding a single expression, assignment, or control statement
+loses its braces: `if a { x() }` becomes `if a then x()`, `if a { return }`
+becomes `if a return`, and `label = if a { 1 } else { 2 }` becomes
+`label = if a then 1 else 2`. Braces thus mark a multiline body. Bodies that
+construct a value, such as `then { x: 1 }`, empty bodies, and bodies holding a
+declaration or a nested conditional keep their braces.
 
 A body is one complete statement or expression, not an indentation-based
 scope. Multiple statements require braces. Newlines after `then`, `do`, and

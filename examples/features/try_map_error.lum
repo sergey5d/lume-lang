@@ -7,13 +7,13 @@
 # either mapped left: nope
 
 fn findUser(found Bool) -> Str? =
-    if found { Some("Ada") } else { None }
+    if found then Some("Ada") else None
 
 fn queryRow(ok Bool) -> Result[Str, Str] =
-    if ok { Ok("row-1") } else { Err("down") }
+    if ok then Ok("row-1") else Err("down")
 
 fn queryEither(ok Bool) -> Either[Str, Int] =
-    if ok { Right(7) } else { Left("nope") }
+    if ok then Right(7) else Left("nope")
 
 fn loadUser(found Bool) -> Result[Str, Str] {
     user = try findUser(found).toResult { => "missing user" }

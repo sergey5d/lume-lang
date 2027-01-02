@@ -11,5 +11,5 @@ public fn ensure[E](condition Bool, error fn -> E) -> Result[Unit, E] =
     if condition {
         Ok({})
     } else {
-    Err(error())
-}
+        Err(error())
+    }
